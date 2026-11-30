@@ -1,7 +1,7 @@
 // Calendario .ics de un responsable (HD-20): visitas semanales, registros con hora y fechas límite.
 // RFC 5545: CRLF, escapes y líneas plegadas a 75 octetos. Zona America/Mexico_City (UTC-6 fijo desde 2022).
 // @ts-expect-error Node strip-types requiere extensión explícita.
-import {diaSemanaISO,fechasVisita,pendientesDeVisita,type Visita} from './aperturasVisitas.ts';
+import {fechasVisita,pendientesDeVisita,type Visita} from './aperturasVisitas.ts';
 
 export type DatosIcs = {responsable:string;
  visitas:{id:string;proyecto_id:string;sucursal:string|null;dia_semana:number;hora_inicio:string;hora_fin:string;desde:string|null;hasta:string|null}[];
@@ -18,6 +18,8 @@ export function plegarIcs(linea:string):string {
 const fecha=(d:string)=>d.replace(/-/g,'');
 const local=(d:string,h:string)=>`${fecha(d)}T${h.replace(':','')}00`;
 const sumarDias=(d:string,n:number)=>new Date(Date.parse(`${d}T00:00:00Z`)+n*864e5).toISOString().slice(0,10);
+// Fin del día local (23:59:59 en UTC-6) expresado en UTC: así no se pierden ocurrencias de la tarde-noche del último día.
+const finDiaUtc=(d:string)=>`${fecha(sumarDias(d,1))}T055959Z`;
 const sello=(t:Date)=>t.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
 const corta=(d:string)=>new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(`${d}T00:00:00Z`)).replace('.','');
 
@@ -34,15 +36,16 @@ export function generarIcs(d:DatosIcs,ahora:Date,hoy:string):string {
   const pend=pendientesDeVisita(visita,hoy,d.items.filter(i=>i.proyecto_id===v.proyecto_id).map(i=>({...i,responsable_id:'r'}))).slice(0,LIMITE_LISTA);
   const desc=pend.length?`Pendientes:\n${pend.map(p=>`${p.vencido?'! ':''}${p.item.nombre}${p.item.fin?` — vence ${corta(p.item.fin)}`:''}`).join('\n')}`:'Sin pendientes por ahora.';
   l.push('BEGIN:VEVENT',`UID:visita-${v.id}@dodo-money`,`DTSTAMP:${st}`,`DTSTART;TZID=${TZ}:${local(primera,v.hora_inicio)}`,`DTEND;TZID=${TZ}:${local(primera,v.hora_fin)}`,
-   `RRULE:FREQ=WEEKLY;BYDAY=${BYDAY[v.dia_semana]}${v.hasta?`;UNTIL=${fecha(v.hasta)}T235959Z`:''}`,
+   `RRULE:FREQ=WEEKLY;BYDAY=${BYDAY[v.dia_semana]}${v.hasta?`;UNTIL=${finDiaUtc(v.hasta)}`:''}`,
    `SUMMARY:${escaparIcs(`Visita ${v.sucursal??'apertura'}`)}`,`DESCRIPTION:${escaparIcs(desc)}`,'END:VEVENT');
  }
  for(const i of d.items){
+  if(!i.inicio&&!i.fin)continue;
   const desde=i.inicio??i.fin!,hasta=i.fin??i.inicio!;
   if(i.hora_inicio&&i.hora_fin){
    // Con hora y varios días: evento diario recurrente hasta `fin`, no un bloque de varios días.
    l.push('BEGIN:VEVENT',`UID:${i.id}@dodo-money`,`DTSTAMP:${st}`,`DTSTART;TZID=${TZ}:${local(desde,i.hora_inicio)}`,`DTEND;TZID=${TZ}:${local(desde,i.hora_fin)}`,
-    ...(hasta>desde?[`RRULE:FREQ=DAILY;UNTIL=${fecha(hasta)}T235959Z`]:[]),
+    ...(hasta>desde?[`RRULE:FREQ=DAILY;UNTIL=${finDiaUtc(hasta)}`]:[]),
     `SUMMARY:${escaparIcs(i.nombre)}`,`DESCRIPTION:${escaparIcs(`${i.sucursal??''} · ${i.clave}`)}`,'END:VEVENT');
   }else{
    l.push('BEGIN:VEVENT',`UID:${i.id}@dodo-money`,`DTSTAMP:${st}`,`DTSTART;VALUE=DATE:${fecha(hasta)}`,`DTEND;VALUE=DATE:${fecha(sumarDias(hasta,1))}`,
@@ -52,5 +55,3 @@ export function generarIcs(d:DatosIcs,ahora:Date,hoy:string):string {
  l.push('END:VCALENDAR');
  return l.map(plegarIcs).join('\r\n')+'\r\n';
 }
-// diaSemanaISO se reexporta para la ruta y las pruebas de vista.
-export {diaSemanaISO};
