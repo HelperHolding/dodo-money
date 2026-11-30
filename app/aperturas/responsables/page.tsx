@@ -1,4 +1,5 @@
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
+import {EnlaceCalendario} from '../EnlaceCalendario';
 import { EstadoVacio } from "@/components/EstadoVacio";
 import Link from 'next/link';
 import {redirect} from 'next/navigation';
@@ -50,7 +51,7 @@ export default async function Responsables({searchParams}:{searchParams:Promise<
    </section>
   </div>
   {!lista.length?<EstadoVacio titulo="Sin responsables" descripcion="Agrega a la primera persona para asignarle registros de apertura."/>:
-  <div className="tarjetas ap-responsables">{lista.map(r=>{const n=asignados===null?null:conteo.get(r.id)??0;return <form key={r.id} action={guardarResponsable} className="tarjeta" data-alerta={r.activo?undefined:''}>
+  <div className="tarjetas ap-responsables">{lista.map(r=>{const n=asignados===null?null:conteo.get(r.id)??0;return <div key={r.id} className="tarjeta-con-enlace"><form action={guardarResponsable} className="tarjeta" data-alerta={r.activo?undefined:''}>
    <input type="hidden" name="id" value={r.id}/>
    <div className="tarjeta-encabezado"><h2>{r.nombre}</h2><span className="tarjeta-estado">{r.activo?'Activo':'Inactivo'}</span></div>
    <dl className="tarjeta-datos"><dt>Usuario</dt><dd>{r.perfil_id?nombreUsuario.get(r.perfil_id)??'Usuario ligado':'Externo'}</dd><dt>Registros asignados</dt><dd>{n===null?'—':n}</dd></dl>
@@ -58,6 +59,8 @@ export default async function Responsables({searchParams}:{searchParams:Promise<
    <div className="campo"><label htmlFor={`perfil-${r.id}`}>Ligar a usuario</label><select id={`perfil-${r.id}`} name="perfil_id" defaultValue={r.perfil_id??''}><option value="">Externo (sin usuario)</option>{r.perfil_id&&<option value={r.perfil_id}>{nombreUsuario.get(r.perfil_id)??'Usuario ligado'}</option>}{libres.map(u=><option key={u.id} value={u.id}>{u.nombre??'Usuario sin nombre'}</option>)}</select></div>
    <label className="ap-casilla"><input type="checkbox" name="activo" defaultChecked={r.activo}/> Activo (aparece en los selectores)</label>
    <BotonEnviar className="boton boton-secundario">Guardar cambios</BotonEnviar>
-  </form>;})}</div>}
+  </form>
+  <EnlaceCalendario modo="responsable" id={r.id}/>
+  </div>;})}</div>}
  </>;
 }

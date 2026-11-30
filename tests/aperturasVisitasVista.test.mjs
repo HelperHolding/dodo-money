@@ -75,3 +75,24 @@ test('si leer las visitas falla: null, aviso y no se oculta nada',async()=>{
  const items=[{id:'x',responsable_id:'r',nombre:'x',estado:'pendiente',inicio:'2026-12-01',fin:null}];
  assert.deepEqual(ocultarPorVisitas(items,responsablesConVisita([],'P','2026-11-30'),false).map(i=>i.id),['x']);
 });
+
+test('enlaces de Google: portada para quien está en el catálogo, catálogo para admin con regenerar',()=>{
+ const a=leer('app/aperturas/accionesVisitas.ts');
+ assert.match(a,/rpc\('mi_enlace_calendario'\)/);assert.match(a,/rpc\('enlace_calendario_responsable',\{p_responsable:id,p_regenerar:regenerar\}\)/);
+ assert.match(a,/\/api\/aperturas\/calendario\/\$\{[^}]+\}\.ics/);
+ const e=leer('app/aperturas/EnlaceCalendario.tsx');
+ assert.match(e,/navigator\.clipboard\.writeText/);assert.match(e,/Desde URL/);assert.match(e,/el enlace anterior deja de funcionar/);
+ assert.match(leer('app/aperturas/page.tsx'),/<EnlaceCalendario modo="mio"\/>/);
+ const r=leer('app/aperturas/responsables/page.tsx');
+ assert.match(r,/<EnlaceCalendario modo="responsable" id=\{r\.id\}\/>/);
+ assert.match(r,/<\/form>\s*<EnlaceCalendario modo="responsable"/);
+});
+test('acciones de visitas y enlaces: validan entrada y no filtran errores internos',()=>{
+ const a=leer('app/aperturas/accionesVisitas.ts');
+ assert.match(a,/Revisa los datos de la visita\./);
+ assert.match(a,/\[0-9a-f\]\{8\}-/);assert.match(a,/\[1-7\]/);assert.match(a,/\[01\]\\d\|2\[0-3\]\):\[0-5\]\\d/);
+ assert.match(a,/e\.code==='P0001'\?e\.message:generico/);
+ assert.match(a,/No se pudo guardar la visita\./);assert.match(a,/No se pudo borrar la visita\./);assert.match(a,/No se pudo obtener el enlace\./);
+ assert.doesNotMatch(a,/return \{error:error\.message\}/);
+ assert.doesNotMatch(a,/console\.(log|error)/);
+});

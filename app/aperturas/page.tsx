@@ -8,6 +8,7 @@ import {COLUMNAS_PROYECTO_RESPONSABLE,conNombreSucursal,ordenarProyectos,type No
 import {esAperturas,puedeEditarCompras,puedeVerAperturasCompleto} from '@/lib/roles';
 import {resumenPortada,textoDiasApertura,textoPts,type Concepto} from '@/lib/aperturasAkton';
 import {Kpi} from '@/app/finanzas/PLAkton';
+import {EnlaceCalendario} from './EnlaceCalendario';
 
 const diaMes=new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',timeZone:'UTC'});
 const corta=(f:string)=>diaMes.format(new Date(`${f}T00:00:00Z`)).replace('.','');
@@ -34,8 +35,8 @@ export default async function Aperturas() {
  ]);
  const data=completo?filas:filas?.map(p=>conNombreSucursal(p,nombres));
  const hoy=hoyCalendarioMX();
- const encabezado=completo?<EncabezadoPagina titulo="Aperturas" info="Del proyecto a la tienda lista: actividades, equipo, compras y validaciones." acciones={<>{puedeEditarCompras(perfil.rol)&&<Link className="boton boton-secundario" href="/aperturas/responsables">Responsables</Link>}<Link className="boton boton-secundario" href="/aperturas/inversion">Inversión de apertura</Link></>}/>
-  :<EncabezadoPagina titulo="Aperturas" info="Las aperturas donde tienes actividades. El avance cuenta solo los registros a tu nombre."/>;
+ const encabezado=completo?<EncabezadoPagina titulo="Aperturas" info="Del proyecto a la tienda lista: actividades, equipo, compras y validaciones." acciones={<><EnlaceCalendario modo="mio"/>{puedeEditarCompras(perfil.rol)&&<Link className="boton boton-secundario" href="/aperturas/responsables">Responsables</Link>}<Link className="boton boton-secundario" href="/aperturas/inversion">Inversión de apertura</Link></>}/>
+  :<EncabezadoPagina titulo="Aperturas" info="Las aperturas donde tienes actividades. El avance cuenta solo los registros a tu nombre." acciones={<EnlaceCalendario modo="mio"/>}/>;
  if(error)return <>{encabezado}<p className="aviso aviso-error">No se pudieron consultar los proyectos. Revisa la migración 0037 de Aperturas.</p></>;
  if(!data?.length){
   // El puesto aperturas sin fila en el catálogo nunca verá registros: se le dice a quién pedirlo (si la consulta falla, el aviso general).

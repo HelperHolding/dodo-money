@@ -2701,3 +2701,7 @@ html[data-luz="noche"] :is(.ap-gcal-evento, .ap-gcal-bloque, .ap-gcal-horas-even
   .cierre-tabla { font-size:10pt; }
   .cierre-tabla tr { break-inside:avoid; }
 }
+
+.ap-enlace-cal { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.ap-enlace-cal code { word-break:break-all; font-size:.75rem; }
+.tarjeta-con-enlace { display:flex; flex-direction:column; gap:8px; }
