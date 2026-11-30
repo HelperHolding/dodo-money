@@ -12,8 +12,11 @@ test('horas: acciones mandan hora_inicio y hora_fin, también el responsable',()
  const a=leer('app/aperturas/acciones.ts');
  assert.match(a,/const CAMPOS_RESPONSABLE=\['estado','inicio','fin','hora_inicio','hora_fin','notas','evidencia','recibido'\]/);
  assert.match(a,/'hora_inicio','hora_fin'/);
- assert.match(a,/p_hora_inicio:opcional\('hora_inicio'\),p_hora_fin:opcional\('hora_fin'\)/);
+ assert.match(a,/\.\.\.\(texto\('hora_inicio'\)&&texto\('hora_fin'\)\?\{p_hora_inicio:texto\('hora_inicio'\),p_hora_fin:texto\('hora_fin'\)\}:\{\}\)/);
  assert.match(a,/validarHoras\(/);
+});
+test('visitas: los pendientes salen de la lista filtrada por tipo',()=>{
+ assert.match(leer('app/aperturas/Calendario.tsx'),/pendientesDeVisita\(v,fecha,delTipo\)/);
 });
 test('horas: ficha y alta con campos de hora',()=>{
  const ficha=leer('app/aperturas/[id]/items/[item]/page.tsx');

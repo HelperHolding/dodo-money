@@ -26,11 +26,24 @@ export function pendientesDeVisita<T extends ItemVisita>(v:Visita,fecha:string,i
   .sort((a,b)=>Number(b.vencido)-Number(a.vencido)||(a.item.fin??'9999').localeCompare(b.item.fin??'9999')||a.item.nombre.localeCompare(b.item.nombre,'es-MX'));
 }
 
-// Responsables con visita vigente hoy en el proyecto (activa y dentro de desde/hasta).
-export const responsablesConVisita = (visitas:Visita[],proyecto:string,hoy:string):Set<string> => new Set(visitas.filter(v=>v.activo&&v.proyecto_id===proyecto&&(v.desde===null||v.desde<=hoy)&&(v.hasta===null||v.hasta>=hoy)).map(v=>v.responsable_id));
+// Responsables con visita vigente hoy en el proyecto (activa y dentro de desde/hasta) → su último "hasta" (null: sin tope).
+export const responsablesConVisita = (visitas:Visita[],proyecto:string,hoy:string):Map<string,string|null> => {
+ const m=new Map<string,string|null>();
+ for(const v of visitas){
+  if(!v.activo||v.proyecto_id!==proyecto||(v.desde!==null&&v.desde>hoy)||(v.hasta!==null&&v.hasta<hoy))continue;
+  const antes=m.get(v.responsable_id);
+  m.set(v.responsable_id,antes===null||v.hasta===null?null:antes===undefined||v.hasta>antes?v.hasta:antes);
+ }
+ return m;
+};
 const conHora=(i:ItemVisita)=>!!i.hora_inicio&&!!i.hora_fin;
-export const ocultarPorVisitas = <T extends ItemVisita>(items:T[],conVisita:ReadonlySet<string>,verPorFechas:boolean):T[] =>
- verPorFechas?items:items.filter(i=>conHora(i)||!i.responsable_id||!conVisita.has(i.responsable_id));
+// Oculta lo que la visita ya agrupa; lo fechado después del último "hasta" de la visita sigue a la vista.
+export const ocultarPorVisitas = <T extends ItemVisita>(items:T[],conVisita:ReadonlyMap<string,string|null>,verPorFechas:boolean):T[] =>
+ verPorFechas?items:items.filter(i=>{
+  if(conHora(i)||!i.responsable_id||!conVisita.has(i.responsable_id))return true;
+  const hasta=conVisita.get(i.responsable_id)!,f=i.inicio??i.fin;
+  return !(hasta===null||f===null||f<=hasta);
+ });
 
 export const hhmm = (h:string|null|undefined) => h?h.slice(0,5):null;
 export const minutos = (h:string) => Number(h.slice(0,2))*60+Number(h.slice(3,5));

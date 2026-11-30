@@ -169,3 +169,9 @@ test('catálogo: agrupa por responsable_id con el nombre del catálogo y une el 
  // Un id que ya no está en el catálogo conserva el texto.
  assert.deepEqual(conCatalogo([con('y','Ana','u9')],cat).map(i=>[i.responsable,i.responsable_id]),[['Ana','u9']]);
 });
+test('datosFechas: al quitar las dos fechas también limpia las horas',()=>{
+ const i={id:'i',estado:'pedido',responsable:null,hora_inicio:'09:00',hora_fin:'10:00'} as unknown as ItemApertura;
+ const q=datosFechas(i,'','') as Record<string,string>;
+ assert.equal(q.hora_inicio,'');assert.equal(q.hora_fin,'');
+ assert.equal('hora_inicio' in datosFechas(i,'2026-11-05','2026-11-05'),false);
+});

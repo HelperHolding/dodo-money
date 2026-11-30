@@ -78,7 +78,7 @@ export function Calendario({proyecto,items,modo,mes,semana,persona,todos,hoy,edi
  const semanasMes=semanasCalendario(mes);
  const periodoVista=modo==='semana'?periodo:{desde:semanasMes[0][0].dia,hasta:semanasMes[semanasMes.length-1][6].dia};
  const eventosVisita=useMemo<EventoVisita[]>(()=>activas.filter(v=>!ocultos.has(`r:${v.responsable_id}`))
-  .flatMap(v=>fechasVisita(v,periodoVista.desde,periodoVista.hasta).map(fecha=>({visita:v,fecha,pendientes:pendientesDeVisita(v,fecha,items)}))),[activas,ocultos,items,periodoVista.desde,periodoVista.hasta]);
+  .flatMap(v=>fechasVisita(v,periodoVista.desde,periodoVista.hasta).map(fecha=>({visita:v,fecha,pendientes:pendientesDeVisita(v,fecha,delTipo)}))),[activas,ocultos,delTipo,periodoVista.desde,periodoVista.hasta]);
  const colorVisita=(v:Visita)=>porClave.get(`r:${v.responsable_id}`)?.color??SIN_ASIGNAR.color;
  const nombreVisita=(v:Visita)=>catalogo.find(r=>r.id===v.responsable_id)?.nombre??'Responsable';
  const abrirVisita=(e:EventoVisita)=>setAbierta({tipo:'visita',evento:e});

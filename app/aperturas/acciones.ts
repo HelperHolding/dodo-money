@@ -80,7 +80,7 @@ export async function agregarItem(fd:FormData) {
  const malo=validarHoras(texto('hora_inicio'),texto('hora_fin'),!!(texto('inicio')||texto('fin')));
  if(malo)redirect(`/aperturas/${id}?error=${encodeURIComponent(malo)}`);
  const base={p_proyecto:id,p_tipo:texto('tipo'),p_etapa:texto('etapa'),p_nombre:texto('nombre'),p_categoria:texto('categoria')};
- let {data,error}=await supabase.rpc('crear_apertura_item_completo',{p_proyecto:id,p_tipo:base.p_tipo,p_etapa:base.p_etapa,p_categoria:base.p_categoria,p_nombre:base.p_nombre,p_descripcion:opcional('descripcion'),p_responsable:opcional('responsable_id'),p_inicio:opcional('inicio'),p_fin:opcional('fin'),p_hora_inicio:opcional('hora_inicio'),p_hora_fin:opcional('hora_fin')});
+ let {data,error}=await supabase.rpc('crear_apertura_item_completo',{p_proyecto:id,p_tipo:base.p_tipo,p_etapa:base.p_etapa,p_categoria:base.p_categoria,p_nombre:base.p_nombre,p_descripcion:opcional('descripcion'),p_responsable:opcional('responsable_id'),p_inicio:opcional('inicio'),p_fin:opcional('fin'),...(texto('hora_inicio')&&texto('hora_fin')?{p_hora_inicio:texto('hora_inicio'),p_hora_fin:texto('hora_fin')}:{})});
  // Mientras la migración de responsables no esté en producción, el alta sigue con la función anterior (nombre, tipo, etapa y categoría).
  if(error&&(error.code==='PGRST202'||error.code==='42883'))({data,error}=await supabase.rpc('agregar_apertura_item',base));
  if(error)redirect(`/aperturas/${id}?error=${encodeURIComponent(error.message)}`);

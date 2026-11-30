@@ -21,5 +21,10 @@ begin
  if jsonb_array_length(d->'visitas')<>1 or jsonb_array_length(d->'items')<>1 or d::text like '%precio%' then raise exception 'FALLÓ: datos del calendario %',d;end if;
  if public.enlace_calendario_responsable(r,true)=t then raise exception 'FALLÓ: regenerar';end if;
  perform public.borrar_visita_apertura(v);
+ if has_function_privilege('anon','public.calendario_ics_datos(text)','execute') then raise exception 'FALLÓ: anon puede ejecutar calendario_ics_datos';end if;
+ if has_function_privilege('authenticated','public.calendario_ics_datos(text)','execute') then raise exception 'FALLÓ: authenticated puede ejecutar calendario_ics_datos';end if;
+ if has_table_privilege('authenticated','public.apertura_calendario_tokens','select') then raise exception 'FALLÓ: authenticated lee apertura_calendario_tokens';end if;
+ if has_table_privilege('anon','public.apertura_calendario_tokens','select') then raise exception 'FALLÓ: anon lee apertura_calendario_tokens';end if;
+ if has_table_privilege('anon','public.apertura_visitas','select') then raise exception 'FALLÓ: anon lee apertura_visitas';end if;
  raise exception 'PRUEBAS OK — horas en alta y edición · visita con validación de encime · enlace regenerable · datos .ics sin dinero';
 end $$;
