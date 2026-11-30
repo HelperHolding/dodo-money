@@ -16,6 +16,11 @@ test("correos: seguimiento, n8n y baja sin sesión; la sección no", () => {
   for (const r of ["/correos", "/correos/contactos", "/bajas"]) assert.equal(rutaSinSesion(r), false, r);
 });
 
+test("el calendario .ics de aperturas pasa sin sesión (se autentica por token)", () => {
+  assert.equal(rutaSinSesion("/api/aperturas/calendario/" + "a".repeat(64) + ".ics"), true);
+  assert.equal(rutaSinSesion("/api/aperturas"), false);
+});
+
 test("conector de Grok: /api/mcp se autentica con su llave; subrutas no", () => {
   assert.equal(rutaSinSesion("/api/mcp"), true);
   for (const r of ["/api/mcp/x", "/api/mcpx", "/api"]) assert.equal(rutaSinSesion(r), false, r);

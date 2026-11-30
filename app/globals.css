@@ -2482,7 +2482,7 @@ body { background: var(--papel-2); }
 .ap-gcal-tarjeta li button { width:100%; display:flex; align-items:center; gap:8px; padding:4px 6px; border:0; border-radius:4px; background:transparent; color:var(--tinta); font:inherit; font-size:.82rem; text-align:left; cursor:pointer; }
 .ap-gcal-tarjeta li button:hover { background:var(--papel-2); }
 .ap-gcal-tarjeta li button > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ap-gcal-sem { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); min-height:320px; }
+.ap-gcal-sem { display:grid; grid-template-columns:44px repeat(7,minmax(96px,1fr)); min-width:720px; }
 .ap-gcal-sem-col { border-left:1px solid var(--linea); padding:0 4px 8px; display:flex; flex-direction:column; gap:4px; min-width:0; }
 .ap-gcal-sem-col:first-child { border-left:0; }
 .ap-gcal-sem-col[data-hoy] { background:color-mix(in srgb, var(--accion) 4%, transparent); }
@@ -2494,15 +2494,38 @@ body { background: var(--papel-2); }
 .ap-gcal-bloque { display:flex; flex-direction:column; gap:1px; padding:4px 6px; border:0; border-radius:6px; font:inherit; text-align:left; cursor:pointer; min-width:0; }
 .ap-gcal-bloque strong { font-size:.78rem; overflow-wrap:anywhere; }
 .ap-gcal-bloque small { font-size:.7rem; opacity:.9; }
+/* Semana con horas y visitas (HD-20): franja de todo el día arriba, cuadrícula de 7:00 a 21:00 en filas de 30 min (22px).
+   En celular se desplaza de lado dentro del marco; la página nunca. */
+.ap-gcal-horas-marco { overflow-x:auto; border-top:1px solid var(--linea); }
+.ap-gcal-horas { display:grid; grid-template-columns:44px repeat(7,minmax(96px,1fr)); min-width:720px; padding:8px 0 10px; border-top:1px solid var(--linea); }
+.ap-gcal-horas-etiquetas, .ap-gcal-horas-dia { position:relative; height:calc(28 * 22px); }
+.ap-gcal-horas-etiquetas span { position:absolute; right:6px; font-size:.7rem; color:var(--tinta-2); transform:translateY(-50%); }
+.ap-gcal-horas-dia { border-left:1px solid var(--linea); background:repeating-linear-gradient(to bottom,transparent 0 43px,var(--linea) 43px 44px); }
+.ap-gcal-horas-dia[data-hoy] { background-color:color-mix(in srgb, var(--accion) 4%, transparent); }
+.ap-gcal-horas-evento { position:absolute; min-height:18px; padding:2px 4px; border:0; border-radius:var(--r-sm); font:inherit; font-size:.72rem; line-height:1.2; text-align:left; overflow:hidden; cursor:pointer; box-shadow:0 0 0 1px var(--superficie); }
+.ap-gcal-horas-evento[data-visita] { font-weight:600; }
+.ap-gcal-horas-evento[data-tono="listo"] { opacity:.55; text-decoration:line-through; }
+.ap-gcal-horas-evento[data-tono="alerta"] { box-shadow:inset 0 0 0 2px var(--alerta); }
+.ap-gcal-mes-visitas { position:relative; z-index:1; display:flex; flex-direction:column; gap:2px; min-width:0; margin:0 4px 2px; }
+.ap-gcal-visita { display:block; width:100%; padding:1px 6px; border:0; border-left:3px solid var(--ap-c,var(--linea-fuerte)); border-radius:var(--r-sm); background:var(--dato-pista); color:var(--tinta); font:inherit; font-size:.72rem; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.ap-gcal-tarjeta .ap-gcal-mes-visitas { margin:0 0 6px; }
+.ap-gcal-visitas { display:flex; flex-direction:column; gap:6px; }
+.ap-gcal-visitas ul { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.ap-gcal-visitas li { display:grid; gap:2px; font-size:.85rem; }
+.ap-gcal-visitas li small { color:var(--tinta-2); }
+.ap-gcal-visitas li[data-inactiva] { opacity:.6; }
+.ap-gcal-visitas .boton-texto { border:0; background:none; color:var(--dato-azul); font:inherit; font-size:.85rem; cursor:pointer; padding:0; text-align:left; }
+.ap-gcal-visita-acciones { display:flex; gap:8px; }
+button.ap-gcal-mostrar { width:100%; border:0; background:none; font:inherit; font-size:.88rem; text-align:left; cursor:pointer; }
 .ap-gcal-velo { display:none; }
-html[data-luz="noche"] :is(.ap-gcal-evento, .ap-gcal-bloque, .ap-gcal-personas input:checked, .ap-gcal-bolita, .ap-gcal-tira) { filter:brightness(.9); }
+html[data-luz="noche"] :is(.ap-gcal-evento, .ap-gcal-bloque, .ap-gcal-horas-evento,.ap-gcal-personas input:checked, .ap-gcal-bolita, .ap-gcal-tira) { filter:brightness(.9); }
 .ap-gcal .ap-cal-agenda { display:none; }
 @media (max-width:700px) {
  .ap-gcal-cuerpo, .ap-gcal[data-panel="plegado"] .ap-gcal-cuerpo { grid-template-columns:minmax(0,1fr); }
  .ap-gcal-panel, .ap-gcal[data-panel="plegado"] .ap-gcal-panel { display:none; }
  .ap-gcal[data-cajon] .ap-gcal-panel { display:flex; position:fixed; top:0; left:0; bottom:0; z-index:45; width:min(280px,85vw); background:var(--superficie-solida); overflow:auto; box-shadow:0 0 24px rgb(0 0 0 / .3); }
  .ap-gcal[data-cajon] .ap-gcal-velo { display:block; position:fixed; inset:0; z-index:44; border:0; background:rgb(0 0 0 / .45); }
- .ap-gcal-mes, .ap-gcal-sem { display:none; }
+ .ap-gcal-mes { display:none; }
  .ap-gcal .ap-cal-agenda { display:block; padding:0 10px; }
  .ap-gcal-titulo { font-size:1.1rem; flex-basis:100%; order:5; margin:4px 0 0; }
  .ap-gcal-modo { margin-left:auto; }
@@ -2678,3 +2701,7 @@ html[data-luz="noche"] :is(.ap-gcal-evento, .ap-gcal-bloque, .ap-gcal-personas i
   .cierre-tabla { font-size:10pt; }
   .cierre-tabla tr { break-inside:avoid; }
 }
+
+.ap-enlace-cal { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.ap-enlace-cal code { word-break:break-all; font-size:.75rem; }
+.tarjeta-con-enlace { display:flex; flex-direction:column; gap:8px; }

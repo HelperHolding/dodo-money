@@ -10,7 +10,7 @@ export const esModoCalendario = (v:unknown):v is ModoCalendario => v==='mes'||v=
 export const modoCalendario = (v:unknown):ModoCalendario => v==='semana'?'semana':'mes';
 // Los colores que se guardan en apertura_colores (por persona son automáticos).
 export const esAgrupacionGuardable = (v:unknown):v is 'etapa'|'categoria' => v==='etapa'||v==='categoria';
-export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'>;
+export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'|'hora_inicio'|'hora_fin'>;
 export type ColorGuardado = {agrupacion:string;clave:string;color:string};
 export type Grupo = {clave:string;nombre:string;color:string;predeterminado:string};
 
@@ -96,7 +96,9 @@ export function validarFechas(inicio:string,fin:string) {
 export function datosFechas(i:ItemApertura,inicio:string,fin:string) {
  const v=(x:unknown)=>x===null||x===undefined?'':String(x);
  return {estado:i.estado,responsable:v(i.responsable),inicio,fin,cantidad:v(i.cantidad),recibido:v(i.recibido),precio:v(i.precio),
-  evidencia:v(i.evidencia),notas:v(i.notas),orden_id:v(i.orden_id),factura_id:v(i.factura_id)};
+  evidencia:v(i.evidencia),notas:v(i.notas),orden_id:v(i.orden_id),factura_id:v(i.factura_id),
+  // Sin fechas no puede haber hora: la base rechaza hora sin fecha.
+  ...(!inicio&&!fin?{hora_inicio:'',hora_fin:''}:{})};
 }
 
 // ── Responsables (HD-7/HD-8) ──

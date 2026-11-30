@@ -4,31 +4,40 @@ import {puedeEditarCompras} from '@/lib/roles';
 import {redirect} from 'next/navigation';
 import {revalidatePath} from 'next/cache';
 import {RESPONSABLE_LEGADO} from '@/lib/aperturas';
+import {validarHoras} from '@/lib/aperturasVisitas';
 export async function guardarItem(fd:FormData) {
  const id=String(fd.get('proyecto_id')??''),item=String(fd.get('item_id')??'');
  const ruta=`/aperturas/${id}/items/${item}`;
  const {supabase,perfil}=await obtenerPerfil();if(!puedeEditarCompras(perfil.rol))redirect('/aperturas');
  // Nombre, descripción y responsable del catálogo solo van si la ficha los muestra (con la migración de responsables);
  // sin ella, el responsable sigue como texto libre y la función anterior no conoce esas claves.
- const opcionales=['responsable','nombre','descripcion','responsable_id','categoria'].filter(c=>fd.has(c));
+ const opcionales=['responsable','nombre','descripcion','responsable_id','categoria','hora_inicio','hora_fin'].filter(c=>fd.has(c));
  const campos=['estado','inicio','fin','cantidad','recibido','precio','evidencia','notas','orden_id','factura_id',...opcionales];
  const datos:Record<string,string>=Object.fromEntries(campos.map(c=>[c,String(fd.get(c)??'')]));
  // Registro de legado sin tocar el selector: no se mandan responsable_id ni texto, así el texto anterior se conserva.
  if(datos.responsable_id===RESPONSABLE_LEGADO){delete datos.responsable_id;delete datos.responsable;}
  // «Sin asignar» en el catálogo también limpia el texto anterior; la función solo respeta el texto en registros sin responsable_id.
  else if(datos.responsable_id==='')datos.responsable='';
+ if('hora_inicio' in datos||'hora_fin' in datos){
+  const malo=validarHoras(datos.hora_inicio??'',datos.hora_fin??'',!!(datos.inicio||datos.fin));
+  if(malo)redirect(`${ruta}?error=${encodeURIComponent(malo)}`);
+ }
  const {error}=await supabase.rpc('actualizar_apertura_item',{p_item:item,p_revision:Number(fd.get('revision')),p_datos:datos});
  if(error)redirect(`${ruta}?error=${encodeURIComponent(error.message)}`);
  revalidatePath('/aperturas','layout');redirect(`${ruta}?ok=${encodeURIComponent('Registro actualizado.')}`);
 }
 // Lo único que el responsable de un registro puede cambiar (HD-27): estado, fechas, notas, evidencia y la cantidad recibida.
 // Cantidad necesaria y precio son de administración. La función rechaza cualquier otra clave.
-const CAMPOS_RESPONSABLE=['estado','inicio','fin','notas','evidencia','recibido'];
+const CAMPOS_RESPONSABLE=['estado','inicio','fin','hora_inicio','hora_fin','notas','evidencia','recibido'];
 export async function guardarSeguimiento(fd:FormData) {
  const id=String(fd.get('proyecto_id')??''),item=String(fd.get('item_id')??''),ruta=`/aperturas/${id}/items/${item}`;
  const {supabase}=await obtenerPerfil();
- // recibido solo va si el formulario lo trae (registros de compra).
- const datos=Object.fromEntries(CAMPOS_RESPONSABLE.filter(c=>c!=='recibido'||fd.has(c)).map(c=>[c,String(fd.get(c)??'')]));
+ // recibido y las horas solo van si el formulario las trae.
+ const datos:Record<string,string>=Object.fromEntries(CAMPOS_RESPONSABLE.filter(c=>!['recibido','hora_inicio','hora_fin'].includes(c)||fd.has(c)).map(c=>[c,String(fd.get(c)??'')]));
+ if('hora_inicio' in datos||'hora_fin' in datos){
+  const malo=validarHoras(datos.hora_inicio??'',datos.hora_fin??'',!!(datos.inicio||datos.fin));
+  if(malo)redirect(`${ruta}?error=${encodeURIComponent(malo)}`);
+ }
  const {error}=await supabase.rpc('actualizar_apertura_item',{p_item:item,p_revision:Number(fd.get('revision')),p_datos:datos});
  if(error)redirect(`${ruta}?error=${encodeURIComponent(error.message)}`);
  revalidatePath('/aperturas','layout');redirect(`${ruta}?ok=${encodeURIComponent('Seguimiento actualizado.')}`);
@@ -68,8 +77,10 @@ export async function agregarItem(fd:FormData) {
  const id=String(fd.get('proyecto_id')??'');const {supabase,perfil}=await obtenerPerfil();if(!puedeEditarCompras(perfil.rol))redirect('/aperturas');
  // Alta en un paso (HD-18): nombre, descripción, tipo, etapa, categoría, responsable del catálogo, inicio y fin.
  const texto=(c:string)=>String(fd.get(c)??'').trim(),opcional=(c:string)=>texto(c)||null;
+ const malo=validarHoras(texto('hora_inicio'),texto('hora_fin'),!!(texto('inicio')||texto('fin')));
+ if(malo)redirect(`/aperturas/${id}?error=${encodeURIComponent(malo)}`);
  const base={p_proyecto:id,p_tipo:texto('tipo'),p_etapa:texto('etapa'),p_nombre:texto('nombre'),p_categoria:texto('categoria')};
- let {data,error}=await supabase.rpc('crear_apertura_item_completo',{p_proyecto:id,p_tipo:base.p_tipo,p_etapa:base.p_etapa,p_categoria:base.p_categoria,p_nombre:base.p_nombre,p_descripcion:opcional('descripcion'),p_responsable:opcional('responsable_id'),p_inicio:opcional('inicio'),p_fin:opcional('fin')});
+ let {data,error}=await supabase.rpc('crear_apertura_item_completo',{p_proyecto:id,p_tipo:base.p_tipo,p_etapa:base.p_etapa,p_categoria:base.p_categoria,p_nombre:base.p_nombre,p_descripcion:opcional('descripcion'),p_responsable:opcional('responsable_id'),p_inicio:opcional('inicio'),p_fin:opcional('fin'),...(texto('hora_inicio')&&texto('hora_fin')?{p_hora_inicio:texto('hora_inicio'),p_hora_fin:texto('hora_fin')}:{})});
  // Mientras la migración de responsables no esté en producción, el alta sigue con la función anterior (nombre, tipo, etapa y categoría).
  if(error&&(error.code==='PGRST202'||error.code==='42883'))({data,error}=await supabase.rpc('agregar_apertura_item',base));
  if(error)redirect(`/aperturas/${id}?error=${encodeURIComponent(error.message)}`);

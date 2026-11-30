@@ -3,13 +3,14 @@ import {CATEGORIAS,ESTADOS,esCategoria} from '@/lib/aperturas';
 import {pesos,fechaTexto} from '@/lib/formato';
 export type CambioApertura={fecha:string;anterior:Record<string,unknown>;nuevo:Record<string,unknown>;perfiles:{nombre:string}|null};
 // Solo estos campos se muestran; revision, actualizado_en y lo demás interno quedan fuera.
-const CAMPOS:Record<string,string>={nombre:'Nombre',descripcion:'Descripción',estado:'Estado',responsable:'Responsable',inicio:'Inicio previsto',fin:'Fin previsto',cantidad:'Cantidad necesaria',recibido:'Cantidad recibida',precio:'Precio unitario estimado',evidencia:'Evidencia',notas:'Notas',orden_id:'Orden de compra',factura_id:'Factura',categoria:'Categoría',objetivo_desde:'Objetivo desde',objetivo_hasta:'Objetivo hasta',presupuesto:'Presupuesto'};
+const CAMPOS:Record<string,string>={nombre:'Nombre',descripcion:'Descripción',estado:'Estado',responsable:'Responsable',inicio:'Inicio previsto',fin:'Fin previsto',cantidad:'Cantidad necesaria',recibido:'Cantidad recibida',precio:'Precio unitario estimado',evidencia:'Evidencia',notas:'Notas',orden_id:'Orden de compra',factura_id:'Factura',categoria:'Categoría',objetivo_desde:'Objetivo desde',objetivo_hasta:'Objetivo hasta',presupuesto:'Presupuesto',hora_inicio:'Hora de inicio',hora_fin:'Hora de fin'};
 function valor(k:string,v:unknown){
  if(v===null||v===undefined||v==='')return '—';
  if(k==='estado')return ESTADOS[String(v)]??String(v);
  if(k==='categoria')return esCategoria(v)?CATEGORIAS[v].nombre:String(v);
  if(['precio','presupuesto'].includes(k))return pesos(Number(v));
  if(['inicio','fin','objetivo_desde','objetivo_hasta'].includes(k))return fechaTexto(String(v));
+ if(k==='hora_inicio'||k==='hora_fin')return String(v).slice(0,5);
  if(k==='orden_id')return <Link href={`/compras/ordenes/${v}`}>Ver orden</Link>;
  if(k==='factura_id')return <Link href={`/compras/facturas/${v}`}>Ver factura</Link>;
  return typeof v==='object'?JSON.stringify(v):String(v);
