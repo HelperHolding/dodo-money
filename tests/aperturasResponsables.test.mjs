@@ -475,6 +475,7 @@ test('security definer: toda función que lee apertura_* exige acceso o no se pu
   ve_item_apertura:'función de acceso',ve_proyecto_apertura:'función de acceso',
   ve_carpeta_apertura_responsable:'función de acceso',ve_foto_apertura_responsable:'función de acceso',
   nombres_aperturas_visibles:'filtra por ve_proyecto_apertura',bitacora_apertura:'filtra por ve_item_apertura',
+  calendario_ics_datos:'revocada a authenticated; solo service_role con el token secreto del responsable (20261130120000_aperturas_visitas.sql)',
  };
  const guardas=/public\.(edita_compras|ve_compras|edita_finanzas|ve_finanzas|mi_responsable_id)\(\)|mi_rol\(\)::text,''\)<>'admin'/;
  const sinGuarda=leen.filter(([n,d])=>!revisadas[n]&&!guardas.test(d.cuerpo)).map(([n,d])=>`${n} (${d.archivo})`);
