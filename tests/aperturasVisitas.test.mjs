@@ -123,6 +123,30 @@ test('enlace: token de 64 hex, estable, regenerable; null fuera del catálogo',a
  }finally{await db.close();}
 });
 
+test('el token no es legible: tabla cerrada y sin columna en apertura_responsables',async()=>{
+ const db=new PGlite();
+ try{await prepararV(db);await como(db,ADMIN);
+  await guardar(db,null,'Diego Michel',OPER,false);
+  await sesion(db,OPER,async()=>{await db.query(`select public.mi_enlace_calendario()`);});
+  for(const u of [OPER,OPER2,ADMIN])await sesion(db,u,()=>rechaza(db.query(`select * from apertura_calendario_tokens`),/permission denied/));
+  assert.equal((await db.query(`select count(*)::int n from information_schema.columns where table_name='apertura_responsables' and column_name='token_calendario'`)).rows[0].n,0);
+  await sesion(db,OPER,()=>rechaza(db.query(`select token_calendario from apertura_responsables`),/column .* does not exist/));
+ }finally{await db.close();}
+});
+
+test('visitas: el encime se revisa entre todas las obras del mismo responsable',async()=>{
+ const db=new PGlite();
+ try{await prepararV(db);await como(db,ADMIN);
+  const r=await guardar(db,null,'Diego Michel',OPER,false);
+  const P2='00000000-0000-0000-0000-0000000000f4';
+  await db.query(`insert into sucursales(nombre) values('otra')`);
+  await db.query(`insert into apertura_proyectos(id,sucursal_id,responsable,objetivo_desde,objetivo_hasta) select $1,id,'y','2026-01-01','2026-02-01' from sucursales where nombre='otra'`,[P2]);
+  await db.query(`select public.guardar_visita_apertura(null,$1,$2,1::smallint,'12:30','14:00',null,null,true)`,[PROY,r]);
+  await rechaza(db.query(`select public.guardar_visita_apertura(null,$1,$2,1::smallint,'13:00','15:00',null,null,true)`,[P2,r]),/Ya existe una visita de esta persona ese día a esa hora\./);
+  await db.query(`select public.guardar_visita_apertura(null,$1,$2,2::smallint,'13:00','15:00',null,null,true)`,[P2,r]);
+ }finally{await db.close();}
+});
+
 test('calendario_ics_datos: solo service_role, sin dinero, sin cerrados, null con token desconocido o responsable inactivo',async()=>{
  const db=new PGlite();
  try{await prepararV(db);await como(db,ADMIN);

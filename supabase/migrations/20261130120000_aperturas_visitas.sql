@@ -24,11 +24,18 @@ create table public.apertura_visitas(
 create index apertura_visitas_responsable on public.apertura_visitas(responsable_id);
 alter table public.apertura_visitas enable row level security;
 create policy ver_apertura_visitas on public.apertura_visitas for select using(public.ve_compras() or responsable_id=public.mi_responsable_id());
+revoke all on public.apertura_visitas from public,anon,authenticated;
 grant select on public.apertura_visitas to authenticated;
 -- </visitas>
 
 -- <token>
-alter table public.apertura_responsables add column token_calendario text unique check(token_calendario ~ '^[0-9a-f]{64}$');
+-- Tabla aparte y cerrada: apertura_responsables es legible por todo usuario autenticado y el token es un secreto.
+create table public.apertura_calendario_tokens(
+ responsable_id uuid primary key references public.apertura_responsables(id) on delete cascade,
+ token text not null unique check(token ~ '^[0-9a-f]{64}$'),
+ creado timestamptz not null default now());
+alter table public.apertura_calendario_tokens enable row level security;
+revoke all on public.apertura_calendario_tokens from public,anon,authenticated;
 -- </token>
 
 -- <edicion>
@@ -145,9 +152,8 @@ begin
  if p_hora_fin<=p_hora_inicio then raise exception 'La hora de fin debe ser después de la de inicio.';end if;
  if p_hasta<p_desde then raise exception 'La vigencia termina antes de empezar.';end if;
  if not exists(select 1 from public.apertura_responsables where id=p_responsable and activo) then raise exception 'El responsable no existe o está inactivo.';end if;
- if exists(select 1 from public.apertura_visitas where proyecto_id=p_proyecto and responsable_id=p_responsable and dia_semana=p_dia and hora_inicio=p_hora_inicio and id is distinct from p_id)
-  then raise exception 'Ya existe una visita de esta persona ese día a esa hora.';end if;
- if exists(select 1 from public.apertura_visitas where proyecto_id=p_proyecto and responsable_id=p_responsable and dia_semana=p_dia and id is distinct from p_id
+ perform 1 from public.apertura_responsables where id=p_responsable for update;
+ if exists(select 1 from public.apertura_visitas where responsable_id=p_responsable and dia_semana=p_dia and id is distinct from p_id
   and hora_inicio<p_hora_fin and p_hora_inicio<hora_fin) then raise exception 'Ya existe una visita de esta persona ese día a esa hora.';end if;
  if p_id is null then
   insert into public.apertura_visitas(proyecto_id,responsable_id,dia_semana,hora_inicio,hora_fin,desde,hasta,activo)
@@ -181,9 +187,10 @@ create function public.mi_enlace_calendario() returns text language plpgsql secu
 declare v_id uuid:=public.mi_responsable_id();v_token text;
 begin
  if v_id is null then return null;end if;
- select token_calendario into v_token from public.apertura_responsables where id=v_id;
+ select token into v_token from public.apertura_calendario_tokens where responsable_id=v_id;
  if v_token is null then
-  update public.apertura_responsables set token_calendario=public.nuevo_token_calendario() where id=v_id returning token_calendario into v_token;
+  insert into public.apertura_calendario_tokens(responsable_id,token) values(v_id,public.nuevo_token_calendario())
+  on conflict (responsable_id) do update set token=public.apertura_calendario_tokens.token returning token into v_token;
  end if;
  return v_token;
 end $$;
@@ -195,10 +202,11 @@ language plpgsql security definer set search_path='' as $$
 declare v_token text;
 begin
  if not public.edita_compras() then raise exception 'Solo administración puede ver o regenerar enlaces de calendario.';end if;
- select token_calendario into v_token from public.apertura_responsables where id=p_responsable;
- if not found then raise exception 'El responsable no existe.';end if;
+ if not exists(select 1 from public.apertura_responsables where id=p_responsable) then raise exception 'El responsable no existe.';end if;
+ select token into v_token from public.apertura_calendario_tokens where responsable_id=p_responsable;
  if v_token is null or coalesce(p_regenerar,false) then
-  update public.apertura_responsables set token_calendario=public.nuevo_token_calendario() where id=p_responsable returning token_calendario into v_token;
+  insert into public.apertura_calendario_tokens(responsable_id,token) values(p_responsable,public.nuevo_token_calendario())
+  on conflict (responsable_id) do update set token=excluded.token,creado=now() returning token into v_token;
  end if;
  return v_token;
 end $$;
@@ -217,7 +225,7 @@ create function public.calendario_ics_datos(p_token text) returns jsonb language
     'inicio',i.inicio,'fin',i.fin,'hora_inicio',to_char(i.hora_inicio,'HH24:MI'),'hora_fin',to_char(i.hora_fin,'HH24:MI')) order by coalesce(i.fin,i.inicio),i.nombre)
    from public.apertura_items i join public.apertura_proyectos p on p.id=i.proyecto_id left join public.sucursales s on s.id=p.sucursal_id
    where i.responsable_id=r.id and i.estado not in ('completado','verificado','no_aplica') and (i.inicio is not null or i.fin is not null)),'[]'::jsonb)) end
- from (select null) x left join public.apertura_responsables r on p_token ~ '^[0-9a-f]{64}$' and r.token_calendario=p_token and r.activo
+ from (select null) x left join (select r0.* from public.apertura_responsables r0 join public.apertura_calendario_tokens t on t.responsable_id=r0.id where p_token ~ '^[0-9a-f]{64}$' and t.token=p_token and r0.activo) r on true
 $$;
 revoke all on function public.calendario_ics_datos(text) from public,anon,authenticated;
 grant execute on function public.calendario_ics_datos(text) to service_role;
