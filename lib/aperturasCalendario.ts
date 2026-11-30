@@ -10,7 +10,7 @@ export const esModoCalendario = (v:unknown):v is ModoCalendario => v==='mes'||v=
 export const modoCalendario = (v:unknown):ModoCalendario => v==='semana'?'semana':'mes';
 // Los colores que se guardan en apertura_colores (por persona son automáticos).
 export const esAgrupacionGuardable = (v:unknown):v is 'etapa'|'categoria' => v==='etapa'||v==='categoria';
-export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'>;
+export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'|'hora_inicio'|'hora_fin'>;
 export type ColorGuardado = {agrupacion:string;clave:string;color:string};
 export type Grupo = {clave:string;nombre:string;color:string;predeterminado:string};
 

@@ -127,7 +127,7 @@ test('ficha del responsable: columnas seguras, sin precio, OC, factura, origen c
  assert.match(p,/action=\{guardarSeguimiento\}/);
  const a=leer('app/aperturas/acciones.ts');
  // Solo estas 6 claves: la recepción (recibido) sí; cantidad necesaria y precio, no.
- assert.match(a,/CAMPOS_RESPONSABLE=\['estado','inicio','fin','notas','evidencia','recibido'\]/);
+ assert.match(a,/CAMPOS_RESPONSABLE=\['estado','inicio','fin','hora_inicio','hora_fin','notas','evidencia','recibido'\]/);
  const f=a.slice(a.indexOf('export async function guardarSeguimiento'));
  assert.doesNotMatch(f.slice(0,f.indexOf('\n}')),/precio|orden_id|factura_id|cantidad/);
  // Formulario del responsable en compras: cantidad necesaria como texto, cantidad recibida editable.
