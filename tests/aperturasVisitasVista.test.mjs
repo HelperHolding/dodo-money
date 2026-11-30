@@ -25,3 +25,53 @@ test('horas: ficha y alta con campos de hora',()=>{
  assert.match(p,/hora_inicio:hhmm\(hora_inicio\),hora_fin:hhmm\(hora_fin\)/);
  assert.match(leer('app/aperturas/Historial.tsx'),/hora_inicio:'Hora de inicio',hora_fin:'Hora de fin'/);
 });
+
+// Calendario con visitas y cuadrícula de horas (HD-20).
+test('calendario: carga visitas y avisa si fallan',()=>{
+ const p=leer('app/aperturas/[id]/page.tsx');
+ assert.match(p,/from\('apertura_visitas'\)\.select\('id,proyecto_id,responsable_id,dia_semana,hora_inicio,hora_fin,desde,hasta,activo'\)\.eq\('proyecto_id',id\)/);
+ const c=leer('app/aperturas/Calendario.tsx');
+ assert.match(c,/No se pudieron consultar las visitas/);
+ assert.match(c,/ocultarPorVisitas\(/);
+ assert.match(c,/calPorFechas/);
+});
+test('semana: franja de todo el día y cuadrícula de 7 a 21 con acomodo lado a lado',()=>{
+ const s=leer('app/aperturas/VistaSemana.tsx');
+ assert.match(s,/className="ap-gcal-horas"/);
+ assert.match(s,/acomodarEventos\(/);assert.match(s,/posicionEnRejilla\(/);
+ assert.match(s,/Visita · /);
+ assert.match(leer('app/globals.css'),/\.ap-gcal-horas-marco \{[^}]*overflow-x:auto/);
+});
+test('mes y día: línea de visita primero',()=>{
+ assert.match(leer('app/aperturas/VistaMes.tsx'),/ap-gcal-visita/);
+ assert.match(leer('app/aperturas/TarjetaDia.tsx'),/ap-gcal-visita/);
+});
+test('ventana de visita: pendientes con fecha límite, vencidos con «!» y «Estado de hoy» en visitas pasadas',()=>{
+ const v=leer('app/aperturas/VentanaVisita.tsx');
+ assert.match(v,/Estado de hoy/);assert.match(v,/vencido&&'! '/);assert.match(v,/\/aperturas\/\$\{proyecto\}\/items\/\$\{/);
+});
+test('panel de visitas: admin agrega, edita y borra; responsable solo ve',()=>{
+ const p=leer('app/aperturas/PanelVisitas.tsx');
+ assert.match(p,/guardarVisita/);assert.match(p,/borrarVisita/);assert.match(p,/edita&&/);assert.match(p,/Terminó/);
+ const a=leer('app/aperturas/accionesVisitas.ts');
+ assert.match(a,/"use server"/);assert.match(a,/puedeEditarCompras/);assert.match(a,/rpc\('guardar_visita_apertura'/);assert.match(a,/rpc\('borrar_visita_apertura'/);
+});
+test('visitas en otro proyecto no ocultan nada aquí: solo cuentan las de este proyecto vigentes hoy',async()=>{
+ assert.match(leer('app/aperturas/Calendario.tsx'),/responsablesConVisita\(activas,proyecto,hoy\)/);
+ const {ocultarPorVisitas,responsablesConVisita}=await import('../lib/aperturasVisitas.ts');
+ const enA={id:'v',proyecto_id:'A',responsable_id:'r',dia_semana:1,hora_inicio:'12:00',hora_fin:'13:00',desde:null,hasta:null,activo:true};
+ const deB=[{id:'b1',proyecto_id:'B',responsable_id:'r',nombre:'sin hora',estado:'pendiente',inicio:'2026-12-01',fin:null,hora_inicio:null,hora_fin:null}];
+ assert.deepEqual(ocultarPorVisitas(deB,responsablesConVisita([enA],'B','2026-11-30'),false).map(i=>i.id),['b1']);
+ assert.deepEqual(ocultarPorVisitas(deB,responsablesConVisita([{...enA,proyecto_id:'B'}],'B','2026-11-30'),false),[]);
+});
+test('si leer las visitas falla: null, aviso y no se oculta nada',async()=>{
+ const p=leer('app/aperturas/[id]/page.tsx');
+ assert.match(p,/\.then\(r=>r\.error\?null:\(r\.data\?\?\[\]\)\.map\(v=>\(\{\.\.\.v,hora_inicio:hhmm\(v\.hora_inicio\)!,hora_fin:hhmm\(v\.hora_fin\)!\}\)\)\)\.catch\(\(\)=>null\)/);
+ assert.match(p,/visitas=\{visitas\}/);
+ const c=leer('app/aperturas/Calendario.tsx');
+ assert.match(c,/visitas===null&&<p className="aviso aviso-error">No se pudieron consultar las visitas\.<\/p>/);
+ assert.match(c,/\(visitas\?\?\[\]\)\.filter\(/);
+ const {ocultarPorVisitas,responsablesConVisita}=await import('../lib/aperturasVisitas.ts');
+ const items=[{id:'x',responsable_id:'r',nombre:'x',estado:'pendiente',inicio:'2026-12-01',fin:null}];
+ assert.deepEqual(ocultarPorVisitas(items,responsablesConVisita([],'P','2026-11-30'),false).map(i=>i.id),['x']);
+});
