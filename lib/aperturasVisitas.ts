@@ -26,7 +26,8 @@ export function pendientesDeVisita<T extends ItemVisita>(v:Visita,fecha:string,i
   .sort((a,b)=>Number(b.vencido)-Number(a.vencido)||(a.item.fin??'9999').localeCompare(b.item.fin??'9999')||a.item.nombre.localeCompare(b.item.nombre,'es-MX'));
 }
 
-export const responsablesConVisita = (visitas:Visita[],proyecto:string) => new Set(visitas.filter(v=>v.activo&&v.proyecto_id===proyecto).map(v=>v.responsable_id));
+// Responsables con visita vigente hoy en el proyecto (activa y dentro de desde/hasta).
+export const responsablesConVisita = (visitas:Visita[],proyecto:string,hoy:string):Set<string> => new Set(visitas.filter(v=>v.activo&&v.proyecto_id===proyecto&&(v.desde===null||v.desde<=hoy)&&(v.hasta===null||v.hasta>=hoy)).map(v=>v.responsable_id));
 const conHora=(i:ItemVisita)=>!!i.hora_inicio&&!!i.hora_fin;
 export const ocultarPorVisitas = <T extends ItemVisita>(items:T[],conVisita:ReadonlySet<string>,verPorFechas:boolean):T[] =>
  verPorFechas?items:items.filter(i=>conHora(i)||!i.responsable_id||!conVisita.has(i.responsable_id));

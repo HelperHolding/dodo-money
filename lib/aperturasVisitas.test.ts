@@ -27,12 +27,18 @@ test('pendientesDeVisita: solo del proyecto y responsable, abiertos, que ya empe
 });
 test('esPendiente',()=>{for(const e of ['completado','verificado','no_aplica'])assert.equal(esPendiente({estado:e}),false);assert.equal(esPendiente({estado:'por_cerrar'}),true);});
 test('ocultarPorVisitas: solo sin hora y solo de quien tiene visita en el proyecto; casilla lo desactiva',()=>{
- const con=responsablesConVisita([V,{...V,id:'w',proyecto_id:'otra',responsable_id:'z'},{...V,id:'i',responsable_id:'inactivo',activo:false}],'p');
+ const con=responsablesConVisita([V,{...V,id:'w',proyecto_id:'otra',responsable_id:'z'},{...V,id:'i',responsable_id:'inactivo',activo:false}],'p','2026-11-30');
  assert.deepEqual([...con],['r']);
  const items=[{id:'a',responsable_id:'r',nombre:'a',estado:'pendiente',inicio:'2026-12-01',fin:null},{id:'b',responsable_id:'r',nombre:'b',estado:'pendiente',inicio:'2026-12-01',fin:null,hora_inicio:'09:00',hora_fin:'10:00'},
   {id:'c',responsable_id:'z',nombre:'c',estado:'pendiente',inicio:'2026-12-01',fin:null}];
  assert.deepEqual(ocultarPorVisitas(items,con,false).map(i=>i.id),['b','c']);
  assert.deepEqual(ocultarPorVisitas(items,con,true).map(i=>i.id),['a','b','c']);
+});
+test('responsablesConVisita: solo visitas vigentes hoy (desde/hasta inclusivos)',()=>{
+ const hoy='2026-11-30';
+ assert.ok(!responsablesConVisita([{...V,responsable_id:'exp',hasta:'2026-11-29'}],'p',hoy).has('exp'));
+ assert.ok(!responsablesConVisita([{...V,responsable_id:'fut',desde:'2026-12-01'}],'p',hoy).has('fut'));
+ assert.ok(responsablesConVisita([{...V,responsable_id:'dia',desde:hoy,hasta:hoy}],'p',hoy).has('dia'));
 });
 test('hhmm y validarHoras',()=>{
  assert.equal(hhmm('12:30:00'),'12:30');assert.equal(hhmm(null),null);
