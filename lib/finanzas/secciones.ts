@@ -6,7 +6,7 @@ export type Seccion = { clave: ClaveSeccion; nombre: string; fondo: string; reng
 
 /** Mismo orden que CONCEPTOS_NOMINA_PL de ./pl (aquí solo se importan tipos). */
 const desgloseNomina = (r: "cocina" | "gerencia"): ClaveRenglon[] =>
-  (["sueldo", "bono", "imss", "retiro", "cesantia", "infonavit", "impuesto", "otros"] as const).map((c) => `nomina_${r}_${c}` as const);
+  (["sueldo", "bono", "imss", "retiro", "cesantia", "infonavit", "impuesto", "provision", "otros"] as const).map((c) => `nomina_${r}_${c}` as const);
 
 export const SECCIONES: readonly Seccion[] = [
   { clave: "venta", nombre: "Venta e ingresos", fondo: "BDD7EE", renglones: ["venta_bruta", "venta_bruta_dodo", "venta_bruta_rappi", "descuentos_venta", "venta_neta", "venta_neta_dodo", "venta_neta_rappi", "rappi_fuera_base", "rappi_excedente"], total: null },

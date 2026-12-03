@@ -16,6 +16,7 @@ export type ClaveRenglon =
 export const CONCEPTOS_NOMINA_PL = [
   ["sueldo", "Sueldos"], ["bono", "Otras percepciones (bonos, vacaciones, aguinaldo)"], ["imss", "IMSS patronal"],
   ["retiro", "Retiro SAR"], ["cesantia", "Cesantía y vejez"], ["infonavit", "Infonavit"], ["impuesto", "Impuesto sobre nómina"],
+  ["provision", "Provisión de aguinaldo y prima vacacional"],
   ["otros", "Ajustes y plantilla estimada"],
 ] as const;
 export type ConceptoNominaPL = (typeof CONCEPTOS_NOMINA_PL)[number][0];

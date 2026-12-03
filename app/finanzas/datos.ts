@@ -7,7 +7,7 @@ import { comisionesCobro, comisionRappi, regalias, type DiaVenta, type Vigente }
 import { cobrosReclasificados, enResultado, facturasAGastos, faltantesDe, partesFactura, sumarGastos } from "@/lib/finanzas/gastos";
 import { documentosDuplicados } from "@/lib/finanzas/duplicados";
 import { CUENTAS_MEMO, esCuentaMemo, NOMBRE_CUENTA, type CuentaMemo, type CuentaPl, type Memos } from "@/lib/finanzas/cuentas";
-import { conceptosNomina, realDelMes, costoPuesto, nominaPeriodo, plantillaVigente, type AjusteMes, type Puesto, type NominaReal } from "@/lib/finanzas/nomina";
+import { conceptosNomina, realDelMes, costoPuesto, nominaPeriodo, plantillaVigente, PCT_PROVISION, PROVISION_NOMINA, provisionEmpleado, type AjusteMes, type Puesto, type NominaReal } from "@/lib/finanzas/nomina";
 import { valorVigente, type Parametro } from "@/lib/finanzas/parametros";
 import { acumuladoDe, anteriorDe, columnasComparativo, COLUMNAS, diasEntre, mesesDelRango, rangosPorMes, type Periodo, type Rango } from "@/lib/finanzas/periodo";
 import {
@@ -262,6 +262,16 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
           anotar(s.id, `nomina_${e.renglon}_${concepto}`, texto, monto * m.fraccion, extra);
           if (concepto !== "otros") nominaDesglose[e.renglon][concepto] = (nominaDesglose[e.renglon][concepto] ?? 0) + monto * m.fraccion;
         }
+        // Aguinaldo y prima vacacional se provisionan cada mes sobre el sueldo del reporte (ver PROVISION_NOMINA).
+        for (const e of real.empleados) {
+          const monto = provisionEmpleado(e);
+          if (!monto) continue;
+          const texto = `${e.nombre} · ${e.puesto} · Provisión aguinaldo y prima vacacional (${(PCT_PROVISION * 100).toFixed(2)} % del sueldo)${proporcion(m.mes, monto)}`;
+          const extra = { href: `/finanzas/nomina?mes=${m.mes}`, nota: `${PROVISION_NOMINA.aguinaldoDias} días de aguinaldo + ${PROVISION_NOMINA.primaVacacional * 100} % de prima sobre ${PROVISION_NOMINA.vacacionesDias} días de vacaciones, entre 365 días` };
+          anotar(s.id, `nomina_${e.renglon}`, texto, monto * m.fraccion, extra);
+          anotar(s.id, `nomina_${e.renglon}_provision`, texto, monto * m.fraccion, extra);
+          nominaDesglose[e.renglon].provision = (nominaDesglose[e.renglon].provision ?? 0) + monto * m.fraccion;
+        }
       }
       for (const p of real ? [] : plantillaVigente(puestos, s.id, m.fin)) {
         const texto = `${p.puesto} · ${p.personas} × (${pesos(Number(p.sueldo))} + ${(Number(p.pct_cargas) * 100).toFixed(2)} % de cargas${Number(p.bono) ? ` + bono ${pesos(Number(p.bono))}` : ""})${proporcion(m.mes, costoPuesto(p))}`;
@@ -325,6 +335,8 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
       const diasDodoFin=new Set(movsFin.filter(m=>enDodo(m.fecha)).map(m=>m.fecha)).size;
       if(diasDodoFin)avisos.push(`Rappi: en ${diasDodoFin} ${diasDodoFin===1?'día':'días'} del reporte la venta de agregador ya viene en Dodo IS; ahí la venta sale de Dodo IS y del reporte solo entran comisión, excedente DAR, ingresos fuera de base y ajustes.`);}
     for (const m of meses) if (!realDelMes(reales, s.id, m.mes) && plantillaVigente(puestos, s.id, m.fin).length) avisos.push(`Nómina ${m.mes}: se usa plantilla estimada; falta capturar el desglose real del mes.`);
+    // El aguinaldo y la prima ya se provisionan cada mes: cuando se pagan, el reporte los trae en «bonos» y se contarían dos veces.
+    for (const m of meses) if (m.mes.endsWith("-12") && realDelMes(reales, s.id, m.mes)) avisos.push(`Nómina ${m.mes}: el aguinaldo ya se provisionó mes a mes; si el reporte lo trae en bonos, descuéntalo con un ajuste de nómina para no contarlo dos veces.`);
     if(merma.sinImportar)avisos.push(`Mermas: faltan ${merma.sinImportar} días por importar; el resultado es provisional.`);
     if(merma.sinCobertura)avisos.push(`Mermas: ${merma.sinCobertura} días sin cobertura confirmada de productos terminados. Reimporta el reporte completo; el resultado es provisional.`);
     if(merma.sinCosto)avisos.push(`Mermas: ${merma.sinCosto} renglones de productos sin costo confirmado quedan pendientes y fuera del monto conocido; el resultado es provisional.`);
