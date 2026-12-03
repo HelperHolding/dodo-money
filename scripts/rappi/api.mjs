@@ -161,6 +161,25 @@ export function crearTurnos() {
   };
 }
 
+/**
+ * Avanza una página del historial y espera sus órdenes. El portal a veces responde con error al cambiar de página («Algo
+ * ocurrió», más seguido en páginas viejas); «Reintentar» vuelve a pedir la misma página, así que se pulsa hasta
+ * `intentos` veces. No se repite el clic en «siguiente»: podría saltar una página. Devuelve si la página cargó.
+ * @param {{siguiente: () => Promise<void>, reintentar: () => Promise<boolean>, cargo: () => boolean, fallos: () => number,
+ *   intentos?: number, espera?: number}} o fallos() cuenta las respuestas con error del historial.
+ */
+export async function avanzarConReintentos({ siguiente, reintentar, cargo, fallos, intentos = 3, espera = 30_000 }) {
+  let previos = fallos();
+  await siguiente();
+  for (let i = 0; ; i++) {
+    await esperarHasta(() => cargo() || fallos() > previos, espera);
+    if (cargo()) return true;
+    if (i >= intentos) return false;
+    previos = fallos();
+    if (!(await reintentar())) return false;
+  }
+}
+
 /** Espera a que condicion() sea verdadera, revisando cada paso ms, hasta ms milisegundos. Devuelve si se cumplió. */
 export async function esperarHasta(condicion, ms, paso = 200) {
   const fin = Date.now() + ms;

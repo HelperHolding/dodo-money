@@ -53,6 +53,21 @@ test("API Rappi: montos sin descuentos y fecha del listado", () => {
   assert.equal(fechaListado({ created_at: "2026-10-20 22:52:32" }), "2026-10-20");
 });
 
+import { avanzarConReintentos } from "./api.mjs";
+test("historial: si el portal falla al cambiar de página, pulsa «Reintentar» sin volver a dar «siguiente»", async () => {
+  // Simula el portal: la página pedida falla `fallaVeces` veces y luego carga.
+  const portal = (fallaVeces, hayBoton = true) => {
+    const s = { clics: 0, reintentos: 0, fallos: 0, cargada: false };
+    const pedir = () => setTimeout(() => { if (s.fallos < fallaVeces) s.fallos++; else s.cargada = true; }, 5);
+    return { s, o: { siguiente: async () => { s.clics++; pedir(); }, reintentar: async () => { if (!hayBoton) return false; s.reintentos++; pedir(); return true; },
+      cargo: () => s.cargada, fallos: () => s.fallos, espera: 500 } };
+  };
+  let p = portal(0); assert.equal(await avanzarConReintentos(p.o), true); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 0]);
+  p = portal(2); assert.equal(await avanzarConReintentos(p.o), true); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 2]);
+  p = portal(9); assert.equal(await avanzarConReintentos({ ...p.o, intentos: 3 }), false); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 3]);
+  p = portal(1, false); assert.equal(await avanzarConReintentos(p.o), false); assert.equal(p.s.clics, 1);
+});
+
 import { planearVuelta } from "./api.mjs";
 test("vuelta en vivo: salta en curso, reutiliza terminadas en caché y abre el resto", () => {
   const it = (id, state, created_at = "2026-10-21 13:00:00", extra = {}) => ({ id, state, created_at, ...extra });
