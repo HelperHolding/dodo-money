@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-03 · Extractor Rappi: centavo de redondeo de Rappi · sin migración
+
+Dos órdenes de La Calma del 1 dic 2026 (2493277090 y 2493276489, $240) se omitían en cada vuelta con «los montos de Rappi no cuadran»: Rappi reporta 240 − 68.70 = 171.30 y 171.30 − 108.40 = 62.90, pero su «Total sugerido a facturar» dice 62.91. `ordenDesdeApi` (`scripts/rappi/api.mjs`) exigía cuadre exacto, igual que la base (`rappi_ordenes` y `importar_rappi`). Ahora acepta hasta 2 centavos de diferencia y la absorbe en el descuento: conserva bruto, subtotal restaurante y lo que se factura, y recalcula `descuento_restaurante` y `descuento_rappi` para que la base siga cuadrando exacto (en esa orden, descuento Rappi 108.39). Con más de 2 centavos se sigue rechazando. Pruebas en `scripts/rappi/api.test.mjs` con la orden real.
+
 ## 2026-12-02 · Extractor Rappi: login automático si el historial no carga · sin migración
 
 El 2 dic 2026 el extractor falló con `locator.waitFor: Timeout 30000ms exceeded … getByText(/Mostrando/)`: el portal no lo mandó a /login, pero el historial nunca cargó (la sesión de 24 h había vencido; el portal y la consulta del historial no cambiaron). `abrir` en `scripts/rappi/servidor.mjs` lanzaba el timeout y la corrida fallaba sin intentar el login automático. Ahora, si el contenido no aparece, `abrir` devuelve `false`: en el historial eso dispara el login automático (máximo uno por hora, se detiene tras 3 fallos), y si después tampoco carga avisa «el historial no cargó después del login». En el detalle de una orden, un detalle lento sigue omitiendo solo esa orden; únicamente /login corta la corrida.
