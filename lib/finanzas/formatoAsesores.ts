@@ -49,6 +49,7 @@ export function formatoAsesores(e: EntradaPL, filas: readonly FilaPL[]): Formato
   const sucursal: Sin[] = [
     r("nomina", "Nómina sucursal", c(m("nomina_cocina") + m("nomina_gerencia")), ["nomina_cocina", "nomina_gerencia"]),
     r("regalias", "Regalías", m("regalias"), ["regalias"]),
+    ...opcional(r("shared_services", "Shared Services (Master Sitru)", m("shared_services"), ["shared_services"])),
     r("mantenimiento", "Gastos de mantenimiento", m("mantenimiento"), ["mantenimiento"]),
     r("renta", "Renta", m("renta"), ["renta"]),
     r("servicios", "Servicios (luz, agua, basura, etc.)", m("servicios"), ["servicios"]),

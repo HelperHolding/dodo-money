@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comisionesCobro, comisionRappi, regalias, type DiaVenta, type Vigente } from "./comisiones.ts";
+import { comisionesCobro, comisionRappi, regalias, sharedServices, type DiaVenta, type Vigente } from "./comisiones.ts";
 import { prorratear } from "./prorrateo.ts";
 import { valorVigente } from "./parametros.ts";
 
@@ -8,6 +8,7 @@ const PARAMS = [
   { clave: "rappi_pct" as const, valor: 0, vigente_desde: "2026-10-01" },
   { clave: "rappi_pct" as const, valor: 0.18, vigente_desde: "2027-01-01" },
   { clave: "regalias_pct" as const, valor: 0.05, vigente_desde: "2026-01-01" },
+  { clave: "shared_services_pct" as const, valor: 0.025, vigente_desde: "2026-11-01" },
   { clave: "dlocal_pct" as const, valor: 0.035, vigente_desde: "2026-01-01" },
   { clave: "oxxo_pct" as const, valor: 0.05, vigente_desde: "2026-01-01" },
   { clave: "oxxo_participacion" as const, valor: 0.1, vigente_desde: "2026-01-01" },
@@ -40,4 +41,11 @@ test("prorratear: por venta, sin perder centavos; sin ventas no reparte", () => 
   assert.deepEqual([...prorratear(1000, new Map([["a", 0]]))], [["a", 0]]);
   const tres = prorratear(100, new Map([["a", 1], ["b", 1], ["c", 1]]));
   assert.equal([...tres.values()].reduce((s, v) => s + v, 0), 100);
+});
+
+test("Shared Services: 2.5 % de la venta neta desde noviembre, con la misma base que las regalías", () => {
+  const dias = [dia("2026-10-31", 11600, 1600, 0, 0), dia("2026-11-01", 11600, 1600, 0, 0), dia("2026-11-02", 5800, 800, 0, 0)];
+  // Octubre no lleva Shared Services; noviembre: (10,000 + 5,000) × 2.5 %.
+  assert.equal(sharedServices(dias, vigente), 375);
+  assert.equal(regalias(dias, vigente), 1250);
 });

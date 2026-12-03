@@ -13,7 +13,7 @@ export const SECCIONES: readonly Seccion[] = [
   { clave: "costo", nombre: "Costo de venta", fondo: "D9EAD3", renglones: ["alimento", "alimento_dodo", "alimento_rappi", "merma", "merma_productos", "merma_insumos"], total: "margen_bruto" },
   {
     clave: "operacion", nombre: "Gastos de operación", fondo: "FCE4D6",
-    renglones: ["nomina_cocina", ...desgloseNomina("cocina"), "nomina_gerencia", ...desgloseNomina("gerencia"), "repartidores", "agregadores", "rappi_ajustes", "marketing_agregadores", "marketing", "renta", "servicios", "mantenimiento", "consumibles_equipo", "regalias", "otros"],
+    renglones: ["nomina_cocina", ...desgloseNomina("cocina"), "nomina_gerencia", ...desgloseNomina("gerencia"), "repartidores", "agregadores", "rappi_ajustes", "marketing_agregadores", "marketing", "renta", "servicios", "mantenimiento", "consumibles_equipo", "regalias", "shared_services", "otros"],
     total: "ebitda_tienda",
   },
   { clave: "oficina", nombre: "Oficina central", fondo: "EAD1DC", renglones: ["oficina"], total: "ebitda" },

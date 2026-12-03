@@ -3,7 +3,7 @@ import { valorarMermas, mermaParaPL } from "@/lib/finanzas/mermasPL";
 import { aplicarConciliaciones } from "@/lib/ventas/conciliacion";
 import { leerConciliaciones } from "@/app/ventas/conciliacion/datos";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { comisionesCobro, comisionRappi, regalias, type DiaVenta, type Vigente } from "@/lib/finanzas/comisiones";
+import { comisionesCobro, comisionRappi, regalias, sharedServices, type DiaVenta, type Vigente } from "@/lib/finanzas/comisiones";
 import { cobrosReclasificados, enResultado, facturasAGastos, faltantesDe, partesFactura, sumarGastos } from "@/lib/finanzas/gastos";
 import { documentosDuplicados } from "@/lib/finanzas/duplicados";
 import { CUENTAS_MEMO, esCuentaMemo, NOMBRE_CUENTA, type CuentaMemo, type CuentaPl, type Memos } from "@/lib/finanzas/cuentas";
@@ -291,8 +291,13 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     anotar(s.id,'rappi_excedente','Excedente DAR del lote completo, sin IVA',efecto.excedente);
     anotar(s.id,'rappi_ajustes','Compensaciones y costo de canceladas del reporte',efecto.ajustes);
     const basesFin=new Map<string,number>();for(const m of movsFinVenta)basesFin.set(m.fecha,(basesFin.get(m.fecha)??0)-m.retencionIva/.08);
-    const regaliasPeriodo = regalias([...diasVenta.filter((d,i)=>i<diasSuc.length||!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)),...[...basesFin].map(([fecha,base])=>({fecha,total:base,iva:0,tarjeta:0,en_linea:0,agregador:{total:0,tarjeta:0,en_linea:0}}))], vigente);
+    // Días con venta neta para regalías y Shared Services (con reporte financiero de Rappi, su base sustituye esos días).
+    const diasRegalias = [...diasVenta.filter((d,i)=>i<diasSuc.length||!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)),...[...basesFin].map(([fecha,base])=>({fecha,total:base,iva:0,tarjeta:0,en_linea:0,agregador:{total:0,tarjeta:0,en_linea:0}}))];
+    const regaliasPeriodo = regalias(diasRegalias, vigente);
     anotar(s.id, "regalias", `Venta neta ${pesos(ventaNeta)} × regalías vigentes`, regaliasPeriodo);
+    // Shared Services (Master Sitru): mismos días y misma base que las regalías, con su propio % (desde noviembre 2026).
+    const sharedPeriodo = sharedServices(diasRegalias, vigente);
+    anotar(s.id, "shared_services", `Venta neta ${pesos(ventaNeta)} × Shared Services vigente (Master Sitru)`, sharedPeriodo);
     const cobro = comisionesCobro(diasVenta, vigente);
     anotar(s.id, "otros", TEXTO_COBRO.dlocal, cobro.dlocal);
     anotar(s.id, "otros", TEXTO_COBRO.netpay, cobro.netpay);
@@ -326,7 +331,7 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
       mermaProductos:merma.monto,mermaInsumos:merma.insumosMonto,mermaProductosPendiente:merma.parcial,mermaInsumosPendiente:merma.insumosParcial,
       nomina: { cocina: nomina.cocina, gerencia: nomina.gerencia }, nominaDesglose,
       gastos: sumarGastos(f.gastos, caja.gastos, merma.marketing ? { marketing: merma.marketing } : {}, marketingRegalos ? { marketing: marketingRegalos } : {}), sinCuenta: centavos(f.sinCuenta + caja.sinCuenta),
-      agregadores, comisionesCobro: cobro.total, faltantes, regalias: regaliasPeriodo, memos: sumarMemos(f.memos, caja.memos),
+      agregadores, comisionesCobro: cobro.total, faltantes, regalias: regaliasPeriodo, sharedServices: sharedPeriodo, memos: sumarMemos(f.memos, caja.memos),
     };
 
     const avisos: string[] = [];
