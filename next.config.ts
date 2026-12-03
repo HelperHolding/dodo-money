@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 import { BASE } from "./lib/ruta";
 
-// Dominio de producción de este proyecto (variable de sistema de Vercel); en local y sin ella, el conocido.
-const PROPIO = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL || "dodo-money-j31t.vercel.app"}`;
+// Dominio de producción fijo. VERCEL_PROJECT_PRODUCTION_URL no sirve aquí: en producción el rewrite daba 502
+// (DNS_HOSTNAME_NOT_FOUND) y dejaba sin /api viejo a n8n, Rappi, Grok y los .ics.
+const PROPIO = "https://dodo-money-j31t.vercel.app";
 
 const nextConfig: NextConfig = {
   basePath: BASE,
