@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-03 · Extractor Rappi: reintenta páginas del historial que fallan · sin migración
+
+Al reponer días de hace un mes (30 oct a 1 nov, para marcar órdenes que después tuvieron reclamo), el extractor terminaba «cortado» con 0 órdenes: el portal responde «Algo ocurrió» al cambiar de página del historial, sobre todo en páginas viejas, y el extractor dejaba de leer a los 30 s. En el portal basta con pulsar «Reintentar», que vuelve a pedir la misma página. `avanzarConReintentos` (`scripts/rappi/api.mjs`) hace lo mismo: tras «siguiente» espera a que lleguen órdenes nuevas o a una respuesta con error del historial (que ahora cuenta `servidor.mjs`), y en ese caso pulsa «Reintentar» hasta 3 veces sin repetir «siguiente», para no saltar páginas. Prueba en `scripts/rappi/api.test.mjs`.
+
 ## 2026-12-03 · Extractor Rappi: centavo de redondeo de Rappi · sin migración
 
 Dos órdenes de La Calma del 1 dic 2026 (2493277090 y 2493276489, $240) se omitían en cada vuelta con «los montos de Rappi no cuadran»: Rappi reporta 240 − 68.70 = 171.30 y 171.30 − 108.40 = 62.90, pero su «Total sugerido a facturar» dice 62.91. `ordenDesdeApi` (`scripts/rappi/api.mjs`) exigía cuadre exacto, igual que la base (`rappi_ordenes` y `importar_rappi`). Ahora acepta hasta 2 centavos de diferencia y la absorbe en el descuento: conserva bruto, subtotal restaurante y lo que se factura, y recalcula `descuento_restaurante` y `descuento_rappi` para que la base siga cuadrando exacto (en esa orden, descuento Rappi 108.39). Con más de 2 centavos se sigue rechazando. Pruebas en `scripts/rappi/api.test.mjs` con la orden real.
