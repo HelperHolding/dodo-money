@@ -232,3 +232,13 @@ test("merma parcial resta una vez y etiqueta resultados provisionales al consoli
  assert.equal(f.get("margen_bruto")!.monto,1360);assert.equal(f.get("ebitda")!.monto,1360);
  assert.match(f.get("ebitda")!.nombre,/provisional/);assert.match(f.get("merma")!.nombre,/parcial/);
 });
+
+test("Shared Services es un gasto de tienda: baja el EBITDA de tienda y se suma en el consolidado", () => {
+  const base = { ...entradaVacia(), ventaNeta: 1000 };
+  const sin = calcularPL(base, [], { ventaNeta: 1000, ventaRappi: 0, plantilla: { cocina: 0, gerencia: 0 } });
+  const con = calcularPL({ ...base, sharedServices: 25 }, [], { ventaNeta: 1000, ventaRappi: 0, plantilla: { cocina: 0, gerencia: 0 } });
+  const f = (fs: typeof sin, c: string) => fs.find((x) => x.clave === c)!.monto;
+  assert.equal(f(con, "shared_services"), 25);
+  assert.equal(f(sin, "ebitda_tienda")! - f(con, "ebitda_tienda")!, 25);
+  assert.equal(sumarEntradas([{ ...base, sharedServices: 25 }, { ...base, sharedServices: 10.5 }, base]).sharedServices, 35.5);
+});

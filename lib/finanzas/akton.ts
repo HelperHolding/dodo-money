@@ -79,7 +79,7 @@ export type RenglonAkton = {
 
 const RAPPI_INGRESOS: readonly ClaveRenglon[] = ["rappi_fuera_base", "rappi_excedente"];
 const RAPPI_GASTOS: readonly ClaveRenglon[] = ["agregadores", "rappi_ajustes", "marketing_agregadores"];
-const OPERACION: readonly ClaveRenglon[] = ["nomina_cocina", "nomina_gerencia", "repartidores", "marketing", "renta", "servicios", "mantenimiento", "consumibles_equipo", "regalias", "otros"];
+const OPERACION: readonly ClaveRenglon[] = ["nomina_cocina", "nomina_gerencia", "repartidores", "marketing", "renta", "servicios", "mantenimiento", "consumibles_equipo", "regalias", "shared_services", "otros"];
 
 /**
  * Orden Akton: venta (bruta → descuentos → neta, con POS y Rappi como sub-renglones), costo de venta → margen bruto,

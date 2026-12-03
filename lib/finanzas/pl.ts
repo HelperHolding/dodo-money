@@ -9,7 +9,7 @@ export type ClaveRenglon =
   | "venta_bruta" | "venta_bruta_dodo" | "venta_bruta_rappi" | "descuentos_venta" | "venta_neta_dodo" | "venta_neta_rappi" | "alimento_dodo" | "alimento_rappi"
   | "venta_neta" | "rappi_fuera_base" | "rappi_excedente" | "rappi_ajustes" | "alimento" | "merma" | "merma_productos" | "merma_insumos" | "nomina_cocina" | "nomina_gerencia" | "repartidores" | "agregadores"
   | "marketing_agregadores" | "marketing" | "renta" | "servicios" | "mantenimiento" | "consumibles_equipo"
-  | "regalias" | "otros" | "ebitda_tienda" | "oficina" | "ebitda" | "margen_bruto"
+  | "regalias" | "shared_services" | "otros" | "ebitda_tienda" | "oficina" | "ebitda" | "margen_bruto"
   | `nomina_${"cocina" | "gerencia"}_${ConceptoNominaPL}`;
 
 /** Desglose de cada nómina en el P&L. «otros» junta el ajuste del reporte, la plantilla estimada y los ajustes del mes. */
@@ -58,6 +58,7 @@ export const RENGLONES: readonly { clave: ClaveRenglon; nombre: string; tipo: "v
   { clave: "mantenimiento", nombre: "Mantenimiento", tipo: "gasto" },
   { clave: "consumibles_equipo", nombre: "Consumibles y equipo menor", tipo: "gasto" },
   { clave: "regalias", nombre: "Regalías", tipo: "gasto" },
+  { clave: "shared_services", nombre: "Shared Services (Master Sitru)", tipo: "gasto" },
   { clave: "otros", nombre: "Otros gastos de operación", tipo: "gasto" },
   { clave: "ebitda_tienda", nombre: "EBITDA de tienda", tipo: "total" },
   { clave: "oficina", nombre: "Oficina central", tipo: "gasto" },
@@ -105,6 +106,8 @@ export type EntradaPL = {
   /** Facturas y caja chica sin cuenta asignada: van a "Otros". */
   sinCuenta: number;
   agregadores: number; comisionesCobro: number; faltantes: number; regalias: number;
+  /** Shared Services que cobra Master Sitru (sobre venta neta, como las regalías); sin dato en entradas anteriores. */
+  sharedServices?: number;
   /** Oficina central: prorrateada en la sucursal; completa en el consolidado. */
   oficina: number;
   /** Fuera del resultado: compras de insumos, inversiones y regalías facturadas (las regalías del resultado son las calculadas). */
@@ -147,6 +150,7 @@ export function sumarEntradas(entradas: readonly EntradaPL[]): EntradaPL {
     for (const [k, v] of Object.entries(e.gastos) as [CuentaGasto, number][]) s.gastos[k] = centavos((s.gastos[k] ?? 0) + v);
     s.sinCuenta += e.sinCuenta; s.agregadores += e.agregadores; s.comisionesCobro += e.comisionesCobro;
     s.faltantes += e.faltantes; s.regalias += e.regalias; s.oficina += e.oficina;
+    if (e.sharedServices) s.sharedServices = centavos((s.sharedServices ?? 0) + e.sharedServices);
     for (const m of CUENTAS_MEMO) s.memos[m] += e.memos[m] ?? 0;
   }
   for (const k of ["ventaNeta", "descuentos", "alimento", "sinCuenta", "agregadores", "comisionesCobro", "faltantes", "regalias", "oficina"] as const) s[k] = centavos(s[k]);
@@ -195,7 +199,7 @@ export function calcularPL(e: EntradaPL, metas: readonly Meta[], ctx: ContextoMe
     nomina_cocina: e.nomina.cocina, nomina_gerencia: e.nomina.gerencia,
     repartidores: g("repartidores"), agregadores: e.agregadores, marketing_agregadores: g("marketing_agregadores"),
     marketing: g("marketing"), renta: g("renta"), servicios: g("servicios"), mantenimiento: g("mantenimiento"),
-    consumibles_equipo: g("consumibles_equipo"), regalias: e.regalias,
+    consumibles_equipo: g("consumibles_equipo"), regalias: e.regalias, shared_services: e.sharedServices ?? 0,
     otros: centavos(g("otros") + e.sinCuenta + e.comisionesCobro + e.faltantes), oficina: e.oficina,
   };
   for (const r of ["cocina", "gerencia"] as const) {

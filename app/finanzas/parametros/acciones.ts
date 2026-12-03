@@ -8,7 +8,7 @@ import { clienteFinanzas, volver } from "../servidor";
 
 const RUTA = "/finanzas/parametros";
 const t = (fd: FormData, c: string) => String(fd.get(c) ?? "").trim();
-const CLAVES = ["regalias_pct", "rappi_pct", "dlocal_pct", "oxxo_pct", "oxxo_participacion", "netpay_pct", "amex_pct", "amex_participacion"];
+const CLAVES = ["regalias_pct", "shared_services_pct", "rappi_pct", "dlocal_pct", "oxxo_pct", "oxxo_participacion", "netpay_pct", "amex_pct", "amex_participacion"];
 const RENGLONES = ["alimento", "merma", "nomina_cocina", "nomina_gerencia", "repartidores", "agregadores", "marketing_agregadores", "marketing", "renta", "servicios", "mantenimiento", "consumibles_equipo", "regalias", "otros", "oficina"];
 
 /** Valor nuevo de un parámetro desde una fecha (el valor se escribe en %). */
