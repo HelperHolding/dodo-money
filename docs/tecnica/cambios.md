@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-02 · Extractor Rappi: login automático si el historial no carga · sin migración
+
+El 2 dic 2026 el extractor falló con `locator.waitFor: Timeout 30000ms exceeded … getByText(/Mostrando/)`: el portal no lo mandó a /login, pero el historial nunca cargó (la sesión de 24 h había vencido; el portal y la consulta del historial no cambiaron). `abrir` en `scripts/rappi/servidor.mjs` lanzaba el timeout y la corrida fallaba sin intentar el login automático. Ahora, si el contenido no aparece, `abrir` devuelve `false`: en el historial eso dispara el login automático (máximo uno por hora, se detiene tras 3 fallos), y si después tampoco carga avisa «el historial no cargó después del login». En el detalle de una orden, un detalle lento sigue omitiendo solo esa orden; únicamente /login corta la corrida.
+
 ## 2026-11-23 · Ventas Rappi: reporte PDF y Excel · sin migración
 
 Ventas → Rappi tiene los botones «Reporte PDF» y «Descargar Excel», con el periodo y la sucursal de la página (como en Ventas). `lib/ventas/reporteRappi.ts` convierte las órdenes en vivo del portal y los pedidos de agregador de Dodo IS en renglones con tienda (Rappi, Rappi Turbo o Dodo IS), fuente y si cuentan en la venta (finalizadas con fuente Rappi; las «Incluidas en Dodo IS» no se repiten). `resumenReporteRappi` saca totales, días, día de la semana, horas, productos y formas de pago. `/reporte/rappi` es la página para imprimir con indicadores, hallazgos y gráficas (por día con Turbo, de la venta bruta a lo facturado, estados, día de la semana, hora y más vendidos). `/reporte/rappi/excel` descarga las hojas Resumen, Por día, Órdenes, Productos y Más vendidos; los totales son fórmulas sobre «Órdenes». Con las órdenes reales de octubre da 376 órdenes y $82,793.15, igual que la página. Pruebas en `lib/ventas/reporteRappi.test.ts`.
