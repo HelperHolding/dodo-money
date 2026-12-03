@@ -65,15 +65,16 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
       try { for (const it of (await r.json())?.items ?? []) listado.set(String(it.id), it); } catch {} finally { leyendo--; }
     });
     const enLogin = () => new URL(pagina.url()).pathname.startsWith("/login");
-    // El portal pasa por /login mientras valida la sesión; solo se da por vencida si se queda ahí.
+    // El portal pasa por /login mientras valida la sesión; solo se da por vencida si se queda ahí. Con la sesión vencida
+    // también puede quedarse en la página sin cargar el contenido (2 dic 2026: el historial nunca mostró «Mostrando»):
+    // eso cuenta como no abierta, para que el historial pruebe el login automático en vez de fallar con el timeout.
     const abrir = async (url, texto) => {
       await pagina.goto(url, { waitUntil: "domcontentloaded" });
       const contenido = pagina.getByText(texto).first();
       await Promise.race([contenido.waitFor({ timeout: 60_000 }), pagina.waitForURL((u) => u.pathname.startsWith("/login"), { timeout: 60_000 })]).catch(() => {});
       if (enLogin()) await pagina.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }).catch(() => {});
       if (enLogin()) return false;
-      await contenido.waitFor({ timeout: 30_000 });
-      return true;
+      return contenido.waitFor({ timeout: 30_000 }).then(() => true, () => false);
     };
     let vencida = { ...base, estado: "sesion_expirada", mensaje: "Rappi cerró la sesión: corre rappi:login --exportar en la PC y sube el archivo al servidor." };
 
@@ -113,7 +114,11 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
       try {
         // Se arma antes de navegar para no perder la respuesta; si abrir() falla o devuelve false, nadie la espera.
         const json = sinRechazoSuelto(pagina.waitForResponse((r) => r.url().includes(`/orders/partner/status/v2/store/${NUM}/orders/${id}`) && r.ok(), { timeout: 60_000 }).then((r) => r.json()));
-        if (!(await abrir(`${PORTAL}/orders/history/${NUM}/${id}?storeIds=${tienda}`, "Total sugerido a facturar"))) return false;
+        if (!(await abrir(`${PORTAL}/orders/history/${NUM}/${id}?storeIds=${tienda}`, "Total sugerido a facturar"))) {
+          // En /login la sesión venció y se corta la corrida; si solo tardó el detalle, se omite esa orden y se sigue.
+          if (enLogin()) return false;
+          throw Error(`Orden ${id}: el detalle no cargó en 90 s.`);
+        }
         const r = ordenDesdeApi(await json, tienda);
         if (!r) return true; // sigue en curso
         if (r.orden.fecha !== dia) throw Error(`Orden ${id}: es del ${r.orden.fecha}.`);
