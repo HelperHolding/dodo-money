@@ -150,6 +150,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
       { href: "/finanzas", texto: "P&L" },
       { href: "/finanzas/flujo", texto: "Flujo de efectivo" },
       { href: "/finanzas/mermas", texto: "Mermas Dodo IS" },
+      { href: "/finanzas/inventarios", texto: "Inventarios Dodo IS" },
       { href: "/finanzas/transito", texto: "Dinero en tránsito" },
       { href: "/finanzas/parametros", texto: "Parámetros y metas" },
     ] : []),

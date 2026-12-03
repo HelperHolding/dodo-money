@@ -1,0 +1,86 @@
+import { ConInfo } from "@/components/ConInfo";
+import { EncabezadoPagina } from "@/components/EncabezadoPagina";
+import { EstadoVacio } from "@/components/EstadoVacio";
+import { obtenerPerfil } from "@/lib/contexto";
+import { hoyCalendarioMX } from "@/lib/formato";
+import { cierresFaltantes } from "@/lib/dodois/inventarios";
+
+type Inventario = {
+  id: string; sucursal_id: string; plantilla: string | null; terminado_en: string; modificado_en: string | null;
+  insumos: number; con_existencia: number; recibido_en: string;
+  renglones: { id: string; nombre: string; unidad: string | null; cantidad: number; correcciones: number }[];
+};
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const cuando = (t: string) => {
+  const d = new Date(`${t.slice(0, 10)}T12:00:00Z`);
+  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} · ${t.slice(11, 16)}`;
+};
+const UNIDAD: Record<string, string> = { Gram: "g", Kilogram: "kg", Piece: "pza", Liter: "L", Milliliter: "ml", Meter: "m" };
+const numero = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
+
+/** Inventarios terminados en Dodo IS que guarda el cron de la noche (Finanzas → Inventarios Dodo IS). Solo consulta. */
+export default async function InventariosDodo({ searchParams }: { searchParams: Promise<{ sucursal?: string }> }) {
+  const q = await searchParams;
+  const { supabase } = await obtenerPerfil();
+  const hoy = hoyCalendarioMX();
+  const desde = new Date(Date.parse(`${hoy}T00:00:00Z`) - 120 * 86_400_000).toISOString().slice(0, 10);
+  const [{ data: sucursales }, { data, error }] = await Promise.all([
+    supabase.from("sucursales").select("id, nombre").not("dodois_unit_id", "is", null).order("nombre").returns<{ id: string; nombre: string }[]>(),
+    supabase.from("inventarios_dodo").select("id, sucursal_id, plantilla, terminado_en, modificado_en, insumos, con_existencia, recibido_en, renglones")
+      .gte("terminado_en", `${desde}T00:00:00`).order("terminado_en", { ascending: false }).returns<Inventario[]>(),
+  ]);
+  if (error) throw new Error(error.message);
+  const lista = sucursales ?? [];
+  const sucursal = lista.some((s) => s.id === q.sucursal) ? q.sucursal! : "";
+  const inventarios = (data ?? []).filter((i) => !sucursal || i.sucursal_id === sucursal);
+  const nombres = new Map(lista.map((s) => [s.id, s.nombre]));
+  const faltan = cierresFaltantes(data ?? [], lista.filter((s) => !sucursal || s.id === sucursal), hoy);
+
+  return (
+    <>
+      <EncabezadoPagina titulo="Inventarios Dodo IS" descripcion="Inventarios terminados en Dodo IS, los últimos 4 meses. Se traen cada noche y se avisan por correo y Google Chat." />
+      <ConInfo titulo="Inventarios Dodo IS" etiqueta="Cómo leer esto">
+        Dodo IS solo muestra un inventario cuando ya terminó, así que el aviso llega la mañana siguiente. El de cierre de mes es el que
+        termina entre el último día del mes a mediodía y el día 2 del siguiente; si falta, se avisa a partir del día 2. Las cantidades son
+        las que capturó la sucursal, con sus correcciones; aquí no se modifican.
+      </ConInfo>
+      <form className="barra-filtros" role="search">
+        <div className="campo"><label htmlFor="sucursal" className="solo-lector">Sucursal</label>
+          <select id="sucursal" name="sucursal" defaultValue={sucursal}><option value="">Todas las sucursales</option>{lista.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>
+        <button className="boton boton-secundario boton-compacto" type="submit">Filtrar</button>
+      </form>
+      {faltan.map((f) => <p key={f.sucursal_id} className="aviso aviso-error">Falta el inventario de cierre de {f.mes} en {f.sucursal}.</p>)}
+      {!inventarios.length ? <EstadoVacio icono="calendario" titulo="Sin inventarios todavía" descripcion="Aparecen después de la sincronización de la noche (o de «Actualizar ahora» en Ventas → Dodo IS)." /> : (
+        <section className="seccion">
+          <ul className="pagos-renglones">
+            {inventarios.map((i) => (
+              <li key={i.id}>
+                <details>
+                  <summary className="pagos-renglon">
+                    <strong className="pagos-renglon-folio">{cuando(i.terminado_en)}</strong>
+                    <span className="pagos-renglon-fechas">{nombres.get(i.sucursal_id) ?? "Sucursal"}{i.plantilla ? ` · ${i.plantilla}` : ""}</span>
+                    <span className="pagos-renglon-estados">{i.modificado_en && i.modificado_en !== i.terminado_en && <span className="insignia" data-tono="info">Corregido {cuando(i.modificado_en)}</span>}</span>
+                    <span className="pagos-renglon-monto">{i.insumos} insumos</span>
+                    <span className="pagos-renglon-accion">{i.con_existencia} con existencia</span>
+                  </summary>
+                  <div className="tabla-contenedor">
+                    <table className="tabla">
+                      <thead><tr><th>Insumo</th><th className="monto">Cantidad</th><th className="monto">Correcciones</th></tr></thead>
+                      <tbody>
+                        {[...i.renglones].sort((a, b) => a.nombre.localeCompare(b.nombre, "es")).map((r, n) => (
+                          <tr key={`${r.id}-${n}`}><td>{r.nombre}</td><td className="monto">{numero.format(r.cantidad)} {UNIDAD[r.unidad ?? ""] ?? r.unidad ?? ""}</td><td className="monto">{r.correcciones || "—"}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
