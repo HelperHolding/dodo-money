@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -31,7 +32,7 @@ export function ErrorPagina({ titulo, descripcion, error, reset }: {
   useEffect(() => {
     if (delNavegador) {
       // Los errores del navegador no llegan solos a Vercel: se mandan para que el código se pueda buscar.
-      fetch("/api/errores-cliente", { method: "POST", keepalive: true, headers: { "content-type": "application/json" },
+      fetch(`${BASE}/api/errores-cliente`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" },
         body: JSON.stringify(reporteError(error, codigo, ruta)) }).catch(() => {});
     }
     const clave = `reintento-automatico:${ruta}`;

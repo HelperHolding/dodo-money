@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Aviso } from "@/components/Aviso";
@@ -72,7 +73,7 @@ function Facturacion({ ticket, datos, regimenes, fiscales, setFiscales }: {
   }
 
   if (factura.listo) {
-    const base = `/facturar/descargar?f=${factura.listo.id}&t=${factura.listo.token}`;
+    const base = `${BASE}/facturar/descargar?f=${factura.listo.id}&t=${factura.listo.token}`;
     return (
       <section className={s.tarjeta}>
         <Aviso ok={factura.listo.correoEnviado ? "¡Listo! Te enviamos la factura a tu correo." : "¡Listo! Descárgala aquí; si no te llega el correo, usa Reenviar."} />

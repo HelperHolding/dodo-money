@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import {NextRequest,NextResponse} from 'next/server';
 import {createClient} from '@supabase/supabase-js';
 import {manejarMCP,LIMITE_CUERPO,type Conexion} from '@/lib/mcp/servidor';
@@ -34,7 +35,7 @@ async function atender(req:NextRequest) {
  const s=await manejarMCP({metodo:req.method,autorizacion:req.headers.get('authorization'),cuerpo},{
   llave:process.env.GROK_MCP_KEY,
   configurada:!!(process.env.GROK_MCP_CUENTA_EMAIL&&process.env.GROK_MCP_CUENTA_PASSWORD),
-  conectar:()=>conectar(req.nextUrl.origin),
+  conectar:()=>conectar(req.nextUrl.origin+BASE),
  });
  const headers={'Cache-Control':'no-store'};
  return s.cuerpo===undefined?new NextResponse(null,{status:s.status,headers}):NextResponse.json(s.cuerpo,{status:s.status,headers});

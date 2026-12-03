@@ -7,7 +7,8 @@ export const runtime='nodejs';
 export const maxDuration=60;
 const error=(mensaje:string,status:number)=>NextResponse.json({error:mensaje},{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(request:NextRequest) {
- if(request.headers.get('origin')!==request.nextUrl.origin)return error('Origen de petición inválido.',403);
+ const origen=request.headers.get('origin');
+ if(origen!==request.nextUrl.origin&&origen!=='https://helperholding.com'&&origen!=='https://www.helperholding.com')return error('Origen de petición inválido.',403);
  const supabase=await crearClienteServidor();const {data:{user}}=await supabase.auth.getUser();if(!user)return error('Inicia sesión para usar el asistente.',401);
  const {data:perfil}=await supabase.from('perfiles').select('id,rol,sucursal_id,activo,debe_cambiar_contrasena').eq('id',user.id).maybeSingle<Perfil>();
  if(!perfil||!perfil.activo||perfil.debe_cambiar_contrasena||!['admin','corporativo','gerente'].includes(perfil.rol))return error('Sin acceso al asistente.',403);

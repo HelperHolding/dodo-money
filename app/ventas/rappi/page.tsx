@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { ConInfo } from "@/components/ConInfo";
 import { Icono } from "@/components/Icono";
@@ -51,7 +52,7 @@ export default async function Rappi({searchParams}:{searchParams:Promise<{mes?:s
   const cotejo=cotejoRappiDodo(ordenes,agregador).filter(d=>d.dodoTotal>0),difCotejo=cotejo.filter(d=>Math.abs(d.diferencia)>=1);
   const filtroReporte=new URLSearchParams({desde,hasta,...(sucursal?{sucursal}:{})}).toString();
   const acciones=<><Link className="boton boton-secundario" href={`/reporte/rappi?${filtroReporte}`} target="_blank"><Icono nombre="documento"/> Reporte PDF</Link>
-    <a className="boton boton-secundario" href={`/reporte/rappi/excel?${filtroReporte}`} download><Icono nombre="descargar"/> Descargar Excel</a></>;
+    <a className="boton boton-secundario" href={`${BASE}/reporte/rappi/excel?${filtroReporte}`} download><Icono nombre="descargar"/> Descargar Excel</a></>;
   return <><EncabezadoPagina titulo="Ventas Rappi" acciones={acciones} descripcion={pedidosAgregador.length?<>{sucursal?nombres.get(sucursal):"Todas las sucursales"} · {ventas.length+pedidosAgregador.length} órdenes · <strong>{pesos(total+totalDodo)}</strong> ({pesos(total)} del portal y {pesos(totalDodo)} de agregador en Dodo IS)</>:<>{sucursal?nombres.get(sucursal):"Todas las sucursales"} · {ventas.length} órdenes finalizadas · <strong>{pesos(total)}</strong> de subtotal restaurante</>}/><Aviso ok={q.ok} error={q.error}/>
     <CalendarioVentas key={`${desde}|${hasta}|${sucursal??""}`} venta={diario.venta} periodo={periodo} hoy={hoy}
       maxDias={MAX_DIAS} sucursal={sucursal} sucursales={veVentasDeTodas(perfil.rol)?sucursales??[]:null} ruta="/ventas/rappi"/>

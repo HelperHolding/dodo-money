@@ -1,3 +1,5 @@
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import { BASE, ORIGEN_PUBLICO } from '../ruta.ts';
 import type {Celda,HojaXlsx,EstiloFila} from '../xlsx-escribir';
 export type FacturaCorrida={
  id:string;uuid:string|null;proveedor_id:string;proveedor:string;nombre:string;rfc_receptor:string;empresa:string;empresaActiva:boolean;
@@ -48,7 +50,7 @@ const formula=(formula:string,resultado:number|string,formato:'pesos'|'general'=
 export function urlCalendarioCorrida(f:FiltroCorrida){
  const q=new URLSearchParams({desde:f.desde,hasta:f.hasta});
  for(const k of ['proveedor','sucursal','empresa','complemento'] as const)if(f[k])q.set(k,f[k]!);
- return `https://dodo-money-j31t.vercel.app/compras/pagos?${q}`;
+ return `${ORIGEN_PUBLICO}${BASE}/compras/pagos?${q}`;
 }
 const refHoja=(nombre:string)=>`'${nombre.replace(/'/g,"''")}'`;
 /** Nombres únicos, válidos en Excel y ajenos a las hojas reservadas. */

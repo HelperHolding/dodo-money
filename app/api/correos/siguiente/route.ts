@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { NextRequest, NextResponse } from "next/server";
 import { crearClienteAdmin, urlInvitacion } from "@/lib/supabase/admin";
 import { llaveValida } from "@/lib/correos/llave";
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   if (!llaveValida(req.headers.get("x-api-key"), process.env.CORREOS_API_KEY)) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   let lote = 8;
   try { const b = await req.json(); if (Number.isInteger(b?.lote)) lote = b.lote; } catch { /* sin cuerpo: 8 */ }
-  const base = new URL(urlInvitacion()).origin, extra = dominiosExtra();
+  const base = new URL(urlInvitacion()).origin + BASE, extra = dominiosExtra();
   const { data, error } = await crearClienteAdmin().rpc("correo_tomar_lote", { p_lote: lote });
   if (error) { console.error("correo_tomar_lote", error); return NextResponse.json({ error: error.code === "P0001" ? error.message : "No se pudo preparar el lote de correos." }, { status: 500 }); }
   const filas = (data ?? []) as { envio_id: string; token: string; para: string; asunto: string; html: string }[];

@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { ConInfo } from "@/components/ConInfo";
 import Link from "next/link";
 import { ResumenEjecutivoVentas } from "@/components/ResumenEjecutivoVentas";
@@ -149,8 +150,8 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         descripcion={`${titulo} · ${fechaTexto(periodo.desde)} a ${fechaTexto(periodo.hasta)} · ${resumen.dias} ${resumen.dias === 1 ? "día" : "días"} con datos`}
         acciones={<>
           <Link className="boton boton-secundario" href={`/reporte/ventas?${filtroReporte}`} target="_blank"><Icono nombre="documento" /> Reporte PDF</Link>
-          <a className="boton boton-secundario" href={`/reporte/ventas/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Descargar Excel</a>
-          <a className="boton boton-secundario" href={`/reporte/ventas/productos/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Excel por producto</a>
+          <a className="boton boton-secundario" href={`${BASE}/reporte/ventas/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Descargar Excel</a>
+          <a className="boton boton-secundario" href={`${BASE}/reporte/ventas/productos/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Excel por producto</a>
         </>} />
       {avisoDodo && <p className="aviso aviso-error">{avisoDodo} <Link href="/ventas/dodois">Revisar</Link></p>}
 

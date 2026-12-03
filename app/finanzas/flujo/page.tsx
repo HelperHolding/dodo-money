@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaTexto, hoyMX, pesos } from "@/lib/formato";
@@ -40,7 +41,7 @@ export default async function PaginaFlujo({ searchParams }: { searchParams: Prom
       <EncabezadoPagina
         titulo={<>Flujo de efectivo · {rfc ? empresas.find(([r]) => r === rfc)?.[1] : "Todas las razones sociales"}</>}
         descripcion={<>{comparativo ? `Comparativo ${mes.slice(0, 4)}` : d.mes.etiqueta}{nota && ` · ${nota}`}. Cifras reales del banco según la conciliación; % sobre ingresos operativos.</>}
-        acciones={<a className="boton boton-secundario boton-compacto" href={`/reporte/flujo/excel?${filtro}`} download><Icono nombre="descargar" />Excel</a>}
+        acciones={<a className="boton boton-secundario boton-compacto" href={`${BASE}/reporte/flujo/excel?${filtro}`} download><Icono nombre="descargar" />Excel</a>}
       />
       <div className="barra-filtros">
         <nav className="segmentos" aria-label="Vista">{pestana(!comparativo, "mes", "Mes")}{pestana(comparativo, "comparativo", "Comparativo")}</nav>

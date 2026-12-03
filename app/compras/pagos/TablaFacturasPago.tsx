@@ -1,3 +1,4 @@
+import { BASE, publica } from "@/lib/ruta";
 import Link from 'next/link';
 import {DatosProveedor} from './DatosProveedor';
 import {pesos,fechaTexto} from '@/lib/formato';
@@ -15,9 +16,9 @@ export function TablaFacturasPago({filas,edita=false,filtroRazon}:{filas:Factura
  <td data-etiqueta="Proveedor y sucursal">{f.proveedor}{f.sucursal&&<small className="compra-origen">{f.sucursal}</small>}{f.proveedorId&&<DatosProveedor id={f.proveedorId}/>}</td>
  <td data-etiqueta="UUID" className="pagos-uuid">{f.uuid??'Sin UUID'}{f.uuidManual&&<small className="compra-origen">Capturado manualmente · XML pendiente</small>}</td>
  <td data-etiqueta="Saldo a pagar"><strong>{pesos(f.saldo)}</strong></td><td data-etiqueta="Tipo de pago previsto">{f.formaPrevista??'Por definir'}</td>
- <td data-etiqueta="Documentos"><div className="acciones">{f.comprobantes?.length?f.comprobantes.map((c,i)=><a key={c.href} className="boton boton-secundario" href={c.href} title={c.nombre} target="_blank" rel="noreferrer">Comprobante · {c.formato}{f.comprobantes!.length>1?` ${i+1}`:''}</a>):<small>Sin comprobante</small>}
- <a className="boton boton-secundario" href={`/compras/facturas/${f.id}/pdf`} target="_blank" rel="noreferrer">PDF Dodo MX</a>
- {f.xml?<a className="boton boton-secundario" href={`/compras/facturas/${f.id}/archivo?tipo=xml`} target="_blank" rel="noreferrer">XML</a>:<small>XML pendiente</small>}
+ <td data-etiqueta="Documentos"><div className="acciones">{f.comprobantes?.length?f.comprobantes.map((c,i)=><a key={c.href} className="boton boton-secundario" href={publica(c.href)} title={c.nombre} target="_blank" rel="noreferrer">Comprobante · {c.formato}{f.comprobantes!.length>1?` ${i+1}`:''}</a>):<small>Sin comprobante</small>}
+ <a className="boton boton-secundario" href={`${BASE}/compras/facturas/${f.id}/pdf`} target="_blank" rel="noreferrer">PDF Dodo MX</a>
+ {f.xml?<a className="boton boton-secundario" href={`${BASE}/compras/facturas/${f.id}/archivo?tipo=xml`} target="_blank" rel="noreferrer">XML</a>:<small>XML pendiente</small>}
  {edita&&f.proveedorId&&<Link className="boton boton-secundario" href={`/compras/pagos/nuevo?proveedor=${f.proveedorId}&factura=${f.id}`}>Registrar pago</Link>}</div></td>
  </tr>)}</tbody>)}</table></div></>;
 }
