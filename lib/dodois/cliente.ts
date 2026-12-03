@@ -4,6 +4,7 @@ import { leerPaginas } from "./paginas";
 import { ErrorDodo, tokenDeAcceso as resolverToken, type Almacen } from "./tokens";
 import type { MermaInsumoApi, MermaProductoApi } from "./mermas";
 import type { RecepcionApi } from "./recepciones";
+import type { RevisionApi } from "./inventarios";
 import type { TiempoApi, VentaApi } from "./ventas";
 import type { ExistenciaApi } from "../inventario";
 
@@ -105,6 +106,18 @@ export async function mermasDe(token: string, unitId: string, ventana: { from: s
   }).catch((e) => { throw new ErrorDodo((e as Error).message); });
   const [productos, insumos] = await Promise.all([leer<MermaProductoApi>("products"), leer<MermaInsumoApi>("stock-items")]);
   return { productos, insumos };
+}
+
+/**
+ * Inventarios terminados (revisiones) de una unidad en una ventana de hasta 14 días. La ruta va sin /mx y pide el
+ * scope `accounting` (ver docs/tecnica/inventarios-historicos-dodois.md).
+ */
+export async function revisionesDe(token: string, unitId: string, ventana: { from: string; to: string }): Promise<RevisionApi[]> {
+  return leerPaginas(async (skip) => {
+    const r = await getDodo<{ revisions: RevisionApi[]; isEndOfListReached: boolean }>(token,
+      `${API}/dodopizza/inventory/revisions?units=${unitId}&from=${ventana.from}&to=${ventana.to}&skip=${skip}&take=1000`);
+    return { items: r.revisions ?? [], fin: r.isEndOfListReached };
+  }).catch((e) => { throw new ErrorDodo((e as Error).message); });
 }
 
 /** Recepciones de insumos de una unidad en una ventana, página por página; las líneas iguales se conservan. */
