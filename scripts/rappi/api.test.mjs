@@ -37,6 +37,17 @@ test("API Rappi: rechaza montos o renglones que no cuadran", () => {
   assert.throws(() => ordenDesdeApi(detalle({ order_totals: undefined }), "MX1"), /sin totales/);
   assert.throws(() => ordenDesdeApi(detalle({ payment_method: "" }), "MX1"), /método de pago/);
 });
+test("API Rappi: absorbe el centavo de redondeo de Rappi en el descuento", () => {
+  // Orden real 2493277090 (01/12/2026, Solo Dodo Coca-Cola): 240 − 68.70 = 171.30 − 108.40 = 62.90, Rappi reporta 62.91.
+  const real = detalle({ id: 2493277090, created_at: "2026-12-01 19:41:10", products: [{ name: "Solo Dodo Coca-Cola", units: 1, total_price: 240, toppings: [topping("Jamon y Champiñones", 1), topping("Coca Cola Light 600ml", 2)] }],
+    order_totals: totales(240, 68.7, 171.3, 108.4, 62.91) });
+  const r = ordenDesdeApi(real, "MX1930486109").orden;
+  assert.deepEqual([r.bruto, r.descuento_restaurante, r.subtotal_restaurante, r.descuento_rappi, r.facturar], [240, 68.7, 171.3, 108.39, 62.91]);
+  // También en el descuento del restaurante, y con 2 centavos de tolerancia como máximo.
+  const rest = ordenDesdeApi(detalle({ order_totals: totales(411, 10.01, 401, 58.8, 342.2) }), "MX1").orden;
+  assert.deepEqual([rest.descuento_restaurante, rest.subtotal_restaurante, rest.descuento_rappi], [10, 401, 58.8]);
+  assert.throws(() => ordenDesdeApi(detalle({ order_totals: totales(411, 0, 411, 68.8, 342.23) }), "MX1"), /no cuadran/);
+});
 test("API Rappi: montos sin descuentos y fecha del listado", () => {
   assert.deepEqual(montosApi({ order_totals: { total: { value: 199 }, details: [{ id: "subtotal", value: 199 }] } }), { bruto: 199, descuento_restaurante: 0, subtotal_restaurante: 199, descuento_rappi: 0, facturar: 199 });
   assert.equal(fechaListado({ created_at: "2026-10-20 22:52:32" }), "2026-10-20");
