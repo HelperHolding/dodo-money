@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { ConInfo } from "@/components/ConInfo";
 
 /**
@@ -15,7 +16,7 @@ export function EncabezadoPagina({ titulo, descripcion, info, acciones }: {
   return (
     <header className="encabezado-pagina">
       <div className="encabezado-titulo">
-        <img className="encabezado-marca" src="/marca/dodo-d-naranja.svg" alt="" width={30} height={31} />
+        <img className="encabezado-marca" src={`${BASE}/marca/dodo-d-naranja.svg`} alt="" width={30} height={31} />
         <h1>{titulo}</h1>
         {info && <ConInfo titulo={typeof titulo === "string" ? titulo : "Esta pantalla"}>{info}</ConInfo>}
       </div>

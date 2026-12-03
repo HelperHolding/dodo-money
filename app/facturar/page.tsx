@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { sucursalFacturacion } from "@/lib/facturacion/servidor";
 import { REGIMENES } from "@/lib/compras/proveedores";
 import { leerLiga } from "@/lib/facturacion/liga";
@@ -13,7 +14,7 @@ export default async function Facturar({ searchParams }: { searchParams: Promise
   const [sucursal, liga] = await Promise.all([sucursalFacturacion(), searchParams.then(leerLiga)]);
   return (
     <main className={s.pagina}>
-      <header className={s.encabezado}><img src="/logo-dodo.png" alt="Dodo Pizza" width={56} height={56} /><h1>Factura tu ticket</h1></header>
+      <header className={s.encabezado}><img src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={56} height={56} /><h1>Factura tu ticket</h1></header>
       <p className={s.nota}>Sucursal {sucursal.nombre}. Solo tickets del mes en curso.</p>
       <Flujo regimenes={REGIMENES} liga={liga} />
     </main>

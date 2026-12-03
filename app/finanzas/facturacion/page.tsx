@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { Aviso } from "@/components/Aviso";
 import { BotonEnviar } from "@/components/BotonEnviar";
@@ -20,7 +21,7 @@ export default async function FacturacionTickets({ searchParams }: { searchParam
   const suma = timbradas.reduce((s, f) => s + Number(f.total), 0);
   return <>
     <EncabezadoPagina titulo="Facturación de tickets" info="Facturas que los clientes piden desde /facturar con su ticket. Al cancelar una, el cliente puede volver a facturar ese ticket."
-      acciones={<a className="boton boton-secundario boton-compacto" href={`/finanzas/facturacion/excel?mes=${mes}`} download>Excel del mes</a>} />
+      acciones={<a className="boton boton-secundario boton-compacto" href={`${BASE}/finanzas/facturacion/excel?mes=${mes}`} download>Excel del mes</a>} />
     <Aviso ok={q.ok} error={q.error} />
     <form className="barra-filtros" method="get" aria-label="Periodo">
       <label htmlFor="mes" className="solo-lector">Mes</label><input id="mes" name="mes" type="month" defaultValue={mes} required />

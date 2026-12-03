@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { Imprimir } from "@/components/Imprimir";
 import { fechaMX, fechaTexto, pesos } from "@/lib/formato";
 import type { DatosEmpresa } from "@/lib/compras/empresa";
@@ -35,7 +36,7 @@ export function FormatoOrden({ o, renglones, empresa }: { o: Orden; renglones: R
 
       <header className="oc-cabecera">
         <div className="oc-empresa">
-          <img src="/logo-dodo.png" alt="Dodo Pizza" width={64} height={64} />
+          <img src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={64} height={64} />
           <div>
             <p className="oc-empresa-nombre">{empresa?.razon_social ?? "Dodo Pizza"}</p>
             {empresa?.domicilio && <p>{empresa.domicilio}</p>}

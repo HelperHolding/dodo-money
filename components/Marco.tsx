@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { MenuLateral } from "@/components/MenuLateral";
 import { MigasDePan } from "@/components/MigasDePan";
@@ -43,7 +44,7 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
         titulo={titulo}
         cabecera={
           <div className="lateral-identidad">
-            <img className="lateral-logo" src="/logo-dodo.png" alt="Dodo Pizza" width={36} height={36} />
+            <img className="lateral-logo" src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={36} height={36} />
             <div>
               <p className="lateral-marca">{titulo}</p>
               <p className="lateral-detalle">{detalle}</p>

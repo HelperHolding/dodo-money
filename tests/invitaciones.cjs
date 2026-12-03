@@ -64,20 +64,22 @@ test('token de invitación válido redirige a ruta fija y no reexpone el token',
  let verificado;
  const ruta=cargar('app/auth/confirm/route.ts',{
   'next/server':{NextResponse:{redirect:(url,options)=>({url:String(url),options})}},
+  '@/lib/ruta':{BASE:'/dodopizza'},
   '@/lib/supabase/server':{crearClienteServidor:async()=>({auth:{verifyOtp:async(p)=>{verificado=p;return {error:null};}}})}
  });
  const url='https://dodo.invalid/auth/confirm?token_hash=secreto&type=invite&next=https://evil.invalid';
  const respuesta=await ruta.GET({url,nextUrl:new URL(url)});
  assert.deepEqual(verificado,{token_hash:'secreto',type:'invite'});
- assert.equal(respuesta.url,'https://dodo.invalid/invitacion');assert.equal(respuesta.options.headers['Referrer-Policy'],'no-referrer');
+ assert.equal(respuesta.url,'https://dodo.invalid/dodopizza/invitacion');assert.equal(respuesta.options.headers['Referrer-Policy'],'no-referrer');
 });
 test('callback rechaza otros tipos de token sin ejecutar Auth',async()=>{
  let llamadas=0;
  const ruta=cargar('app/auth/confirm/route.ts',{
   'next/server':{NextResponse:{redirect:(url)=>({url:String(url)})}},
+  '@/lib/ruta':{BASE:'/dodopizza'},
   '@/lib/supabase/server':{crearClienteServidor:async()=>{llamadas++;return {};}}
  });
  const url='https://dodo.invalid/auth/confirm?token_hash=secreto&type=signup';
  const respuesta=await ruta.GET({url,nextUrl:new URL(url)});
- assert.equal(llamadas,0);assert.equal(respuesta.url,'https://dodo.invalid/invitacion?error=enlace');
+ assert.equal(llamadas,0);assert.equal(respuesta.url,'https://dodo.invalid/dodopizza/invitacion?error=enlace');
 });

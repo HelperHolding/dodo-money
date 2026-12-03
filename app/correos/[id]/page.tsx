@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Aviso } from "@/components/Aviso";
@@ -82,7 +83,7 @@ export default async function Campana({ params, searchParams }: { params: Promis
       <h2 id="c-destinatarios">Destinatarios</h2>
       <div className={styles.herramientas}>
         <form className={styles.buscar}><input name="q" type="search" defaultValue={sp.q} placeholder="Buscar correo" aria-label="Buscar correo" /><button className="boton boton-secundario" type="submit">Buscar</button></form>
-        <a className="boton boton-secundario" href={`/correos/${c.id}/csv`}>Descargar CSV</a>
+        <a className="boton boton-secundario" href={`${BASE}/correos/${c.id}/csv`}>Descargar CSV</a>
       </div>
       {coinciden.length > 500 && <p className="saldo-nota">Mostrando 500 de {coinciden.length.toLocaleString("es-MX")}. Usa la búsqueda o descarga el CSV.</p>}
       {!lista.length ? <p className="vacio">{q ? "Ningún correo coincide con la búsqueda." : "Sin destinatarios todavía."}</p>

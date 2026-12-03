@@ -1,3 +1,5 @@
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import { BASE, ORIGEN_PUBLICO } from '../ruta.ts';
 import type { Celda, EstiloFila, HojaXlsx } from '../xlsx-escribir';
 import type { FilaCuenta } from '../../app/finanzas/cuentasDatos';
 import type { GrupoCuenta } from './reporteCuentas';
@@ -15,8 +17,8 @@ const letra=(i:number)=>{let s='';for(let n=i+1;n;n=Math.floor((n-1)/26))s=Strin
 const textoFormula=(s:string)=>s.replace(/"/g,'""');
 const ligaDocumento=(href?:string):Celda=>{
   if(!href?.startsWith('/')||href.startsWith('//'))return null;
-  const url=new URL(href,'https://dodo-money-j31t.vercel.app');
-  if(url.origin!=='https://dodo-money-j31t.vercel.app')return null;
+  const url=new URL(BASE+href,ORIGEN_PUBLICO);
+  if(url.origin!==ORIGEN_PUBLICO)return null;
   return {formula:`HYPERLINK("${textoFormula(url.href)}","Abrir documento en Dodo MX")`,resultado:'Abrir documento en Dodo MX',estilo:enlace};
 };
 
