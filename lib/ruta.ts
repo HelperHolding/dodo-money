@@ -12,6 +12,9 @@ export const BASE = "/dodopizza";
  */
 export const ORIGEN_PUBLICO = "https://dodo-money-j31t.vercel.app";
 
+/** Selector de marca de helperholding.com (no cierra sesión). URL completa: desde mx-portal.dodopizza.org no existe /entrar. */
+export const SELECTOR_MARCAS = "https://www.helperholding.com/entrar";
+
 /** Ruta interna con el prefijo. Las URL completas (Storage, blob:, data:, #ancla) y las que ya lo traen pasan igual. */
 export function publica<T extends string | null | undefined>(ruta: T): T {
   if (!ruta || !ruta.startsWith("/") || ruta.startsWith("//") || ruta === BASE || ruta.startsWith(`${BASE}/`) || ruta.startsWith(`${BASE}?`)) return ruta;

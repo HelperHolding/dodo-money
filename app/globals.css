@@ -202,7 +202,7 @@ a { color: var(--accion-oscuro); }
 .lateral-pie { padding: 14px 18px 20px; border-top: 1px solid var(--oscuro-linea); display: flex; flex-direction: column; gap: 10px; font-size: 0.92rem; }
 .lateral-usuario { font-weight: 700; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .lateral-usuario span { font-weight: 400; font-size: 0.85rem; opacity: 0.75; }
-.lateral-acciones { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lateral-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .lateral-acciones a { color: var(--blanco); }
 .lateral-acciones button {
   background: transparent; color: var(--blanco); border: 1px solid var(--oscuro-borde);
@@ -1944,6 +1944,8 @@ body { background: var(--papel-2); }
 .login-panel { display: grid; place-items: center; padding: 32px 24px; }
 .login-panel form { width: min(380px, 100%); display: flex; flex-direction: column; gap: 18px; }
 .login-panel .boton { min-height: 52px; }
+.login-otra-marca { align-self: center; color: var(--tinta-2); font-size: var(--t-sm); text-underline-offset: 4px; }
+.login-otra-marca:hover { color: var(--tinta); }
 .login-logo-movil { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .login-marca-lema, .login-marca-usos { animation: panel-sube 420ms var(--curva) both; }
