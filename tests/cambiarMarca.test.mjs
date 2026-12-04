@@ -10,9 +10,9 @@ test('el selector de marca es la URL completa de helperholding.com', () => {
   assert.match(leer('lib/ruta.ts'), /export const SELECTOR_MARCAS = "https:\/\/www\.helperholding\.com\/entrar";/);
 });
 
-test('el menú lateral ofrece «Cambiar de marca» junto a Mi contraseña y Salir', () => {
-  const m = leer('components/Marco.tsx');
-  assert.match(m, /<div className="lateral-acciones">[\s\S]*<a href=\{SELECTOR_MARCAS\}>Cambiar de marca<\/a>[\s\S]*cerrarSesion/);
+test('el menú de cuenta ofrece «Cambiar de marca» junto a Mi contraseña y Salir', () => {
+  const m = leer('components/MenuCuenta.tsx');
+  assert.match(m, /href=\{SELECTOR_MARCAS\}><Icono nombre="intercambiar" \/>Cambiar de marca<\/a>[\s\S]*cerrarSesion/);
 });
 
 test('el inicio de sesión ofrece «Elegir otra marca»', () => {

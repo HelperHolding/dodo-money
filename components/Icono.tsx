@@ -3,7 +3,12 @@
  * Toman el color del texto (currentColor) y miden 1em salvo que se pida otro tamaño.
  * Sin `etiqueta` son decorativos (aria-hidden); con `etiqueta`, el lector de pantalla la lee.
  */
-const TRAZOS = {
+const TRAZOS = {
+  ayuda: ["M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20", "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8", "m4.93 4.93 4.24 4.24", "m14.83 9.17 4.24-4.24", "m14.83 14.83 4.24 4.24", "m9.17 14.83-4.24 4.24"],
+  llave: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7a.5.5 0 1 0 0 1a.5.5 0 1 0 0-1"],
+  intercambiar: ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"],
+  salir: ["m16 17 5-5-5-5", "M21 12H9", "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"],
+  selector: ["m7 15 5 5 5-5", "m7 9 5-5 5 5"],
   menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
   cerrar: ["M18 6 6 18", "m6 6 12 12"],
   izquierda: ["m15 18-6-6 6-6"],
