@@ -200,14 +200,6 @@ a { color: var(--accion-oscuro); }
 .lateral-grupo[open] > summary, .lateral-grupo[open] > summary .icono { color: var(--blanco); }
 .lateral-grupo > summary:hover { color: var(--blanco); }
 .lateral-pie { padding: 14px 18px 20px; border-top: 1px solid var(--oscuro-linea); display: flex; flex-direction: column; gap: 10px; font-size: 0.92rem; }
-.lateral-usuario { font-weight: 700; display: flex; flex-direction: column; overflow-wrap: anywhere; }
-.lateral-usuario span { font-weight: 400; font-size: 0.85rem; opacity: 0.75; }
-.lateral-acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.lateral-acciones a { color: var(--blanco); }
-.lateral-acciones button {
-  background: transparent; color: var(--blanco); border: 1px solid var(--oscuro-borde);
-  border-radius: var(--r-sm); padding: 6px 14px; font: inherit; cursor: pointer; min-height: 40px;
-}
 .franja-movil, .lateral-velo { display: none; }
 .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

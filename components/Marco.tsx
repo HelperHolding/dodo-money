@@ -1,9 +1,9 @@
-import { BASE, SELECTOR_MARCAS } from "@/lib/ruta";
-import Link from "next/link";
+import { BASE } from "@/lib/ruta";
+import { Icono } from "@/components/Icono";
+import { MenuCuenta } from "@/components/MenuCuenta";
 import { MenuLateral } from "@/components/MenuLateral";
 import { MigasDePan } from "@/components/MigasDePan";
 import { PestanasArea } from "@/components/PestanasArea";
-import { cerrarSesion } from "@/app/login/actions";
 import { accesosRapidos, menuLateral, NOMBRE_ROL, puedeVerAperturasCompleto } from "@/lib/roles";
 import { BotonReportar } from "@/components/BotonReportar";
 import { contarSoporte } from "@/app/soporte/datos";
@@ -52,15 +52,8 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
           </div>
         }
         pie={
-          <>
-            <p className="lateral-usuario">{perfil.nombre}<span>{NOMBRE_ROL[perfil.rol]}</span></p>
-            <div className="lateral-acciones">
-              <BotonReportar />
-              <Link href="/cuenta">Mi contraseña</Link>
-              <a href={SELECTOR_MARCAS}>Cambiar de marca</a>
-              <form action={cerrarSesion}><button type="submit">Salir</button></form>
-            </div>
-          </>
+          <MenuCuenta nombre={perfil.nombre} rol={NOMBRE_ROL[perfil.rol]}
+            reportar={<BotonReportar className="cuenta-opcion"><Icono nombre="ayuda" />Reportar un problema</BotonReportar>} />
         }
       />
       <div className="marco-contenido">
