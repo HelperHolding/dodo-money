@@ -1,4 +1,4 @@
-import { BASE } from "@/lib/ruta";
+import { BASE, SELECTOR_MARCAS } from "@/lib/ruta";
 import { iniciarSesion } from "./actions";
 
 const MENSAJES: Record<string, string> = {
@@ -40,6 +40,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             <input id="contrasena" name="contrasena" type="password" autoComplete="current-password" required />
           </div>
           <button className="boton" type="submit">Entrar</button>
+          <a className="login-otra-marca" href={SELECTOR_MARCAS}>← Elegir otra marca</a>
         </form>
       </section>
     </main>

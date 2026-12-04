@@ -1,4 +1,4 @@
-import { BASE } from "@/lib/ruta";
+import { BASE, SELECTOR_MARCAS } from "@/lib/ruta";
 import Link from "next/link";
 import { MenuLateral } from "@/components/MenuLateral";
 import { MigasDePan } from "@/components/MigasDePan";
@@ -57,6 +57,7 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
             <div className="lateral-acciones">
               <BotonReportar />
               <Link href="/cuenta">Mi contraseña</Link>
+              <a href={SELECTOR_MARCAS}>Cambiar de marca</a>
               <form action={cerrarSesion}><button type="submit">Salir</button></form>
             </div>
           </>
