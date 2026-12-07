@@ -5,13 +5,13 @@ export type ParteDona = { clave: string; etiqueta: string; valor: number; detall
 
 /**
  * Dona en SVG: cada rebanada es un trazo del círculo (circunferencia 100, empieza arriba).
- * Al centro, la parte más grande; la leyenda va al lado en computadora y debajo en celular.
- * El color de cada parte sale de su clase cat-<clave> en globals.css.
+ * Al centro, la parte más grande (o la que pide `destacar`, si tiene venta); la leyenda va al lado en computadora
+ * y debajo en celular. El color de cada parte sale de su clase cat-<clave> en globals.css.
  */
-export function Dona({ titulo, partes }: { titulo: string; partes: readonly ParteDona[] }) {
+export function Dona({ titulo, partes, destacar }: { titulo: string; partes: readonly ParteDona[]; destacar?: string }) {
   const rebanadas = rebanadasDona(partes);
   if (!rebanadas.length) return <p className="vacio">Sin ventas en el periodo.</p>;
-  const mayor = rebanadas.reduce((a, b) => (b.fraccion > a.fraccion ? b : a));
+  const mayor = (destacar ? rebanadas.find((r) => r.clave === destacar) : undefined) ?? rebanadas.reduce((a, b) => (b.fraccion > a.fraccion ? b : a));
   const etiqueta = (clave: string) => partes.find((p) => p.clave === clave)?.etiqueta ?? clave;
   return (
     <div className="dona">
