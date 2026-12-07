@@ -1,6 +1,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {PREFIJO_EN_VIVO,aplicarFuenteDodo,claveDia,diasConAgregador,type AgregadorDodo,type PedidoAgregadorDodo,type RappiGuardada,type CatalogoRappi} from "@/lib/ventas/rappi";
 import {leerTodo} from "@/lib/ventas/paginar";
+import type {VentaDiaSucursal} from "@/lib/ventas/shareRappi";
 /** Solo órdenes del portal en vivo: las subidas por Excel no cuadraban y quedan fuera de esta página. */
 const EN_VIVO=`${PREFIJO_EN_VIVO}%`;
 
@@ -12,6 +13,16 @@ export async function cargarAgregadorDodo(supabase:SupabaseClient,sucursal:strin
     return c.order("ventas_dia_id").range(a,b).returns<{pedidos:number|string;total:number|string;ventas_dia:{sucursal_id:string;fecha:string}}[]>();
   });
   return filas.map(f=>({sucursal_id:f.ventas_dia.sucursal_id,fecha:f.ventas_dia.fecha,pedidos:Number(f.pedidos),total:Number(f.total)}));
+}
+
+/** Venta total de Dodo IS por sucursal y día (con IVA), para el share de Rappi contra POS. */
+export async function cargarVentaPos(supabase:SupabaseClient,sucursal:string|null,desde:string,hasta:string):Promise<VentaDiaSucursal[]>{
+  const filas=await leerTodo<{sucursal_id:string;fecha:string;total:number|string}>((a,b)=>{
+    let c=supabase.from("ventas_dia").select("sucursal_id,fecha,total").gte("fecha",desde).lte("fecha",hasta);
+    if(sucursal)c=c.eq("sucursal_id",sucursal);
+    return c.order("sucursal_id").order("fecha").range(a,b);
+  });
+  return filas.map(f=>({sucursal_id:f.sucursal_id,fecha:f.fecha,total:Number(f.total)}));
 }
 
 /** Pedidos de agregador capturados en Dodo IS (entregados), con sus productos, para la página de Rappi. */

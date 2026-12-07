@@ -644,6 +644,12 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .cat-mostrador { --cat: var(--dato-1); }
 .cat-rappi { --cat: var(--dato-2); }
 .cat-app { --cat: var(--dato-3); }
+/* Share de Rappi contra POS (Ventas → Rappi): full service con el color de Rappi y Turbo aparte. */
+.cat-rappi-full { --cat: var(--dato-rappi, var(--dato-2)); }
+.cat-rappi-turbo { --cat: var(--dato-3); }
+.rappi-share { display: grid; grid-template-columns: minmax(200px, 260px) repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: center; }
+.rappi-share-kpi { align-self: stretch; }
+@media (max-width: 1100px) { .rappi-share { grid-template-columns: minmax(0, 1fr); } }
 .cat-agregador { --cat: var(--dato-4); }
 .cat-sitio { --cat: var(--dato-otro); }
 .cat-centro_llamadas { --cat: var(--dato-sin); }
