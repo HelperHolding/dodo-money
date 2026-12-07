@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BarraApilada } from "@/components/BarraApilada";
 import { BarrasVerticales } from "@/components/BarrasVerticales";
 import { ConInfo } from "@/components/ConInfo";
@@ -31,11 +32,12 @@ const comparado = (clave: Indicador["clave"], valor: number | null, antes: numbe
 /**
  * Tablero de Rappi en vivo: arriba las cuatro cifras del periodo (subtotal, órdenes, ticket y venta bruta) contra el
  * periodo anterior del mismo largo, y debajo la rejilla de gráficas del tablero de Ventas. `diario` es el subtotal y las
- * órdenes por día del calendario; con él se compara solo si el periodo anterior ya tenía órdenes en vivo.
+ * órdenes por día del calendario; con él se compara solo si el periodo anterior ya tenía órdenes en vivo. `share` va justo
+ * debajo de las cuatro cifras, para que el share contra POS se vea sin bajar.
  */
-export function PanelRappi({ ordenes, dodo = [], turbo = [], catalogo, periodo, hoy, diario }: {
+export function PanelRappi({ ordenes, dodo = [], turbo = [], catalogo, periodo, hoy, diario, share }: {
   ordenes: RappiGuardada[]; dodo?: RappiGuardada[]; turbo?: DiaTienda[]; catalogo: readonly CatalogoRappi[]; periodo: Periodo; hoy: string;
-  diario: { venta: Record<string, number>; ordenes: Record<string, number> };
+  diario: { venta: Record<string, number>; ordenes: Record<string, number> }; share?: ReactNode;
 }) {
   // Rappi Turbo por día (sumando sucursales); en días de Dodo IS es estimado con la proporción del portal.
   const turboDia = new Map<string, { total: number; pedidos: number; estimado: boolean }>();
@@ -137,6 +139,8 @@ export function PanelRappi({ ordenes, dodo = [], turbo = [], catalogo, periodo, 
           </div>
         </div>
       </section>
+
+      {share}
 
       <div className="tablero-graficas"><div className="tablero-rejilla">
         {pasos.length > 1 && r.cantidad > 0 && (

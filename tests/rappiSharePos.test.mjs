@@ -9,10 +9,16 @@ test('la página carga la venta de Dodo IS del periodo y calcula el share con el
   const p = leer('app/ventas/rappi/page.tsx');
   assert.match(p, /cargarVentaPos\(supabase,sucursal,desde,hasta\)/);
   assert.match(p, /shareRappiPos\(\{rappi:total\+totalDodo,turbo:turboTotal,dodo:ventaPos,agregador\}\)/);
-  assert.match(p, /<ShareRappiPos share=\{share\}\/>/);
+  assert.match(p, /diario=\{diario\} share=\{<ShareRappiPos share=\{share\}\/>\}\/>/);
   const d = leer('app/ventas/rappi/datos.ts');
   assert.match(d, /export async function cargarVentaPos\(/);
   assert.match(d, /from\("ventas_dia"\)\.select\("sucursal_id,fecha,total"\)/);
+});
+
+test('el share va justo debajo del resumen del periodo, antes de las gráficas', () => {
+  const p = leer('app/ventas/rappi/PanelRappi.tsx');
+  assert.match(p, /share\?: ReactNode/);
+  assert.match(p, /<\/section>\s*\{share\}\s*<div className="tablero-graficas">/);
 });
 
 test('la sección muestra el % total y dos donas con su color por canal', () => {
