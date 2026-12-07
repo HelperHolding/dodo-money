@@ -276,13 +276,16 @@ html[data-luz="noche"]:has(.marco) .esqueleto { background-color: #242424; }
 /* «Por canal» lo dicen ya las tarjetas (POS · %, Rappi · %); el título queda para lectores de pantalla y en el pop-up */
 .tablero-pantalla .canales-resumen > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tablero-pantalla .canales-resumen > .con-info { align-self: flex-end; }
-@container pantalla (min-width: 860px) {
-  .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto auto; gap: 8px 12px; }
+/* Rappi consolidado: misma tarjeta con un borde del color de Rappi para leerla como suma */
+.indicador-consolidado { border-color: color-mix(in srgb, var(--dato-rappi, var(--dato-2)) 45%, var(--linea)); }
+@container pantalla (min-width: 1180px) {
+  .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); grid-template-rows: auto auto; gap: 8px 12px; }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child { grid-row: 1; }
   /* subgrid: las tarjetas de canal comparten renglón (y alto) con las de venta; un contenedor de tamaño lo apagaría */
   .tablero-pantalla .canales-resumen { grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; row-gap: 8px; container-type: normal; }
   .tablero-pantalla .indicadores[data-columnas="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tablero-pantalla .indicadores[data-columnas="3"] > :first-child { grid-column: auto; }
+  .tablero-pantalla .indicadores[data-columnas="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child .indicadores { height: 100%; }
   .tablero-pantalla .indicador { height: 100%; }
 }
