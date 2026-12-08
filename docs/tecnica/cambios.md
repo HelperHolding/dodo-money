@@ -1,5 +1,17 @@
 # Registro de cambios
 
+## 2026-12-03 · Extractor Rappi: reintenta páginas del historial que fallan · sin migración
+
+Al reponer días de hace un mes (30 oct a 1 nov, para marcar órdenes que después tuvieron reclamo), el extractor terminaba «cortado» con 0 órdenes: el portal responde «Algo ocurrió» al cambiar de página del historial, sobre todo en páginas viejas, y el extractor dejaba de leer a los 30 s. En el portal basta con pulsar «Reintentar», que vuelve a pedir la misma página. `avanzarConReintentos` (`scripts/rappi/api.mjs`) hace lo mismo: tras «siguiente» espera a que lleguen órdenes nuevas o a una respuesta con error del historial (que ahora cuenta `servidor.mjs`), y en ese caso pulsa «Reintentar» hasta 3 veces sin repetir «siguiente», para no saltar páginas. Prueba en `scripts/rappi/api.test.mjs`.
+
+## 2026-12-03 · Extractor Rappi: centavo de redondeo de Rappi · sin migración
+
+Dos órdenes de La Calma del 1 dic 2026 (2493277090 y 2493276489, $240) se omitían en cada vuelta con «los montos de Rappi no cuadran»: Rappi reporta 240 − 68.70 = 171.30 y 171.30 − 108.40 = 62.90, pero su «Total sugerido a facturar» dice 62.91. `ordenDesdeApi` (`scripts/rappi/api.mjs`) exigía cuadre exacto, igual que la base (`rappi_ordenes` y `importar_rappi`). Ahora acepta hasta 2 centavos de diferencia y la absorbe en el descuento: conserva bruto, subtotal restaurante y lo que se factura, y recalcula `descuento_restaurante` y `descuento_rappi` para que la base siga cuadrando exacto (en esa orden, descuento Rappi 108.39). Con más de 2 centavos se sigue rechazando. Pruebas en `scripts/rappi/api.test.mjs` con la orden real.
+
+## 2026-12-02 · Extractor Rappi: login automático si el historial no carga · sin migración
+
+El 2 dic 2026 el extractor falló con `locator.waitFor: Timeout 30000ms exceeded … getByText(/Mostrando/)`: el portal no lo mandó a /login, pero el historial nunca cargó (la sesión de 24 h había vencido; el portal y la consulta del historial no cambiaron). `abrir` en `scripts/rappi/servidor.mjs` lanzaba el timeout y la corrida fallaba sin intentar el login automático. Ahora, si el contenido no aparece, `abrir` devuelve `false`: en el historial eso dispara el login automático (máximo uno por hora, se detiene tras 3 fallos), y si después tampoco carga avisa «el historial no cargó después del login». En el detalle de una orden, un detalle lento sigue omitiendo solo esa orden; únicamente /login corta la corrida.
+
 ## 2026-11-23 · Ventas Rappi: reporte PDF y Excel · sin migración
 
 Ventas → Rappi tiene los botones «Reporte PDF» y «Descargar Excel», con el periodo y la sucursal de la página (como en Ventas). `lib/ventas/reporteRappi.ts` convierte las órdenes en vivo del portal y los pedidos de agregador de Dodo IS en renglones con tienda (Rappi, Rappi Turbo o Dodo IS), fuente y si cuentan en la venta (finalizadas con fuente Rappi; las «Incluidas en Dodo IS» no se repiten). `resumenReporteRappi` saca totales, días, día de la semana, horas, productos y formas de pago. `/reporte/rappi` es la página para imprimir con indicadores, hallazgos y gráficas (por día con Turbo, de la venta bruta a lo facturado, estados, día de la semana, hora y más vendidos). `/reporte/rappi/excel` descarga las hojas Resumen, Por día, Órdenes, Productos y Más vendidos; los totales son fórmulas sobre «Órdenes». Con las órdenes reales de octubre da 376 órdenes y $82,793.15, igual que la página. Pruebas en `lib/ventas/reporteRappi.test.ts`.

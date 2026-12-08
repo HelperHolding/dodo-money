@@ -1,7 +1,9 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
-import { useActionState, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Aviso } from "@/components/Aviso";
+import type { Liga } from "@/lib/facturacion/liga";
 import { USOS_CFDI, pideTipoTarjeta, usosPermitidos, type UsoCfdi } from "@/lib/facturacion/reglas";
 import { buscarTicket, facturar, leerConstanciaCliente, reenviar, type EstadoBusqueda, type EstadoFactura, type Ticket } from "./acciones";
 import s from "./facturar.module.css";
@@ -71,7 +73,7 @@ function Facturacion({ ticket, datos, regimenes, fiscales, setFiscales }: {
   }
 
   if (factura.listo) {
-    const base = `/facturar/descargar?f=${factura.listo.id}&t=${factura.listo.token}`;
+    const base = `${BASE}/facturar/descargar?f=${factura.listo.id}&t=${factura.listo.token}`;
     return (
       <section className={s.tarjeta}>
         <Aviso ok={factura.listo.correoEnviado ? "¡Listo! Te enviamos la factura a tu correo." : "¡Listo! Descárgala aquí; si no te llega el correo, usa Reenviar."} />
@@ -139,10 +141,11 @@ function Facturacion({ ticket, datos, regimenes, fiscales, setFiscales }: {
   );
 }
 
-export function Flujo({ regimenes }: { regimenes: Readonly<Record<string, string>> }) {
+export function Flujo({ regimenes, liga }: { regimenes: Readonly<Record<string, string>>; liga: Liga }) {
   const [busqueda, buscar, buscando] = useActionState<EstadoBusqueda, FormData>(buscarTicket, {});
   // Los campos son controlados: al terminar una acción React vacía los no controlados, y el cliente perdería lo que escribió.
-  const [campos, setCampos] = useState<DatosTicket>({ fecha: "", hora: "", total: "" });
+  // Si el cliente llegó con la liga del QR, empiezan llenos.
+  const [campos, setCampos] = useState<DatosTicket>({ fecha: liga.fecha, hora: liga.hora, total: liga.total });
   const [buscado, setBuscado] = useState<DatosTicket & { n: number }>({ fecha: "", hora: "", total: "", n: 0 });
   const [fiscales, setFiscales] = useState<Fiscales>(VACIO);
 
@@ -151,6 +154,20 @@ export function Flujo({ regimenes }: { regimenes: Readonly<Record<string, string
     buscar(fd);
   };
   const datos: DatosTicket = { fecha: buscado.fecha, hora: buscado.hora, total: buscado.total };
+
+  // Liga completa del QR: busca sola una vez al abrir (la ref evita la doble ejecución de React en desarrollo).
+  const yaBuscoLiga = useRef(false);
+  useEffect(() => {
+    if (!liga.completa || yaBuscoLiga.current) return;
+    yaBuscoLiga.current = true;
+    const fd = new FormData();
+    fd.set("fecha", liga.fecha);
+    fd.set("hora", liga.hora);
+    fd.set("total", liga.total);
+    startTransition(() => buscarConSnapshot(fd));
+    // Solo al montar: la liga no cambia sin recargar la página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <>

@@ -22,7 +22,7 @@ import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright-core";
-import { ordenDesdeApi, fechaListado, planearVuelta, planearRepaso, esperarHasta, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
+import { ordenDesdeApi, fechaListado, planearVuelta, planearRepaso, esperarHasta, avanzarConReintentos, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
 import { iniciarSesion } from "./login.mjs";
 
 const PORTAL = "https://restaurantes.rappi.com";
@@ -59,21 +59,28 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
     // Se escuchan las respuestas que el propio portal pide: listado del historial y detalle de cada orden.
     const listado = new Map();
     let leyendo = 0; // respuestas del historial cuyo JSON todavía se está leyendo
+    let fallosHistorial = 0; // respuestas del historial con error («Algo ocurrió» en el portal)
     pagina.on("response", async (r) => {
-      if (!r.url().includes("/orders/partner/status/v2/stores/orders/history") || !r.ok()) return;
+      if (!r.url().includes("/orders/partner/status/v2/stores/orders/history")) return;
+      if (!r.ok()) { fallosHistorial++; return; }
       leyendo++;
-      try { for (const it of (await r.json())?.items ?? []) listado.set(String(it.id), it); } catch {} finally { leyendo--; }
+      try {
+        const j = await r.json();
+        if (j?.error) fallosHistorial++;
+        for (const it of j?.items ?? []) listado.set(String(it.id), it);
+      } catch {} finally { leyendo--; }
     });
     const enLogin = () => new URL(pagina.url()).pathname.startsWith("/login");
-    // El portal pasa por /login mientras valida la sesión; solo se da por vencida si se queda ahí.
+    // El portal pasa por /login mientras valida la sesión; solo se da por vencida si se queda ahí. Con la sesión vencida
+    // también puede quedarse en la página sin cargar el contenido (2 dic 2026: el historial nunca mostró «Mostrando»):
+    // eso cuenta como no abierta, para que el historial pruebe el login automático en vez de fallar con el timeout.
     const abrir = async (url, texto) => {
       await pagina.goto(url, { waitUntil: "domcontentloaded" });
       const contenido = pagina.getByText(texto).first();
       await Promise.race([contenido.waitFor({ timeout: 60_000 }), pagina.waitForURL((u) => u.pathname.startsWith("/login"), { timeout: 60_000 })]).catch(() => {});
       if (enLogin()) await pagina.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30_000 }).catch(() => {});
       if (enLogin()) return false;
-      await contenido.waitFor({ timeout: 30_000 });
-      return true;
+      return contenido.waitFor({ timeout: 30_000 }).then(() => true, () => false);
     };
     let vencida = { ...base, estado: "sesion_expirada", mensaje: "Rappi cerró la sesión: corre rappi:login --exportar en la PC y sube el archivo al servidor." };
 
@@ -101,8 +108,19 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
       const siguiente = pagina.locator(":has(> :text('Mostrando'))").first().locator("button").last();
       if (!(await siguiente.count()) || await siguiente.isDisabled()) { finHistorial = true; break; }
       const antes = listado.size;
-      await siguiente.click();
-      if (!(await esperarHasta(() => listado.size > antes && leyendo === 0, 30_000))) break;
+      const cargo = await avanzarConReintentos({
+        siguiente: () => siguiente.click(),
+        reintentar: async () => {
+          const boton = pagina.getByRole("button", { name: "Reintentar" }).first();
+          await boton.waitFor({ timeout: 5_000 }).catch(() => {});
+          if (!(await boton.count())) return false;
+          await boton.click();
+          return true;
+        },
+        cargo: () => listado.size > antes && leyendo === 0,
+        fallos: () => fallosHistorial,
+      });
+      if (!cargo) break;
     }
     // Si no llegó a una fecha anterior a la pedida ni al final del historial, la lectura quedó incompleta.
     const cortado = !alcanzada && !finHistorial;
@@ -113,7 +131,11 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
       try {
         // Se arma antes de navegar para no perder la respuesta; si abrir() falla o devuelve false, nadie la espera.
         const json = sinRechazoSuelto(pagina.waitForResponse((r) => r.url().includes(`/orders/partner/status/v2/store/${NUM}/orders/${id}`) && r.ok(), { timeout: 60_000 }).then((r) => r.json()));
-        if (!(await abrir(`${PORTAL}/orders/history/${NUM}/${id}?storeIds=${tienda}`, "Total sugerido a facturar"))) return false;
+        if (!(await abrir(`${PORTAL}/orders/history/${NUM}/${id}?storeIds=${tienda}`, "Total sugerido a facturar"))) {
+          // En /login la sesión venció y se corta la corrida; si solo tardó el detalle, se omite esa orden y se sigue.
+          if (enLogin()) return false;
+          throw Error(`Orden ${id}: el detalle no cargó en 90 s.`);
+        }
         const r = ordenDesdeApi(await json, tienda);
         if (!r) return true; // sigue en curso
         if (r.orden.fecha !== dia) throw Error(`Orden ${id}: es del ${r.orden.fecha}.`);

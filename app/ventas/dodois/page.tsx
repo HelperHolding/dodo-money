@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Aviso } from "@/components/Aviso";
@@ -41,7 +42,7 @@ export default async function PaginaDodoIS({ searchParams }: { searchParams: Pro
             {conexion.ultimo_error && <><dt>Último error</dt><dd>{conexion.ultimo_error}</dd></>}
           </dl>
         )}
-        <p><a className={conexion?.estado === "conectada" ? "boton boton-secundario" : "boton"} href="/api/dodois/conectar">{conexion ? "Reconectar" : "Conectar con Dodo IS"}</a></p>
+        <p><a className={conexion?.estado === "conectada" ? "boton boton-secundario" : "boton"} href={`${BASE}/api/dodois/conectar`}>{conexion ? "Reconectar" : "Conectar con Dodo IS"}</a></p>
       </section>
 
       {conexion && (

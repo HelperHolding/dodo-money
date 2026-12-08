@@ -311,6 +311,18 @@ Variables de entorno (solo servidor, en Vercel):
 
 **Cómo encuentra el cliente su ticket.** Captura fecha, hora y total tal como vienen impresos. El sistema busca un pedido entregado de la sucursal con esa fecha, el total exacto y una hora a ±3 minutos. Si hay una coincidencia, muestra los productos para confirmar.
 
+**Liga para el QR del ticket.** El QR puede llevar los tres datos en la liga, y el portal llena el formulario y busca el ticket solo:
+
+```
+https://dodo-money-j31t.vercel.app/facturar?fecha=2026-12-02&hora=15:49&total=99.00
+```
+
+- `fecha`: `AAAA-MM-DD`.
+- `hora`: hora local de venta de la sucursal (`soldAtLocal` de Dodo IS), formato de 24 h. Se aceptan `15:49`, `15:49:30` y `1549`. No usar hora UTC: no coincidiría.
+- `total`: total pagado con punto decimal (`99`, `99.5` o `99.00`), sin `$` ni comas.
+
+Si falta un dato o viene mal formado, se ignora: el formulario se llena con lo válido y el cliente completa el resto y busca a mano. La búsqueda automática cuenta contra el mismo límite por IP.
+
 **Reglas:**
 
 - Solo tickets del mes en curso, en hora de Ciudad de México. Los de meses anteriores ya van en la factura global.

@@ -1,4 +1,5 @@
 "use client";
+import { publica } from "@/lib/ruta";
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -29,7 +30,7 @@ export function FiltrosDashboard({ ruta, parametros, mesMaximo, sucursales, chil
 
   return (
     <>
-      <form action={ruta} method="get" className="acciones inicio-ventas-filtros" onSubmit={consultar}>
+      <form action={publica(ruta)} method="get" className="acciones inicio-ventas-filtros" onSubmit={consultar}>
         {parametros.fecha && <input type="hidden" name="fecha" value={parametros.fecha} />}
         <input type="hidden" name="hist" value={parametros.hist} />
         <label className="campo">Mes<input type="month" name="ventas_mes" max={mesMaximo} defaultValue={parametros.ventas_mes} /></label>

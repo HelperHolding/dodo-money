@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Image from 'next/image';
 import Link from 'next/link';
 import Volver from '@/components/Volver404';
@@ -7,14 +8,14 @@ export default function NotFound() {
   return <main className={styles.pagina}>
     <header className={styles.encabezado}>
       <Link href="/" className={styles.marca} aria-label="DODO MX, ir al inicio">
-        <Image src="/logo-dodo.png" width={36} height={36} alt="" />
+        <Image src={`${BASE}/logo-dodo.png`} width={36} height={36} alt="" />
         <span>DODO MX</span>
       </Link>
       <span className={styles.etiqueta}>Tu operación, en un solo lugar</span>
     </header>
     <section className={styles.contenido} aria-labelledby="titulo-404">
       <div className={styles.numero} aria-hidden="true">
-        <span>4</span><div className={styles.logo}><Image src="/logo-dodo.png" width={160} height={160} alt="" priority /></div><span>4</span>
+        <span>4</span><div className={styles.logo}><Image src={`${BASE}/logo-dodo.png`} width={160} height={160} alt="" priority /></div><span>4</span>
       </div>
       <p className={styles.codigo}>Página no encontrada</p>
       <h1 id="titulo-404">Esta página se salió de la ruta.</h1>

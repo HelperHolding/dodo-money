@@ -1,8 +1,9 @@
-import Link from "next/link";
+import { BASE } from "@/lib/ruta";
+import { Icono } from "@/components/Icono";
+import { MenuCuenta } from "@/components/MenuCuenta";
 import { MenuLateral } from "@/components/MenuLateral";
 import { MigasDePan } from "@/components/MigasDePan";
 import { PestanasArea } from "@/components/PestanasArea";
-import { cerrarSesion } from "@/app/login/actions";
 import { accesosRapidos, menuLateral, NOMBRE_ROL, puedeVerAperturasCompleto } from "@/lib/roles";
 import { BotonReportar } from "@/components/BotonReportar";
 import { contarSoporte } from "@/app/soporte/datos";
@@ -43,7 +44,7 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
         titulo={titulo}
         cabecera={
           <div className="lateral-identidad">
-            <img className="lateral-logo" src="/logo-dodo.png" alt="Dodo Pizza" width={36} height={36} />
+            <img className="lateral-logo" src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={36} height={36} />
             <div>
               <p className="lateral-marca">{titulo}</p>
               <p className="lateral-detalle">{detalle}</p>
@@ -51,14 +52,8 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
           </div>
         }
         pie={
-          <>
-            <p className="lateral-usuario">{perfil.nombre}<span>{NOMBRE_ROL[perfil.rol]}</span></p>
-            <div className="lateral-acciones">
-              <BotonReportar />
-              <Link href="/cuenta">Mi contraseña</Link>
-              <form action={cerrarSesion}><button type="submit">Salir</button></form>
-            </div>
-          </>
+          <MenuCuenta nombre={perfil.nombre} rol={NOMBRE_ROL[perfil.rol]}
+            reportar={<BotonReportar className="cuenta-opcion"><Icono nombre="ayuda" />Reportar un problema</BotonReportar>} />
         }
       />
       <div className="marco-contenido">

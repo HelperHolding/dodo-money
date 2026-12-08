@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import Link from "next/link";
 import { ConInfo } from "@/components/ConInfo";
 import { Icono } from "@/components/Icono";
@@ -16,7 +17,9 @@ import {Aviso} from "@/components/Aviso";
 import {EncabezadoPagina} from "@/components/EncabezadoPagina";
 import {BotonEnviar} from "@/components/BotonEnviar";
 import {FormularioRappi} from "./Formulario";
-import {cargarPedidosAgregadorDodo,cargarRappi,ventaDiariaRappi} from "./datos";
+import {cargarPedidosAgregadorDodo,cargarRappi,cargarVentaPos,ventaDiariaRappi} from "./datos";
+import {shareRappiPos} from "@/lib/ventas/shareRappi";
+import {ShareRappiPos} from "./ShareRappiPos";
 import {vincularProducto,cambiarFuente} from "./acciones";
 import {PiezasRappi} from "./PiezasRappi";
 import {OrdenesRappi} from "./OrdenesRappi";
@@ -32,10 +35,11 @@ export default async function Rappi({searchParams}:{searchParams:Promise<{mes?:s
 
   const {data:sucursales,error}=await supabase.from("sucursales").select("id,nombre").order("nombre");if(error)throw Error(error.message);
   const sucursal=veVentasDeTodas(perfil.rol)?(sucursales??[]).find(s=>s.id===q.sucursal)?.id??null:perfil.sucursal_id;
-  const [{ordenes,catalogo,agregador},diario,pedidosDodo]=await Promise.all([
+  const [{ordenes,catalogo,agregador},diario,pedidosDodo,ventaPos]=await Promise.all([
     cargarRappi(supabase,sucursal,desde,hasta),
     ventaDiariaRappi(supabase,sucursal,desde<inicioCalendario?desde:inicioCalendario,hoy),
     cargarPedidosAgregadorDodo(supabase,sucursal,desde,hasta),
+    cargarVentaPos(supabase,sucursal,desde,hasta),
   ]);
   const pedidosAgregador=ordenesDesdeDodo(pedidosDodo),porTienda=rappiPorTienda(ordenes,agregador);
   const nombres=new Map((sucursales??[]).map(s=>[s.id,s.nombre]));
@@ -47,17 +51,20 @@ export default async function Rappi({searchParams}:{searchParams:Promise<{mes?:s
   const piezasDe=(id:number)=>piezas.filter(x=>Number(x.rappi_producto_id)===id).map(x=>({dodo_id:x.dodo_id,cantidad:Number(x.cantidad)})),nombreDodo=new Map(dodo.map(d=>[d.dodo_id,d.nombre]));
   const ventas=ordenes.filter(o=>o.estado==="Finalizado"&&o.sumar),total=ventas.reduce((s,o)=>s+Number(o.subtotal_restaurante),0);
   const totalDodo=pedidosAgregador.reduce((s,o)=>s+Number(o.subtotal_restaurante),0);
+  // Share contra POS: Rappi (portal + agregador de Dodo IS) y Turbo como en el panel; POS = Dodo IS sin el agregador.
+  const turboTotal=porTienda.turbo.reduce((s,t)=>s+Number(t.total),0);
+  const share=shareRappiPos({rappi:total+totalDodo,turbo:turboTotal,dodo:ventaPos,agregador});
   // Cotejo: solo días con venta de agregador en Dodo IS (ahí Dodo IS es la fuente y Rappi sirve para revisar).
   const cotejo=cotejoRappiDodo(ordenes,agregador).filter(d=>d.dodoTotal>0),difCotejo=cotejo.filter(d=>Math.abs(d.diferencia)>=1);
   const filtroReporte=new URLSearchParams({desde,hasta,...(sucursal?{sucursal}:{})}).toString();
   const acciones=<><Link className="boton boton-secundario" href={`/reporte/rappi?${filtroReporte}`} target="_blank"><Icono nombre="documento"/> Reporte PDF</Link>
-    <a className="boton boton-secundario" href={`/reporte/rappi/excel?${filtroReporte}`} download><Icono nombre="descargar"/> Descargar Excel</a></>;
+    <a className="boton boton-secundario" href={`${BASE}/reporte/rappi/excel?${filtroReporte}`} download><Icono nombre="descargar"/> Descargar Excel</a></>;
   return <><EncabezadoPagina titulo="Ventas Rappi" acciones={acciones} descripcion={pedidosAgregador.length?<>{sucursal?nombres.get(sucursal):"Todas las sucursales"} · {ventas.length+pedidosAgregador.length} órdenes · <strong>{pesos(total+totalDodo)}</strong> ({pesos(total)} del portal y {pesos(totalDodo)} de agregador en Dodo IS)</>:<>{sucursal?nombres.get(sucursal):"Todas las sucursales"} · {ventas.length} órdenes finalizadas · <strong>{pesos(total)}</strong> de subtotal restaurante</>}/><Aviso ok={q.ok} error={q.error}/>
     <CalendarioVentas key={`${desde}|${hasta}|${sucursal??""}`} venta={diario.venta} periodo={periodo} hoy={hoy}
       maxDias={MAX_DIAS} sucursal={sucursal} sucursales={veVentasDeTodas(perfil.rol)?sucursales??[]:null} ruta="/ventas/rappi"/>
     <div className="rappi-titulo"><h2>Órdenes en vivo</h2><ConInfo titulo="Órdenes en vivo" etiqueta="Qué suma de Rappi">Solo órdenes que llegan en vivo del portal de Rappi (cada 15 minutos, con un repaso del día anterior a las 6:30). Las órdenes subidas por Excel y los reportes financieros importados no se muestran aquí. El calendario muestra el subtotal restaurante de órdenes finalizadas con fuente Rappi; los descuentos de Rappi quedan separados.</ConInfo>
       <ConInfo titulo="Órdenes en vivo" etiqueta="Cómo leer esto">Indicadores de las órdenes finalizadas recibidas del portal de Rappi en el periodo.</ConInfo></div>
-    <PanelRappi ordenes={ordenes} dodo={pedidosAgregador} turbo={porTienda.turbo} catalogo={catalogo} periodo={periodo} hoy={hoy} diario={diario}/><ProductosRappi resumen={unidadesRappi(ordenes,catalogo,dodo)}><MasVendidosRappi productos={resumenPanelRappi(ordenes).productos}/></ProductosRappi>{edita&&<FormularioRappi sucursales={sucursales??[]}/>}
+    <PanelRappi ordenes={ordenes} dodo={pedidosAgregador} turbo={porTienda.turbo} catalogo={catalogo} periodo={periodo} hoy={hoy} diario={diario} share={<ShareRappiPos share={share}/>}/><ProductosRappi resumen={unidadesRappi(ordenes,catalogo,dodo)}><MasVendidosRappi productos={resumenPanelRappi(ordenes).productos}/></ProductosRappi>{edita&&<FormularioRappi sucursales={sucursales??[]}/>}
     {cotejo.length>0&&<details className="seccion rappi-acordeon" open={difCotejo.length>0}><summary><strong>Cotejo con Dodo IS</strong><span>{cotejo.length} {cotejo.length===1?"día":"días"} con Rappi capturado en Dodo IS · {difCotejo.length?`${difCotejo.length} con diferencia`:"sin diferencias"}</span></summary>
       <p className="saldo-nota">En estos días la venta de Rappi sale de Dodo IS (agregador) y las órdenes del portal no se suman. Operación captura en Dodo IS lo que paga el cliente (con el descuento del restaurante y el de Rappi), así que se compara contra «A facturar» de las órdenes finalizadas del portal, ambos con IVA. Una diferencia suele ser una orden sin capturar, un cupón que Rappi cubrió completo, un combo capturado por piezas o un descuento de Rappi distinto al de la promoción.</p>
       <table className="tabla tabla-tarjetas"><thead><tr><th scope="col">Día</th>{!sucursal&&<th scope="col">Sucursal</th>}<th scope="col">Dodo IS</th><th scope="col">Rappi · a facturar</th><th scope="col">Diferencia</th></tr></thead>

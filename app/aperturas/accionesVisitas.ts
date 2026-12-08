@@ -1,4 +1,5 @@
 "use server";
+import { BASE } from "@/lib/ruta";
 import {revalidatePath} from 'next/cache';
 import {headers} from 'next/headers';
 import {obtenerPerfil} from '@/lib/contexto';
@@ -39,7 +40,7 @@ export async function borrarVisita(id:string):Promise<Respuesta> {
 async function urlIcs(token:string) {
  const h=await headers();
  const base=process.env.APP_URL?.trim()||`https://${h.get('x-forwarded-host')??h.get('host')}`;
- return `${new URL(base).origin}/api/aperturas/calendario/${token}.ics`;
+ return `${new URL(base).origin}${BASE}/api/aperturas/calendario/${token}.ics`;
 }
 export async function miEnlaceCalendario():Promise<RespuestaEnlace> {
  const {supabase}=await obtenerPerfil();

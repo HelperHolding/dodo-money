@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -80,7 +81,7 @@ function Formulario({ filtros: f, hoy, sucursales, razones, cargando, ir }: {
 
   const fechas = RELATIVAS.map(([valor, texto]) => ({ valor, texto }));
   return (
-    <form action="/ventas/bi" method="get" className="bi-filtros-campos" onSubmit={consultar}>
+    <form action={`${BASE}/ventas/bi`} method="get" className="bi-filtros-campos" onSubmit={consultar}>
       <div className="bi-filtros-fila">
         <label className="campo">Fecha<select name="rel" value={rel} onChange={(e) => elegirRel(e.target.value)}>
           <option value="">Rango personalizado</option>

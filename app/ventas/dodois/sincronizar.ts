@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ErrorDodo, recepcionesDe, tiemposDelDia, tokenDeAcceso, ventasDelDia } from "@/lib/dodois/cliente";
+import { ErrorDodo, recepcionesDe, revisionesDe, tiemposDelDia, tokenDeAcceso, ventasDelDia } from "@/lib/dodois/cliente";
+import { traducirRevision, ventanaInventarios } from "@/lib/dodois/inventarios";
 import { ventanaMermas } from "@/lib/dodois/mermas";
 import { DIAS_RECEPCIONES, traducirRecepciones, ventanaRecepciones } from "@/lib/dodois/recepciones";
 import { sincronizarMermas } from "@/app/finanzas/mermas/sincronizar";
@@ -8,7 +9,7 @@ import { fechaASincronizar, tiemposDePedidos, traducirVentas, ventanaDelDia, typ
 import { tamanoPorNombre } from "@/lib/ventas/calculos";
 import { ivaDe, resumirDias } from "@/lib/ventas/pedidos";
 
-export type ResultadoDia = { tipo: "ventas" | "recepciones" | "mermas"; sucursal: string; fecha: string; estado: "ok" | "omitido" | "error"; pedidos: number; total: number; mensaje: string };
+export type ResultadoDia = { tipo: "ventas" | "recepciones" | "mermas" | "inventarios"; sucursal: string; fecha: string; estado: "ok" | "omitido" | "error"; pedidos: number; total: number; mensaje: string };
 const centavos = (n: number) => Math.round(n * 100) / 100;
 
 async function registrar(admin: SupabaseClient, origen: OrigenSincronizacion, sucursalId: string | null, r: ResultadoDia, desconocidos: string[], inicio: string) {
@@ -112,6 +113,26 @@ export async function sincronizarVentas(admin: SupabaseClient, origen: OrigenSin
       const r: ResultadoDia = { tipo: "mermas", sucursal: m.sucursal, fecha: m.hasta, estado: m.estado, pedidos: m.filas, total: m.costo, mensaje: m.mensaje };
       resultados.push(r);
       await registrar(admin, origen, m.sucursal_id, r, [], inicio);
+    }
+  }
+  // Inventarios terminados: una vez en la noche (o a mano) se guardan los de los últimos días; uno ya guardado se actualiza.
+  if (!opciones.simular && (origen === "noche" || origen === "manual")) {
+    const hoy = fechaASincronizar("manual", inicio);
+    for (const s of sucursales ?? []) {
+      let r: ResultadoDia;
+      try {
+        const filas = (await revisionesDe(token, s.dodois_unit_id, ventanaInventarios(hoy))).map((x) => traducirRevision(x, s.id));
+        if (filas.length) {
+          const { error } = await admin.from("inventarios_dodo").upsert(filas, { onConflict: "id" });
+          if (error) throw new Error(error.message);
+        }
+        r = { tipo: "inventarios", sucursal: s.nombre, fecha: hoy, estado: "ok", pedidos: filas.length, total: 0,
+          mensaje: filas.length ? `${filas.length} inventario(s): ${filas.map((f) => f.terminado_en.replace("T", " ").slice(0, 16)).join(", ")}` : "Sin inventarios nuevos en los últimos días." };
+      } catch (e) {
+        r = { tipo: "inventarios", sucursal: s.nombre, fecha: hoy, estado: "error", pedidos: 0, total: 0, mensaje: (e as Error).message };
+      }
+      resultados.push(r);
+      await registrar(admin, origen, s.id, r, [], inicio);
     }
   }
   if (!opciones.simular) await admin.from("dodois_sincronizaciones").delete().lt("inicio", new Date(Date.now() - 60 * 86_400_000).toISOString());

@@ -67,7 +67,7 @@ test('corrida: rechaza fechas inexistentes, rango invertido y rango excesivo',()
 
 test('corrida: liga conserva fechas y filtros con codificación segura',()=>{
  const url=new URL(urlCalendarioCorrida({...filtro,proveedor:'p&1',sucursal:'z',complemento:'si'}));
- assert.equal(url.pathname,'/compras/pagos');assert.equal(url.searchParams.get('desde'),filtro.desde);assert.equal(url.searchParams.get('hasta'),filtro.hasta);assert.equal(url.searchParams.get('proveedor'),'p&1');assert.equal(url.searchParams.get('sucursal'),'z');assert.equal(url.searchParams.get('complemento'),'si');
+ assert.equal(url.pathname,'/dodopizza/compras/pagos');assert.equal(url.searchParams.get('desde'),filtro.desde);assert.equal(url.searchParams.get('hasta'),filtro.hasta);assert.equal(url.searchParams.get('proveedor'),'p&1');assert.equal(url.searchParams.get('sucursal'),'z');assert.equal(url.searchParams.get('complemento'),'si');
 });
 
 test('corrida: el filtro de razón social deja solo lo que se paga desde ese RFC y viaja en la liga',()=>{

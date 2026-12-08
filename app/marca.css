@@ -276,13 +276,16 @@ html[data-luz="noche"]:has(.marco) .esqueleto { background-color: #242424; }
 /* «Por canal» lo dicen ya las tarjetas (POS · %, Rappi · %); el título queda para lectores de pantalla y en el pop-up */
 .tablero-pantalla .canales-resumen > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tablero-pantalla .canales-resumen > .con-info { align-self: flex-end; }
-@container pantalla (min-width: 860px) {
-  .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: auto auto; gap: 8px 12px; }
+/* Rappi consolidado: misma tarjeta con un borde del color de Rappi para leerla como suma */
+.indicador-consolidado { border-color: color-mix(in srgb, var(--dato-rappi, var(--dato-2)) 45%, var(--linea)); }
+@container pantalla (min-width: 1180px) {
+  .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); grid-template-rows: auto auto; gap: 8px 12px; }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child { grid-row: 1; }
   /* subgrid: las tarjetas de canal comparten renglón (y alto) con las de venta; un contenedor de tamaño lo apagaría */
   .tablero-pantalla .canales-resumen { grid-row: 1 / span 2; display: grid; grid-template-rows: subgrid; row-gap: 8px; container-type: normal; }
   .tablero-pantalla .indicadores[data-columnas="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tablero-pantalla .indicadores[data-columnas="3"] > :first-child { grid-column: auto; }
+  .tablero-pantalla .indicadores[data-columnas="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child .indicadores { height: 100%; }
   .tablero-pantalla .indicador { height: 100%; }
 }
@@ -644,6 +647,12 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .cat-mostrador { --cat: var(--dato-1); }
 .cat-rappi { --cat: var(--dato-2); }
 .cat-app { --cat: var(--dato-3); }
+/* Share de Rappi contra POS (Ventas → Rappi): full service con el color de Rappi y Turbo aparte. */
+.cat-rappi-full { --cat: var(--dato-rappi, var(--dato-2)); }
+.cat-rappi-turbo { --cat: var(--dato-3); }
+.rappi-share { display: grid; grid-template-columns: minmax(200px, 260px) repeat(2, minmax(0, 1fr)); gap: 16px 28px; align-items: center; }
+.rappi-share-kpi { align-self: stretch; }
+@media (max-width: 1100px) { .rappi-share { grid-template-columns: minmax(0, 1fr); } }
 .cat-agregador { --cat: var(--dato-4); }
 .cat-sitio { --cat: var(--dato-otro); }
 .cat-centro_llamadas { --cat: var(--dato-sin); }
@@ -783,16 +792,28 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .lateral { border-right: 1px solid var(--menu-linea); }
 .lateral-cabecera, .lateral-luz { border-color: var(--menu-linea); }
 .lateral-pie { border-top-color: var(--menu-linea); }
-.lateral-detalle, .lateral-usuario span { color: var(--menu-texto-2); opacity: 1; }
+.lateral-detalle { color: var(--menu-texto-2); opacity: 1; }
 .lateral .lateral-seccion-titulo { color: var(--menu-texto-2); }
 .lateral .lateral-enlace { color: var(--menu-texto); border-left: 0; }
 .lateral .lateral-enlace .icono { color: var(--menu-texto-2); }
 .lateral .lateral-enlace:hover { background: var(--menu-hover); color: var(--menu-texto); }
 .lateral .lateral-area[aria-current="page"] { background: var(--menu-activo-fondo); color: var(--menu-activo-texto); font-weight: 700; box-shadow: none; border-radius: 0 999px 999px 0; margin-left: -8px; padding-left: 20px; }
 .lateral .lateral-area[aria-current="page"] .icono { color: var(--menu-activo-texto); }
-.lateral-acciones a { color: var(--menu-texto); }
-.lateral-acciones button { color: var(--menu-texto); border-color: var(--menu-linea); }
-.lateral-acciones button:hover { background: var(--menu-hover); }
+/* Menú de cuenta del pie: una fila (iniciales, nombre, puesto); abierto, la lista sale arriba de la fila. */
+.cuenta { display: flex; flex-direction: column-reverse; gap: 6px; }
+.cuenta-fila { list-style: none; display: flex; align-items: center; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--r-md); cursor: pointer; color: var(--menu-texto); }
+.cuenta-fila::-webkit-details-marker { display: none; }
+.cuenta-fila:hover, .cuenta[open] > .cuenta-fila { background: var(--menu-hover); }
+.cuenta-fila > .icono { margin-left: auto; flex: none; color: var(--menu-texto-2); }
+.cuenta-iniciales { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accion-suave); color: var(--accion-oscuro); font-weight: 700; font-size: 0.8rem; }
+.cuenta-nombre { display: flex; flex-direction: column; min-width: 0; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.cuenta-nombre small { font-weight: 400; font-size: 0.82rem; color: var(--menu-texto-2); }
+.cuenta-menu { display: flex; flex-direction: column; padding: 4px; background: var(--superficie); border: 1px solid var(--menu-linea); border-radius: var(--r-md); }
+.cuenta-menu form { margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--menu-linea); }
+.cuenta-opcion { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--menu-texto); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.cuenta-opcion .icono { flex: none; color: var(--menu-texto-2); }
+.cuenta-opcion:hover { background: var(--menu-hover); color: var(--menu-texto); }
+.cuenta-salir, .cuenta-salir .icono { color: var(--alerta-texto); }
 .lateral .buscador-boton { background: var(--superficie); color: var(--menu-texto-2); border-color: var(--menu-linea); }
 .lateral .buscador-boton:hover { color: var(--menu-texto); border-color: var(--linea-fuerte); }
 .lateral .buscador-boton kbd { border-color: var(--menu-linea); color: var(--menu-texto-2); }

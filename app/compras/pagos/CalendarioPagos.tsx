@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import Link from "next/link";
 import type { Previsto } from "@/lib/compras/compromisos";
@@ -38,7 +39,7 @@ export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoIn
         <button type="button" className="boton-icono calendario-flecha" aria-label="Mes siguiente" onClick={() => cambiarMes(moverMes(mes, 1))}><Icono nombre="derecha" tamano={22} /></button>
       </div>
       <details className="seccion" open={!!rangoInicial}><summary className="boton boton-secundario">Exportar corrida para Tesorería</summary>
-       <form action="/reporte/pagos/excel" method="get" className="formulario" style={{marginTop:16}}>
+       <form action={`${BASE}/reporte/pagos/excel`} method="get" className="formulario" style={{marginTop:16}}>
         {Object.entries(filtros).map(([k,v])=>v?<input type="hidden" key={k} name={k} value={v}/>:null)}
         <div className="rejilla"><label className="campo">Fecha de pago desde<input type="date" name="desde" required value={rango.desde} onChange={e=>setRango(r=>({...r,desde:e.target.value}))}/></label><label className="campo">Hasta<input type="date" name="hasta" min={rango.desde} required value={rango.hasta} onChange={e=>setRango(r=>({...r,hasta:e.target.value}))}/></label><label className="campo">Fecha de corrida<input type="date" name="fecha" required value={fecha} onChange={e=>setFecha(e.target.value)}/></label></div>
         <p className="saldo-nota">Resumen y una hoja por sucursal, con saldos pendientes actuales. Incluye las fechas programadas o sugeridas del rango y respeta los filtros de arriba. Las observaciones van en Pendientes de revisión. Exportar no registra pagos.</p>

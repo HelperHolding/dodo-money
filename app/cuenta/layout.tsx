@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { Marco } from "@/components/Marco";
 import { cerrarSesion } from "@/app/login/actions";
 import { obtenerPerfil } from "@/lib/contexto";
@@ -17,7 +18,7 @@ export default async function LayoutCuenta({ children }: { children: React.React
     <>
       <header className="barra">
         <span className="barra-identidad">
-          <img className="barra-logo" src="/logo-dodo.png" alt="Dodo Pizza" width={32} height={32} />
+          <img className="barra-logo" src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={32} height={32} />
           <span className="barra-marca">Mi cuenta</span>
         </span>
         <div className="barra-usuario">

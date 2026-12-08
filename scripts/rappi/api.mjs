@@ -57,8 +57,16 @@ export function ordenDesdeApi(detalle, tienda) {
   if (!productos.length || productos.some((p) => !p.nombre || !Number.isInteger(p.cantidad) || p.cantidad < 1 || !Number.isFinite(p.importe))) throw Error(`Orden ${id}: productos incompletos.`);
   const suma = centavos(productos.reduce((s, p) => s + p.importe, 0));
   if (suma !== montos.bruto) throw Error(`Orden ${id}: los renglones suman ${suma} y Rappi reporta ${montos.bruto}.`);
-  if (centavos(montos.bruto - montos.descuento_restaurante) !== montos.subtotal_restaurante || centavos(montos.subtotal_restaurante - montos.descuento_rappi) !== montos.facturar)
-    throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
+  // Rappi redondea por su lado y a veces reporta 1 centavo de más o de menos (orden 2493277090: 240 − 68.70 = 171.30,
+  // 171.30 − 108.40 = 62.90, pero «Total sugerido a facturar» dice 62.91). La base exige que cuadre exacto, así que una
+  // diferencia de hasta 2 centavos se absorbe en el descuento: se conservan bruto, subtotal restaurante y lo que se factura.
+  const TOLERANCIA = 0.02;
+  const difRest = centavos(montos.bruto - montos.descuento_restaurante - montos.subtotal_restaurante);
+  const difRappi = centavos(montos.subtotal_restaurante - montos.descuento_rappi - montos.facturar);
+  if (Math.abs(difRest) > TOLERANCIA || Math.abs(difRappi) > TOLERANCIA) throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
+  montos.descuento_restaurante = centavos(montos.bruto - montos.subtotal_restaurante);
+  montos.descuento_rappi = centavos(montos.subtotal_restaurante - montos.facturar);
+  if (montos.descuento_restaurante < 0 || montos.descuento_rappi < 0) throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
   return { orden: { rappi_id: id, tienda_id: tienda, fecha: m[1], hora: m[2], estado, pago, ...montos }, productos };
 }
 
@@ -151,6 +159,25 @@ export function crearTurnos() {
     try { return { ocupado: false, resultado: await turno }; }
     finally { pendientes.delete(tienda); }
   };
+}
+
+/**
+ * Avanza una página del historial y espera sus órdenes. El portal a veces responde con error al cambiar de página («Algo
+ * ocurrió», más seguido en páginas viejas); «Reintentar» vuelve a pedir la misma página, así que se pulsa hasta
+ * `intentos` veces. No se repite el clic en «siguiente»: podría saltar una página. Devuelve si la página cargó.
+ * @param {{siguiente: () => Promise<void>, reintentar: () => Promise<boolean>, cargo: () => boolean, fallos: () => number,
+ *   intentos?: number, espera?: number}} o fallos() cuenta las respuestas con error del historial.
+ */
+export async function avanzarConReintentos({ siguiente, reintentar, cargo, fallos, intentos = 3, espera = 30_000 }) {
+  let previos = fallos();
+  await siguiente();
+  for (let i = 0; ; i++) {
+    await esperarHasta(() => cargo() || fallos() > previos, espera);
+    if (cargo()) return true;
+    if (i >= intentos) return false;
+    previos = fallos();
+    if (!(await reintentar())) return false;
+  }
 }
 
 /** Espera a que condicion() sea verdadera, revisando cada paso ms, hasta ms milisegundos. Devuelve si se cumplió. */

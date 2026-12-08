@@ -41,6 +41,20 @@ export function totalesDias(filas: readonly FilaDia[]): Omit<FilaDia, "fecha"> {
 
 export type ResumenReporte = { total: number; neta: number; iva: number; pedidos: number; ticket: number | null; costoPct: number | null };
 export type CanalReporte={clave:"pos"|"rappi"|"turbo";nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;dias:FilaDia[]};
+/** Rappi consolidado: Rappi más Rappi Turbo (venta, neta, IVA y pedidos sumados; ticket recalculado). Sin costo: cada canal
+ * lo calcula con su propia base. El anterior solo si los dos lo tienen. null si no hay ni Rappi ni Turbo en la lista. */
+export function rappiConsolidado(canales:readonly CanalReporte[]):{actual:ResumenReporte;anterior:ResumenReporte|null}|null{
+ const partes=canales.filter(c=>c.clave==="rappi"||c.clave==="turbo");
+ if(!partes.length)return null;
+ const sumar=(lista:ResumenReporte[]):ResumenReporte=>{
+  const c=(n:number)=>Math.round(n*100)/100;
+  const total=c(lista.reduce((n,r)=>n+r.total,0)),pedidos=lista.reduce((n,r)=>n+r.pedidos,0);
+  return {total,neta:c(lista.reduce((n,r)=>n+r.neta,0)),iva:c(lista.reduce((n,r)=>n+r.iva,0)),pedidos,ticket:pedidos?c(total/pedidos):null,costoPct:null};
+ };
+ const anteriores=partes.map(p=>p.anterior);
+ return {actual:sumar(partes.map(p=>p.actual)),anterior:anteriores.every(a=>a!==null)?sumar(anteriores as ResumenReporte[]):null};
+}
+
 export type RenglonResumen = {
   concepto: string; actual: number | null; anterior: number | null;
   /** Fracción (0.1 = +10 %); para el costo, diferencia en puntos como fracción (0.02 = +2 pts). */

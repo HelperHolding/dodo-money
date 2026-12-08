@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -61,7 +62,7 @@ export function MenuLateral({ menu, titulo, cabecera, pie, accesos }: {
         <button type="button" className="franja-movil-boton" aria-expanded={cajon} aria-controls="menu-lateral" onClick={() => setCajon(true)}>
           <Icono nombre="menu" tamano={24} /><span className="solo-lector">Abrir menú</span>
         </button>
-        <img className="lateral-logo" src="/logo-dodo.png" alt="" width={28} height={28} />
+        <img className="lateral-logo" src={`${BASE}/logo-dodo.png`} alt="" width={28} height={28} />
         <span className="franja-movil-titulo">{titulo}</span>
         <InterruptorLuz />
       </div>
