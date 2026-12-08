@@ -20,7 +20,7 @@ test("revisión de la API → renglón: cuenta insumos y los que tienen existenc
   assert.deepEqual(f.renglones[1], { id: "b", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 12.5, correcciones: 1 });
 });
 
-test("ventanas: tramos de 14 días hasta hoy incluido; el cron mira 45 días y a mano desde la apertura", () => {
+test("ventanas: tramos de 14 días hasta hoy incluido; por omisión, los últimos 45 días", () => {
   assert.deepEqual(ventanasInventarios("2026-12-02", "2026-11-10"), [
     { from: "2026-11-10T00:00:00", to: "2026-11-24T00:00:00" },
     { from: "2026-11-24T00:00:00", to: "2026-12-03T00:00:00" },

@@ -17,11 +17,9 @@ export type InventarioGuardado = { id: string; sucursal_id: string; terminado_en
 
 /**
  * Días hacia atrás que revisa el cron de la noche: los inventarios se corrigen días después (el de cierre de noviembre
- * se corrigió el 7 de diciembre), así que se vuelven a traer los de las últimas semanas. A mano se trae desde la apertura.
+ * se corrigió el 7 de diciembre), así que se vuelven a traer los de las últimas semanas (cron y «Actualizar ahora»).
  */
 export const DIAS_INVENTARIOS = 45;
-/** Primer inventario de La Calma en Dodo IS (28 sep 2026): «Actualizar ahora» trae desde aquí. */
-export const INICIO_INVENTARIOS = "2026-09-15";
 
 const dia = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

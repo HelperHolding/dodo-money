@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { consumosDe, mermasDe, recepcionesDe, tokenDeAcceso } from "@/lib/dodois/cliente";
+import { consumosDe, mermasDe, recepcionesDe, revisionesDe, tokenDeAcceso } from "@/lib/dodois/cliente";
+import { traducirRevision } from "@/lib/dodois/inventarios";
 import { cierreDelMes, cuadrarInventario, totalesCuadre, type Baja, type Conteo } from "@/lib/dodois/cuadreInventario";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { leerTodo } from "@/lib/ventas/paginar";
@@ -30,13 +31,35 @@ function partir(desde: string, hasta: string) {
  * inventarios_dodo (que guarda el cron); entradas, consumo por tipo y bajas se leen en vivo de Dodo IS para esa ventana exacta.
  */
 export async function cuadreDelMes(supabase: SupabaseClient, sucursal: { id: string; dodois_unit_id: string }, mes: string): Promise<ResultadoCuadre> {
-  const { data: lista, error } = await supabase.from("inventarios_dodo").select("id, terminado_en, modificado_en, plantilla")
+  const leer = () => supabase.from("inventarios_dodo").select("id, terminado_en, modificado_en, plantilla")
     .eq("sucursal_id", sucursal.id).order("terminado_en").returns<Omit<Revision, "renglones">[]>();
+  let { data: lista, error } = await leer();
   if (error) return { estado: "error", mensaje: error.message };
+  // Un cierre que aún no está guardado (meses antes del cron) se trae de Dodo IS alrededor del cambio de mes y se guarda.
+  const faltan = [mesAnterior(mes), mes].filter((m) => !cierreDelMes(lista ?? [], m));
+  if (faltan.length) {
+    try {
+      const token = await tokenDeAcceso(crearClienteAdmin());
+      const filas = [];
+      for (const m of faltan) {
+        const [a, n] = m.split("-").map(Number);
+        const desde = new Date(Date.UTC(a, n, 0)).toISOString().slice(0, 10), hasta = new Date(Date.UTC(a, n, 3)).toISOString().slice(0, 10);
+        filas.push(...(await revisionesDe(token, sucursal.dodois_unit_id, { from: `${desde}T00:00:00`, to: `${hasta}T00:00:00` })).map((x) => traducirRevision(x, sucursal.id)));
+      }
+      if (filas.length) {
+        const { error: e } = await crearClienteAdmin().from("inventarios_dodo").upsert(filas, { onConflict: "id" });
+        if (e) return { estado: "error", mensaje: e.message };
+        ({ data: lista, error } = await leer());
+        if (error) return { estado: "error", mensaje: error.message };
+      }
+    } catch (e) {
+      return { estado: "error", mensaje: `Dodo IS: ${(e as Error).message}` };
+    }
+  }
   const inicial = cierreDelMes(lista ?? [], mesAnterior(mes)), final = cierreDelMes(lista ?? [], mes);
   if (!inicial || !final) {
     const falta = !inicial ? `el de cierre de ${mesAnterior(mes)}` : `el de cierre de ${mes}`;
-    return { estado: "sin_inventario", mensaje: `Falta ${falta} en Dodo MX. Usa «Actualizar ahora» en Ventas → Dodo IS para traer los inventarios desde la apertura.` };
+    return { estado: "sin_inventario", mensaje: `No hay ${falta} en Dodo IS: un inventario terminado entre el último día del mes y el día 2.` };
   }
   const [{ data: conteos, error: e2 }, comprados] = await Promise.all([
     supabase.from("inventarios_dodo").select("id, renglones").in("id", [inicial.id, final.id]).returns<Pick<Revision, "id" | "renglones">[]>(),

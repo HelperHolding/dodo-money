@@ -4,7 +4,7 @@ Finanzas → Inventarios Dodo IS → **Corte y cuadre**. Por sucursal y mes cerr
 
 ## De dónde sale cada dato
 
-- **Conteo físico.** Son las revisiones de inventario de Dodo IS (`/dodopizza/inventory/revisions`). Traen la cantidad contada por insumo y sus correcciones. El cron de la noche guarda las de los últimos 45 días, porque las corrigen días después. «Actualizar ahora» en Ventas → Dodo IS las trae desde la apertura (`INICIO_INVENTARIOS`). Se guardan en `inventarios_dodo`.
+- **Conteo físico.** Son las revisiones de inventario de Dodo IS (`/dodopizza/inventory/revisions`). Traen la cantidad contada por insumo y sus correcciones. El cron de la noche y «Actualizar ahora» guardan las de los últimos 45 días, porque las corrigen días después. Los cierres de meses anteriores los trae el cuadre de Dodo IS la primera vez que se consulta ese mes, y los guarda. Todo queda en `inventarios_dodo`.
 - **Corte del mes.** Es el inventario que termina entre el último día del mes a las 12:00 y el día 2 del siguiente (`cierreDelMes`). El cuadre de un mes va del corte del mes anterior al corte del mes.
 - **Entradas, consumo y bajas.** Se leen en vivo de Dodo IS para la ventana exacta entre los dos conteos, partida en tramos de 15 días porque la API admite hasta 31:
   - Recepciones (`incoming-stock-items`), con importe sin IVA.
