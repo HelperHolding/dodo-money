@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avisosInventario, cierresFaltantes, separarClaves, traducirRevision, ventanaInventarios, type InventarioGuardado } from "./inventarios.ts";
+import { avisosInventario, cierresFaltantes, separarClaves, traducirRevision, ventanasInventarios, type InventarioGuardado } from "./inventarios.ts";
 
 const S = "260324e5-6f5a-44d8-9a75-f4a4ba3ed10e", T = "957f0b67-c4a2-4f43-924a-78d713839406";
 const inv = (id: string, terminado_en: string, sucursal_id = S): InventarioGuardado => ({ id: id.padEnd(32, "0"), sucursal_id, terminado_en, insumos: 176, con_existencia: 120, plantilla: "Inventario Mensual" });
@@ -20,8 +20,15 @@ test("revisión de la API → renglón: cuenta insumos y los que tienen existenc
   assert.deepEqual(f.renglones[1], { id: "b", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 12.5, correcciones: 1 });
 });
 
-test("ventana del cron: 7 días hasta hoy incluido", () => {
-  assert.deepEqual(ventanaInventarios("2026-12-02"), { from: "2026-11-26T00:00:00", to: "2026-12-03T00:00:00" });
+test("ventanas: tramos de 14 días hasta hoy incluido; por omisión, los últimos 45 días", () => {
+  assert.deepEqual(ventanasInventarios("2026-12-02", "2026-11-10"), [
+    { from: "2026-11-10T00:00:00", to: "2026-11-24T00:00:00" },
+    { from: "2026-11-24T00:00:00", to: "2026-12-03T00:00:00" },
+  ]);
+  const noche = ventanasInventarios("2026-12-08");
+  assert.equal(noche[0].from, "2026-10-25T00:00:00");
+  assert.equal(noche.at(-1)!.to, "2026-12-09T00:00:00");
+  assert.equal(noche.length, 4);
 });
 
 test("cierre de mes: el de la madrugada del día 1 cuenta; sin él, se avisa desde el día 2", () => {

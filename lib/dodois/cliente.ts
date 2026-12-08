@@ -5,6 +5,7 @@ import { ErrorDodo, tokenDeAcceso as resolverToken, type Almacen } from "./token
 import type { MermaInsumoApi, MermaProductoApi } from "./mermas";
 import type { RecepcionApi } from "./recepciones";
 import type { RevisionApi } from "./inventarios";
+export type ConsumoApi = { stockItemId: string; stockItemName: string; consumptionType: string; quantity: number; measurementUnit: string; costWithoutVat: number | null; costWithVat: number | null; unitId: string };
 import type { TiempoApi, VentaApi } from "./ventas";
 import type { ExistenciaApi } from "../inventario";
 
@@ -117,6 +118,15 @@ export async function revisionesDe(token: string, unitId: string, ventana: { fro
     const r = await getDodo<{ revisions: RevisionApi[]; isEndOfListReached: boolean }>(token,
       `${API}/dodopizza/inventory/revisions?units=${unitId}&from=${ventana.from}&to=${ventana.to}&skip=${skip}&take=1000`);
     return { items: r.revisions ?? [], fin: r.isEndOfListReached };
+  }).catch((e) => { throw new ErrorDodo((e as Error).message); });
+}
+
+/** Consumo de insumos por tipo (venta, producción, personal, cancelados, defectos) en una ventana de hasta 31 días, con costo. */
+export async function consumosDe(token: string, unitId: string, ventana: { from: string; to: string }): Promise<ConsumoApi[]> {
+  return leerPaginas(async (skip) => {
+    const r = await getDodo<{ consumptions: ConsumoApi[]; isEndOfListReached: boolean }>(token,
+      `${API}/dodopizza/mx/accounting/stock-consumptions-by-period?units=${unitId}&from=${ventana.from}&to=${ventana.to}&skip=${skip}&take=1000`);
+    return { items: r.consumptions ?? [], fin: r.isEndOfListReached };
   }).catch((e) => { throw new ErrorDodo((e as Error).message); });
 }
 

@@ -3,7 +3,10 @@ import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { EstadoVacio } from "@/components/EstadoVacio";
 import { obtenerPerfil } from "@/lib/contexto";
 import { hoyCalendarioMX } from "@/lib/formato";
+import Link from "next/link";
 import { cierresFaltantes } from "@/lib/dodois/inventarios";
+import { cuadreDelMes } from "./cuadre";
+import { CuadreInventario } from "./CuadreInventario";
 
 type Inventario = {
   id: string; sucursal_id: string; plantilla: string | null; terminado_en: string; modificado_en: string | null;
@@ -21,13 +24,13 @@ const UNIDAD: Record<string, string> = { Gram: "g", Kilogram: "kg", Piece: "pza"
 const numero = new Intl.NumberFormat("es-MX", { maximumFractionDigits: 3 });
 
 /** Inventarios terminados en Dodo IS que guarda el cron de la noche (Finanzas → Inventarios Dodo IS). Solo consulta. */
-export default async function InventariosDodo({ searchParams }: { searchParams: Promise<{ sucursal?: string }> }) {
+export default async function InventariosDodo({ searchParams }: { searchParams: Promise<{ sucursal?: string; vista?: string; mes?: string }> }) {
   const q = await searchParams;
   const { supabase } = await obtenerPerfil();
   const hoy = hoyCalendarioMX();
   const desde = new Date(Date.parse(`${hoy}T00:00:00Z`) - 120 * 86_400_000).toISOString().slice(0, 10);
   const [{ data: sucursales }, { data, error }] = await Promise.all([
-    supabase.from("sucursales").select("id, nombre").not("dodois_unit_id", "is", null).order("nombre").returns<{ id: string; nombre: string }[]>(),
+    supabase.from("sucursales").select("id, nombre, dodois_unit_id").not("dodois_unit_id", "is", null).order("nombre").returns<{ id: string; nombre: string; dodois_unit_id: string }[]>(),
     supabase.from("inventarios_dodo").select("id, sucursal_id, plantilla, terminado_en, modificado_en, insumos, con_existencia, recibido_en, renglones")
       .gte("terminado_en", `${desde}T00:00:00`).order("terminado_en", { ascending: false }).returns<Inventario[]>(),
   ]);
@@ -37,20 +40,33 @@ export default async function InventariosDodo({ searchParams }: { searchParams: 
   const inventarios = (data ?? []).filter((i) => !sucursal || i.sucursal_id === sucursal);
   const nombres = new Map(lista.map((s) => [s.id, s.nombre]));
   const faltan = cierresFaltantes(data ?? [], lista.filter((s) => !sucursal || s.id === sucursal), hoy);
+  // Corte y cuadre: una sucursal (la elegida o la primera con inventarios) y un mes cerrado (por omisión, el anterior).
+  const cuadre = q.vista === "cuadre";
+  const mesAnterior = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7);
+  const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(q.mes ?? "") && q.mes! <= mesAnterior ? q.mes! : mesAnterior;
+  const sucCuadre = lista.find((s) => s.id === sucursal) ?? lista.find((s) => (data ?? []).some((i) => i.sucursal_id === s.id)) ?? lista[0];
+  const resultado = cuadre && sucCuadre ? await cuadreDelMes(supabase, sucCuadre, mes) : null;
+  const liga = (v: string) => `/finanzas/inventarios?${new URLSearchParams({ ...(sucursal ? { sucursal } : {}), ...(v === "cuadre" ? { vista: v, mes } : {}) })}`;
 
   return (
     <>
-      <EncabezadoPagina titulo="Inventarios Dodo IS" descripcion="Inventarios terminados en Dodo IS, los últimos 4 meses. Se traen cada noche y se avisan por correo y Google Chat." />
+      <EncabezadoPagina titulo="Inventarios Dodo IS" descripcion="Conteos físicos de Dodo IS (cada noche, con sus correcciones), el corte de cada mes y el cuadre de write-offs y leakage por insumo." />
       <ConInfo titulo="Inventarios Dodo IS" etiqueta="Cómo leer esto">
         Dodo IS solo muestra un inventario cuando ya terminó, así que el aviso llega la mañana siguiente. El de cierre de mes es el que
         termina entre el último día del mes a mediodía y el día 2 del siguiente; si falta, se avisa a partir del día 2. Las cantidades son
         las que capturó la sucursal, con sus correcciones; aquí no se modifican.
       </ConInfo>
+      <nav className="segmentos" aria-label="Vista">
+        <Link aria-current={!cuadre ? "page" : undefined} href={liga("lista")}>Inventarios</Link>
+        <Link aria-current={cuadre ? "page" : undefined} href={liga("cuadre")}>Corte y cuadre</Link>
+      </nav>
       <form className="barra-filtros" role="search">
+        {cuadre && <><input type="hidden" name="vista" value="cuadre" /><div className="campo"><label htmlFor="mes" className="solo-lector">Mes</label><input id="mes" name="mes" type="month" defaultValue={mes} max={mesAnterior} min="2026-10" /></div></>}
         <div className="campo"><label htmlFor="sucursal" className="solo-lector">Sucursal</label>
           <select id="sucursal" name="sucursal" defaultValue={sucursal}><option value="">Todas las sucursales</option>{lista.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>
         <button className="boton boton-secundario boton-compacto" type="submit">Filtrar</button>
       </form>
+      {cuadre ? (resultado ? <CuadreInventario r={resultado} mes={mes} /> : <p className="aviso">No hay sucursales ligadas a Dodo IS.</p>) : <>
       {faltan.map((f) => <p key={f.sucursal_id} className="aviso aviso-error">Falta el inventario de cierre de {f.mes} en {f.sucursal}.</p>)}
       {!inventarios.length ? <EstadoVacio icono="calendario" titulo="Sin inventarios todavía" descripcion="Aparecen después de la sincronización de la noche (o de «Actualizar ahora» en Ventas → Dodo IS)." /> : (
         <section className="seccion">
@@ -81,6 +97,7 @@ export default async function InventariosDodo({ searchParams }: { searchParams: 
           </ul>
         </section>
       )}
+      </>}
     </>
   );
 }

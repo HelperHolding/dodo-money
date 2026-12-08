@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ErrorDodo, recepcionesDe, revisionesDe, tiemposDelDia, tokenDeAcceso, ventasDelDia } from "@/lib/dodois/cliente";
-import { traducirRevision, ventanaInventarios } from "@/lib/dodois/inventarios";
+import { traducirRevision, ventanasInventarios } from "@/lib/dodois/inventarios";
 import { ventanaMermas } from "@/lib/dodois/mermas";
 import { DIAS_RECEPCIONES, traducirRecepciones, ventanaRecepciones } from "@/lib/dodois/recepciones";
 import { sincronizarMermas } from "@/app/finanzas/mermas/sincronizar";
@@ -121,7 +121,10 @@ export async function sincronizarVentas(admin: SupabaseClient, origen: OrigenSin
     for (const s of sucursales ?? []) {
       let r: ResultadoDia;
       try {
-        const filas = (await revisionesDe(token, s.dodois_unit_id, ventanaInventarios(hoy))).map((x) => traducirRevision(x, s.id));
+        // Las últimas semanas, por las correcciones; los cierres de meses anteriores los trae el cuadre cuando los necesita.
+        const revisiones: Awaited<ReturnType<typeof revisionesDe>> = [];
+        for (const v of ventanasInventarios(hoy)) revisiones.push(...await revisionesDe(token, s.dodois_unit_id, v));
+        const filas = [...new Map(revisiones.map((x) => [x.id, traducirRevision(x, s.id)])).values()];
         if (filas.length) {
           const { error } = await admin.from("inventarios_dodo").upsert(filas, { onConflict: "id" });
           if (error) throw new Error(error.message);
