@@ -15,13 +15,22 @@ export type FilaInventario = {
 };
 export type InventarioGuardado = { id: string; sucursal_id: string; terminado_en: string; insumos: number; con_existencia: number; plantilla: string | null };
 
-/** Días hacia atrás que revisa el cron de la noche (la API admite 14). */
-export const DIAS_INVENTARIOS = 7;
+/**
+ * Días hacia atrás que revisa el cron de la noche: los inventarios se corrigen días después (el de cierre de noviembre
+ * se corrigió el 7 de diciembre), así que se vuelven a traer los de las últimas semanas. A mano se trae desde la apertura.
+ */
+export const DIAS_INVENTARIOS = 45;
+/** Primer inventario de La Calma en Dodo IS (28 sep 2026): «Actualizar ahora» trae desde aquí. */
+export const INICIO_INVENTARIOS = "2026-09-15";
 
 const dia = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-/** Ventana del cron: los últimos DIAS_INVENTARIOS días hasta hoy, incluido (`to` es el día siguiente a las 00:00). */
-export const ventanaInventarios = (hoy: string) => ({ from: `${dia(hoy, -(DIAS_INVENTARIOS - 1))}T00:00:00`, to: `${dia(hoy, 1)}T00:00:00` });
+/** Ventanas de hasta 14 días (lo que admite la API) desde `desde` hasta hoy incluido; `to` es el día siguiente a las 00:00. */
+export function ventanasInventarios(hoy: string, desde = dia(hoy, -(DIAS_INVENTARIOS - 1))) {
+  const v: { from: string; to: string }[] = [];
+  for (let d = desde; d <= hoy; d = dia(d, 14)) { const h = dia(d, 13) < hoy ? dia(d, 13) : hoy; v.push({ from: `${d}T00:00:00`, to: `${dia(h, 1)}T00:00:00` }); }
+  return v;
+}
 
 /** Una revisión de la API como renglón de `inventarios_dodo`. Un insumo repetido por ubicación se conserva tal cual. */
 export function traducirRevision(r: RevisionApi, sucursalId: string): FilaInventario {
