@@ -26,17 +26,18 @@ function partir(desde: string, hasta: string) {
   return v;
 }
 
+export type RevisionGuardada = Omit<Revision, "renglones">;
+
 /**
- * Cuadre del mes de una sucursal entre su inventario de cierre del mes anterior y el del mes: los conteos salen de
- * inventarios_dodo (que guarda el cron); entradas, consumo por tipo y bajas se leen en vivo de Dodo IS para esa ventana exacta.
+ * Inventarios guardados de una sucursal (sin renglones), en orden. Si falta el cierre de alguno de `meses` (meses antes
+ * del cron), se trae de Dodo IS alrededor del cambio de mes y se guarda.
  */
-export async function cuadreDelMes(supabase: SupabaseClient, sucursal: { id: string; dodois_unit_id: string }, mes: string): Promise<ResultadoCuadre> {
+export async function revisionesConCierres(supabase: SupabaseClient, sucursal: { id: string; dodois_unit_id: string }, meses: readonly string[]): Promise<{ lista: RevisionGuardada[] } | { error: string }> {
   const leer = () => supabase.from("inventarios_dodo").select("id, terminado_en, modificado_en, plantilla")
-    .eq("sucursal_id", sucursal.id).order("terminado_en").returns<Omit<Revision, "renglones">[]>();
+    .eq("sucursal_id", sucursal.id).order("terminado_en").returns<RevisionGuardada[]>();
   let { data: lista, error } = await leer();
-  if (error) return { estado: "error", mensaje: error.message };
-  // Un cierre que aún no está guardado (meses antes del cron) se trae de Dodo IS alrededor del cambio de mes y se guarda.
-  const faltan = [mesAnterior(mes), mes].filter((m) => !cierreDelMes(lista ?? [], m));
+  if (error) return { error: error.message };
+  const faltan = meses.filter((m) => !cierreDelMes(lista ?? [], m));
   if (faltan.length) {
     try {
       const token = await tokenDeAcceso(crearClienteAdmin());
@@ -48,14 +49,25 @@ export async function cuadreDelMes(supabase: SupabaseClient, sucursal: { id: str
       }
       if (filas.length) {
         const { error: e } = await crearClienteAdmin().from("inventarios_dodo").upsert(filas, { onConflict: "id" });
-        if (e) return { estado: "error", mensaje: e.message };
+        if (e) return { error: e.message };
         ({ data: lista, error } = await leer());
-        if (error) return { estado: "error", mensaje: error.message };
+        if (error) return { error: error.message };
       }
     } catch (e) {
-      return { estado: "error", mensaje: `Dodo IS: ${(e as Error).message}` };
+      return { error: `Dodo IS: ${(e as Error).message}` };
     }
   }
+  return { lista: lista ?? [] };
+}
+
+/**
+ * Cuadre del mes de una sucursal entre su inventario de cierre del mes anterior y el del mes: los conteos salen de
+ * inventarios_dodo (que guarda el cron); entradas, consumo por tipo y bajas se leen en vivo de Dodo IS para esa ventana exacta.
+ */
+export async function cuadreDelMes(supabase: SupabaseClient, sucursal: { id: string; dodois_unit_id: string }, mes: string): Promise<ResultadoCuadre> {
+  const guardadas = await revisionesConCierres(supabase, sucursal, [mesAnterior(mes), mes]);
+  if ("error" in guardadas) return { estado: "error", mensaje: guardadas.error };
+  const lista = guardadas.lista;
   const inicial = cierreDelMes(lista ?? [], mesAnterior(mes)), final = cierreDelMes(lista ?? [], mes);
   if (!inicial || !final) {
     const falta = !inicial ? `el de cierre de ${mesAnterior(mes)}` : `el de cierre de ${mes}`;
