@@ -15,6 +15,7 @@ import { clasificarRecepcion, conciliarRecepcion, desligarProveedorDodo, ligarPr
 import { FormImportarRecepciones } from "./FormImportarRecepciones";
 import { CalendarioEntregas, type OrdenEsperada } from "./CalendarioEntregas";
 import { ConInfo } from "@/components/ConInfo";
+import { DescargaRecepciones } from "./DescargaRecepciones";
 
 type Recepcion = {
   id: string; sucursal_id: string; dodo_insumo_id: string; material: string; unidad: string; fecha: string; cantidad: number; precio: number;
@@ -119,6 +120,7 @@ export default async function Recepciones({ searchParams }: { searchParams: Prom
       <EncabezadoPagina titulo="Recepciones" info="Lo que se recibió en Dodo IS, entrega por entrega, ligado a las órdenes de compra del mismo proveedor y a su factura cuando el folio coincide. Llega solo cada 15 minutos." />
       {puedeRecibirCompras(perfil.rol) && <PestanasRecepciones actual="compras" />}
       <Aviso ok={ok} error={error} />
+      <DescargaRecepciones supabase={supabase} hoy={hoy} />
       <CalendarioEntregas hoy={hoy} porDia={porDia} realizadas={realizadas} />
       {(atrasadas.length > 0 || sinFecha.length > 0) && (
         <section className="seccion" aria-labelledby="t-atrasadas">

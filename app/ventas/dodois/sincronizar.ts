@@ -20,7 +20,7 @@ async function registrar(admin: SupabaseClient, origen: OrigenSincronizacion, su
 }
 
 /** Trae de Dodo IS el día completo de cada sucursal ligada y lo guarda (o solo lo calcula con `simular`). */
-export async function sincronizarVentas(admin: SupabaseClient, origen: OrigenSincronizacion, opciones: { fecha?: string; simular?: boolean } = {}): Promise<ResultadoDia[]> {
+export async function sincronizarVentas(admin: SupabaseClient, origen: OrigenSincronizacion, opciones: { fecha?: string; simular?: boolean; recepcionesHasta?: string } = {}): Promise<ResultadoDia[]> {
   const inicio = new Date().toISOString();
   const fecha = opciones.fecha ?? fechaASincronizar(origen, inicio);
   const resultados: ResultadoDia[] = [];
@@ -81,9 +81,10 @@ export async function sincronizarVentas(admin: SupabaseClient, origen: OrigenSin
     resultados.push(r);
     if (!opciones.simular) await registrar(admin, origen, s.id, r, desconocidos, inicio);
   }
-  // Recepciones de insumos: la ventana termina hoy (7 días con el cron; 31 en la noche o a mano).
+  // Recepciones de insumos: la ventana termina hoy (7 días con el cron; 31 en la noche o a mano), o en la fecha
+  // pedida a mano para repasar un mes pasado que Dodo IS corrigió después.
   if (!opciones.simular) {
-    const hoy = fechaASincronizar("manual", inicio);
+    const hoy = opciones.recepcionesHasta ?? fechaASincronizar("manual", inicio);
     const v = ventanaRecepciones(DIAS_RECEPCIONES[origen], hoy);
     for (const s of sucursales ?? []) {
       let r: ResultadoDia;

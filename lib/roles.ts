@@ -140,7 +140,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
       { href: "/compras/pagos/reservas", texto: "Reservas de bóveda" },
       ...(puedeEditarCompras(rol) ? [{ href: "/compras/cargar", texto: "Cargar Excel" }] : []),
     ] : []),
-    ...area("Inventario", "lista", "Operación", compras ? [{ href: "/inventario", texto: "Insumos Dodo IS" }, { href: "/inventario/uniformes", texto: "Uniformes" }] : []),
+    ...area("Inventario", "lista", "Operación", compras ? [{ href: "/inventario", texto: "Insumos Dodo IS" }, { href: "/inventario/conteos", texto: "Conteos" }, { href: "/inventario/comparativas", texto: "Comparativas" }, { href: "/inventario/costos", texto: "Costos" }, { href: "/inventario/uniformes", texto: "Uniformes" }] : []),
     // Mantenimiento junta los activos (con su calendario mensual) y los compromisos fijos (extractor, minisplits, renta…).
     ...area("Mantenimiento", "reloj", "Operación", compras ? [
       { href: "/activos", texto: "Activos y calendario" },
