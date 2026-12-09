@@ -44,3 +44,8 @@ Usa los mismos filtros que la pantalla. Cada reporte es una tabla genérica (`Re
 - **Recepciones** (Compras → Recepciones → «Descargar recepciones»): periodo (máximo un año) y sucursal; fecha, insumo, cantidad, precio de Dodo IS, importe sin IVA, proveedor, factura y clasificación.
 - **Compras y facturas** (botones Excel/PDF/CSV junto al conteo de documentos): la lista con los mismos filtros de la pantalla (`cargarDocumentos` en `app/compras/documentos/datos.ts` y `filtrarDocumentosCompra`). Las notas de crédito restan del total.
 - Tablas en `lib/compras/reportesCompras.ts`; archivos con `lib/reporteArchivos.ts`. Permiso: admin y corporativo.
+
+## Recepciones corregidas en Dodo IS después de 31 días
+
+La sincronización de la noche repasa los últimos 31 días de recepciones. Si Dodo IS corrige una entrega más antigua, se vuelve a traer a mano (admin): `POST /dodopizza/api/dodois/sincronizar?recepciones=AAAA-MM-DD` repasa los 31 días que terminan esa fecha con `sincronizar_recepciones_dodo` (reemplaza cantidades e importes de la API y conserva clasificaciones).
+Caso del 8/12/2026: el 07/10 alitas (1 kg → 12 kg por $2,330) y aderezo ranch (4 kg → 15.12 kg por $1,456) en Zapopan-1 La Calma; el conteo del 02/11 valuaba las alitas a $2,330/kg.
