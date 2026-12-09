@@ -2,12 +2,13 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { revisionesConCierres, cuadreDelMes } from "@/app/finanzas/inventarios/cuadre";
 import { cierreDelMes } from "@/lib/dodois/cuadreInventario";
-import { existenciasDe, tokenDeAcceso } from "@/lib/dodois/cliente";
+import { consumosDe, existenciasDe, tokenDeAcceso } from "@/lib/dodois/cliente";
+import catalogoUC from "@/lib/costeo/uc-mexico.json";
 import { filtrarExistencias, traducirExistencias, type Existencia } from "@/lib/inventario";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import {
-  compararConteos, compararSucursales, costosAl, fechaHoraTexto, reporteConteo, reporteCuadre, reporteMeses, reporteSucursales,
-  valuarConteo, type FilaValuada, type RecepcionCosto, type RenglonConteo, type Reporte,
+  compararConteos, compararSucursales, costosConteo, fechaHoraTexto, reporteConteo, reporteCuadre, reporteMeses, reporteSucursales,
+  valuarConteo, type ConsumoCosto, type CostoCapturado, type FilaValuada, type PrecioCatalogo, type RecepcionCosto, type RenglonConteo, type Reporte,
 } from "@/lib/inventarioReportes";
 import { leerTodo } from "@/lib/ventas/paginar";
 
@@ -63,12 +64,32 @@ export async function conteosDelMes(supabase: SupabaseClient, mes: string, sucur
   return lista.filter((c) => c.terminado_en < `${primero(siguienteMes(mes))}T00:00:00` || cortes.has(c.id)).map((c) => ({ ...c, corte: cortes.has(c.id) }));
 }
 
-/** Recepciones con importe de los 365 días previos a la fecha, para el costo de un conteo. */
-async function costosDe(supabase: SupabaseClient, sucursalId: string, fecha: string) {
-  const f = fecha.slice(0, 10);
-  const recs = await leerTodo<RecepcionCosto>((d, h) => supabase.from("recepciones_dodo").select("dodo_insumo_id, unidad, cantidad, importe_sin_iva, fecha")
-    .eq("sucursal_id", sucursalId).gte("fecha", dia(f, -365)).lte("fecha", f).order("id").range(d, h));
-  return costosAl(recs, f);
+/** Consumos con costo de Dodo IS de los 30 días previos al conteo (costo de semielaborados como masas). Si falla, sin ellos. */
+async function consumosConCosto(supabase: SupabaseClient, sucursalId: string, fecha: string): Promise<ConsumoCosto[]> {
+  const { data: s } = await supabase.from("sucursales").select("dodois_unit_id").eq("id", sucursalId).maybeSingle<{ dodois_unit_id: string | null }>();
+  if (!s?.dodois_unit_id) return [];
+  const hasta = fecha.slice(0, 19), desde = new Date(Date.parse(`${hasta.slice(0, 10)}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 19);
+  try {
+    const token = await tokenDeAcceso(crearClienteAdmin());
+    const api = await consumosDe(token, s.dodois_unit_id, { from: desde, to: hasta });
+    return api.filter((x) => x.unitId === s.dodois_unit_id)
+      .map((x) => ({ id: x.stockItemId, unidad: x.measurementUnit, cantidad: Number(x.quantity), costo: x.costWithoutVat ?? x.costWithVat }));
+  } catch { return []; }
+}
+
+const catalogo = (catalogoUC as { insumos: PrecioCatalogo[] }).insumos;
+
+/** Costo de cada insumo de un conteo: captura, recepciones de 365 días, consumo de Dodo IS o catálogo (ver costosConteo). */
+async function costosDe(supabase: SupabaseClient, c: ConteoCompleto) {
+  const f = c.terminado_en.slice(0, 10);
+  const [recepciones, capturados, consumos] = await Promise.all([
+    leerTodo<RecepcionCosto>((d, h) => supabase.from("recepciones_dodo").select("dodo_insumo_id, unidad, cantidad, importe_sin_iva, fecha")
+      .eq("sucursal_id", c.sucursal_id).gte("fecha", dia(f, -365)).lte("fecha", f).order("id").range(d, h)),
+    leerTodo<CostoCapturado>((d, h) => supabase.from("inventario_costos").select("dodo_insumo_id, unidad, costo, vigente_desde")
+      .lte("vigente_desde", f).order("dodo_insumo_id").order("vigente_desde").range(d, h)),
+    consumosConCosto(supabase, c.sucursal_id, c.terminado_en),
+  ]);
+  return costosConteo({ renglones: c.renglones, fecha: f, recepciones, capturados, consumos, catalogo });
 }
 
 async function conteoCompleto(supabase: SupabaseClient, id: string) {
@@ -79,7 +100,13 @@ async function conteoCompleto(supabase: SupabaseClient, id: string) {
 }
 
 async function valuar(supabase: SupabaseClient, c: ConteoCompleto): Promise<FilaValuada[]> {
-  return valuarConteo(c.renglones, await costosDe(supabase, c.sucursal_id, c.terminado_en));
+  return valuarConteo(c.renglones, await costosDe(supabase, c));
+}
+
+/** Id del conteo terminado más reciente (de cualquier sucursal), para la pantalla de costos. */
+export async function ultimoConteo(supabase: SupabaseClient) {
+  const { data } = await supabase.from("inventarios_dodo").select("id").order("terminado_en", { ascending: false }).limit(1).maybeSingle<{ id: string }>();
+  return data?.id ?? null;
 }
 
 /** Un conteo con sus renglones valuados, o null si no existe o no se puede ver. */

@@ -39,18 +39,102 @@ export function costosAl(recepciones: readonly RecepcionCosto[], fecha: string, 
   return costos;
 }
 
-export type FilaValuada = { id: string; nombre: string; unidad: string; cantidad: number; costo: number | null; valor: number | null };
+/** De dónde sale el costo de un insumo, en orden de preferencia. */
+export type OrigenCosto = "captura" | "compras" | "dodo" | "catalogo";
+export const ORIGEN_COSTO: Record<OrigenCosto, string> = { captura: "Captura", compras: "Compras", dodo: "Dodo IS", catalogo: "Catálogo de costeo" };
+export type Costo = { costo: number; origen: OrigenCosto };
+export type CostoCapturado = { dodo_insumo_id: string; unidad: string; costo: number; vigente_desde: string };
+export type ConsumoCosto = { id: string; unidad: string | null; cantidad: number; costo: number | null };
+export type PrecioCatalogo = { nombre: string; precio: number | null; unidad: "kg" | "pieza" | null };
+
+/** "🚨Parmesan (Parmesano)" → ["parmesan", "parmesano"]; "Manzana canela " → ["manzana canela"]. */
+export const nombresComparables = (nombre: string) => {
+  const limpio = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const m = nombre.match(/^(.*?)\(([^)]*)\)\s*$/);
+  return [...new Set((m ? [m[1], m[2]] : [nombre]).map(limpio).filter(Boolean))];
+};
+
+/**
+ * Costo sin IVA por unidad base de cada insumo de un conteo. Gana, en orden: el capturado en Inventario → Costos
+ * (vigente a la fecha), el de las recepciones ({@link costosAl}, solo las de la misma unidad base que el conteo), el
+ * costo de consumo de Dodo IS (semielaborados como masas) y el catálogo de costeo UC por nombre y unidad.
+ */
+export function costosConteo(p: {
+  renglones: readonly RenglonConteo[]; fecha: string; recepciones: readonly RecepcionCosto[]; capturados: readonly CostoCapturado[];
+  consumos: readonly ConsumoCosto[]; catalogo: readonly PrecioCatalogo[];
+}): Map<string, Costo> {
+  const f = p.fecha.slice(0, 10);
+  const unidad = new Map<string, string>(), nombre = new Map<string, string>();
+  for (const r of p.renglones) { const id = r.id.toLowerCase(); if (!unidad.has(id)) { unidad.set(id, aBase(1, r.unidad).unidad); nombre.set(id, r.nombre); } }
+  const misma = (id: string, u: string | null) => unidad.get(id.toLowerCase()) === aBase(1, u).unidad;
+
+  const capturas = new Map<string, CostoCapturado>();
+  for (const c of p.capturados) {
+    const id = c.dodo_insumo_id.toLowerCase(), previa = capturas.get(id);
+    if (c.vigente_desde <= f && Number(c.costo) > 0 && misma(id, c.unidad) && (!previa || c.vigente_desde > previa.vigente_desde)) capturas.set(id, c);
+  }
+  const compras = costosAl(p.recepciones.filter((r) => misma(r.dodo_insumo_id, r.unidad)), f);
+  const dodo = new Map<string, { cantidad: number; costo: number }>();
+  for (const c of p.consumos) {
+    const id = c.id.toLowerCase(), b = aBase(Number(c.cantidad), c.unidad), costo = Number(c.costo ?? 0);
+    if (!(costo > 0) || !(b.cantidad > 0) || !misma(id, c.unidad)) continue;
+    const x = dodo.get(id) ?? { cantidad: 0, costo: 0 }; x.cantidad += b.cantidad; x.costo += costo; dodo.set(id, x);
+  }
+  // Un nombre del catálogo con dos precios distintos no se usa.
+  const catalogo = new Map<string, number | null>();
+  for (const i of p.catalogo) {
+    if (!(Number(i.precio) > 0) || !i.unidad) continue;
+    for (const n of nombresComparables(i.nombre)) {
+      const k = `${n}|${i.unidad === "pieza" ? "pza" : "kg"}`;
+      catalogo.set(k, catalogo.has(k) && catalogo.get(k) !== Number(i.precio) ? null : Number(i.precio));
+    }
+  }
+
+  const costos = new Map<string, Costo>();
+  for (const [id, u] of unidad) {
+    const c = capturas.get(id), d = dodo.get(id);
+    if (c) costos.set(id, { costo: Number(c.costo), origen: "captura" });
+    else if (compras.has(id)) costos.set(id, { costo: compras.get(id)!, origen: "compras" });
+    else if (d) costos.set(id, { costo: d.costo / d.cantidad, origen: "dodo" });
+    else {
+      const precio = nombresComparables(nombre.get(id) ?? "").map((n) => catalogo.get(`${n}|${u}`)).find((x) => x != null);
+      if (precio) costos.set(id, { costo: precio, origen: "catalogo" });
+    }
+  }
+  return costos;
+}
+
+/** Costo por unidad de la captura: el escrito, o importe ÷ cantidad ("$3,526 por 22.68 kg"). Null si no es válido. */
+export function costoCapturado(costo: string, importe: string, cantidad: string): number | null {
+  const n = (t: string) => { const x = t.replace(/[$,\s]/g, ""); return x && /^\d+(\.\d+)?$/.test(x) ? Number(x) : null; };
+  const c = n(costo), i = n(importe), q = n(cantidad);
+  const v = c ?? (i !== null && q ? i / q : null);
+  return v !== null && v > 0 && v < 1_000_000 ? Math.round(v * 1_000_000) / 1_000_000 : null;
+}
+
+export type FilaValuada = {
+  id: string; nombre: string; unidad: string; cantidad: number; costo: number | null; valor: number | null; origen: OrigenCosto | null;
+  /** Concentra más de la mitad del valor del conteo: casi siempre es un insumo contado en otra unidad que la de compra. */
+  revisar?: boolean;
+};
+
+/** Parte del valor total a partir de la cual un solo insumo se marca para revisar. */
+export const PROPORCION_REVISAR = 0.5;
 
 /** Renglones de un conteo en unidad base, con el mismo insumo de varias ubicaciones sumado, y su valor. */
-export function valuarConteo(renglones: readonly RenglonConteo[], costos: ReadonlyMap<string, number>): FilaValuada[] {
+export function valuarConteo(renglones: readonly RenglonConteo[], costos: ReadonlyMap<string, number | Costo>): FilaValuada[] {
   const filas = new Map<string, FilaValuada>();
   for (const r of renglones) {
-    const id = r.id.toLowerCase(), b = aBase(Number(r.cantidad ?? 0), r.unidad);
-    const f = filas.get(id) ?? { id, nombre: r.nombre.trim(), unidad: b.unidad, cantidad: 0, costo: costos.get(id) ?? null, valor: null };
+    const id = r.id.toLowerCase(), b = aBase(Number(r.cantidad ?? 0), r.unidad), c = costos.get(id);
+    const costo = c === undefined ? null : typeof c === "number" ? { costo: c, origen: "compras" as const } : c;
+    const f = filas.get(id) ?? { id, nombre: r.nombre.trim(), unidad: b.unidad, cantidad: 0, costo: costo?.costo ?? null, valor: null, origen: costo?.origen ?? null };
     f.cantidad += b.cantidad;
     filas.set(id, f);
   }
   for (const f of filas.values()) { f.cantidad = r3(f.cantidad); f.valor = f.costo === null ? null : r2(f.cantidad * f.costo); if (f.costo !== null) f.costo = Math.round(f.costo * 10_000) / 10_000; }
+  const total = [...filas.values()].reduce((t, f) => t + (f.valor ?? 0), 0);
+  const conValor = [...filas.values()].filter((f) => (f.valor ?? 0) > 0).length;
+  if (total > 0 && conValor >= 3) for (const f of filas.values()) if ((f.valor ?? 0) > total * PROPORCION_REVISAR) f.revisar = true;
   return [...filas.values()].sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1) || a.nombre.localeCompare(b.nombre, "es"));
 }
 
@@ -59,6 +143,7 @@ export function totalValuado(filas: readonly FilaValuada[]) {
     insumos: filas.length, conExistencia: filas.filter((f) => f.cantidad > 0).length,
     valor: r2(filas.reduce((t, f) => t + (f.valor ?? 0), 0)),
     sinCosto: filas.filter((f) => f.costo === null && f.cantidad > 0).length,
+    revisar: filas.filter((f) => f.revisar).map((f) => f.nombre),
   };
 }
 
@@ -118,7 +203,7 @@ export const nombreArchivo = (...partes: string[]) => partes.join(" ").replace(/
 const T = (titulo: string, ancho: number): Columna => ({ titulo, tipo: "texto", ancho });
 const N = (titulo: string, ancho = 10): Columna => ({ titulo, tipo: "numero", ancho });
 const P = (titulo: string, ancho = 13): Columna => ({ titulo, tipo: "pesos", ancho });
-const AVISO_COSTO = `Valor sin IVA con el costo promedio de las recepciones de Dodo IS de los ${DIAS_COSTO} días previos (o la última recepción).`;
+const AVISO_COSTO = `Valor sin IVA. Costo: el capturado en Inventario → Costos; si no, promedio de recepciones de los ${DIAS_COSTO} días previos (o la última); si no, costo de consumo de Dodo IS; si no, catálogo de costeo UC.`;
 
 export function reporteExistencias(lista: readonly Existencia[], sucursal: (id: string) => string, generado: string): Reporte {
   return {
@@ -137,10 +222,11 @@ export function reporteConteo(p: { sucursal: string; terminado: string; modifica
   return {
     titulo: `Conteo de inventario · ${p.sucursal}`,
     detalle: [`Terminado ${fechaHoraTexto(p.terminado)}${p.modificado && p.modificado > p.terminado ? ` · corregido ${fechaHoraTexto(p.modificado)}` : ""}${p.plantilla ? ` · ${p.plantilla}` : ""}`,
-      `${t.insumos} insumos, ${t.conExistencia} con existencia${t.sinCosto ? ` · ${t.sinCosto} sin costo` : ""}`, AVISO_COSTO],
-    columnas: [T("Insumo", 40), N("Cantidad", 12), T("Unidad", 8), P("Costo unitario", 14), P("Valor", 14)],
-    filas: p.filas.map((f) => [f.nombre, f.cantidad, f.unidad, f.costo, f.valor]),
-    totales: ["Total", null, null, null, t.valor],
+      `${t.insumos} insumos, ${t.conExistencia} con existencia${t.sinCosto ? ` · ${t.sinCosto} sin costo` : ""}`, AVISO_COSTO,
+      ...(t.revisar.length ? [`Revisar: ${t.revisar.join(", ")} concentra más de la mitad del valor (¿contado en otra unidad?).`] : [])],
+    columnas: [T("Insumo", 40), N("Cantidad", 12), T("Unidad", 8), P("Costo unitario", 14), P("Valor", 14), T("Origen del costo", 18)],
+    filas: p.filas.map((f) => [f.revisar ? `${f.nombre} (revisar)` : f.nombre, f.cantidad, f.unidad, f.costo, f.valor, f.origen ? ORIGEN_COSTO[f.origen] : "Sin costo"]),
+    totales: ["Total", null, null, null, t.valor, null],
     archivo: nombreArchivo("Conteo", p.sucursal, p.terminado.slice(0, 10)),
   };
 }
