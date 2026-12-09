@@ -46,6 +46,17 @@ export const DIAS_RECEPCIONES = { cron: 7, noche: 31, manual: 31 } as const;
 
 const sumarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
+/**
+ * Fin de la ventana de una resincronización manual de recepciones de meses pasados (Dodo IS a veces corrige una entrega
+ * después de los 31 días que repasa la noche). Fecha AAAA-MM-DD válida, no futura y desde 2024; si no, null.
+ */
+export function finRecepcionesManual(valor: string | null, hoy: string): string | null {
+  if (!valor || !/^\d{4}-\d{2}-\d{2}$/.test(valor)) return null;
+  const t = Date.parse(`${valor}T00:00:00Z`);
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== valor) return null;
+  return valor >= "2024-01-01" && valor <= hoy ? valor : null;
+}
+
 /** Últimos `dias` días terminando hoy (CDMX), con el `from`/`to` que espera la API. */
 export function ventanaRecepciones(dias: number, hoy: string) {
   const desde = sumarDias(hoy, -(dias - 1));
