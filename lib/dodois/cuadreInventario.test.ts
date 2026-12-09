@@ -78,3 +78,40 @@ test("inventario de cierre del mes: el de la madrugada del día 1 (o el del día
   assert.equal(cierreDelMes(revs, "2026-11")!.terminado_en, "2026-12-01T05:53:56");
   assert.equal(cierreDelMes(revs, "2026-09"), null);
 });
+
+test("datos que no cuadran quedan para revisar y fuera de los totales: sin movimiento, receta desproporcionada o entradas en otra unidad", () => {
+  const filas = cuadrarInventario({
+    inicial: [
+      { id: "old", nombre: "Peperoni (old)", unidad: "Quantity", cantidad: 16622 },
+      { id: "per", nombre: "Perejil", unidad: "Kilogram", cantidad: 0.6 },
+      { id: "che", nombre: "Cheddar", unidad: "Kilogram", cantidad: 9.05 },
+      { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 23.78 },
+    ],
+    final: [
+      { id: "old", nombre: "Peperoni (old)", unidad: "Quantity", cantidad: 0 },
+      { id: "per", nombre: "Perejil", unidad: "Kilogram", cantidad: 1.53 },
+      { id: "che", nombre: "Cheddar", unidad: "Kilogram", cantidad: 34.91 },
+      { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 62.4 },
+    ],
+    entradas: [
+      { id: "per", nombre: "Perejil", unidad: "Kilogram", cantidad: 0.4, importeSinIva: 50 },
+      { id: "che", nombre: "Cheddar", unidad: "Kilogram", cantidad: 36320, importeSinIva: 5_456 },
+      { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 434, importeSinIva: 68_572 },
+    ],
+    consumos: [
+      { id: "per", nombre: "Perejil", unidad: "Kilogram", tipo: "Sale", cantidad: 209.37, costoSinIva: 30_000 },
+      { id: "che", nombre: "Cheddar", unidad: "Kilogram", tipo: "Sale", cantidad: 11.65, costoSinIva: 1_700 },
+      { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", tipo: "Sale", cantidad: 270, costoSinIva: 42_000 },
+    ],
+    bajas: [], comprados: new Set(["old", "per", "che", "moz"]),
+  });
+  const de = (n: string) => filas.find((f) => f.nombre === n)!;
+  assert.match(de("Peperoni (old)").revisar!, /Sin entradas ni consumo/);
+  assert.match(de("Perejil").revisar!, /receta o la unidad/);
+  assert.match(de("Cheddar").revisar!, /unidad de las entradas/);
+  assert.equal(de("Mozzarella").revisar, null);
+  const t = totalesCuadre(filas);
+  assert.equal(t.revisar, 3);
+  assert.equal(t.faltante, de("Mozzarella").leakagePesos);
+  assert.equal(filas[0].nombre, "Mozzarella");
+});

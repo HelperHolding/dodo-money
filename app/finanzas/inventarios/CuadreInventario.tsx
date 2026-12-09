@@ -18,7 +18,7 @@ function Kpi({ etiqueta, valor, pie, tono }: { etiqueta: string; valor: string; 
 export function CuadreInventario({ r, mes }: { r: ResultadoCuadre; mes: string }) {
   if (r.estado !== "ok") return <p className={r.estado === "error" ? "aviso aviso-error" : "aviso"}>{r.mensaje}</p>;
   const { filas, totales: t } = r;
-  const comprados = filas.filter((f) => !f.semielaborado), semi = filas.filter((f) => f.semielaborado);
+  const comprados = filas.filter((f) => !f.semielaborado && !f.revisar), semi = filas.filter((f) => f.semielaborado), revisar = filas.filter((f) => !f.semielaborado && f.revisar);
   const faltantes = comprados.filter((f) => (f.leakagePesos ?? 0) > 0).slice(0, 3);
   const negativos = comprados.filter((f) => (f.leakagePesos ?? 0) < 0);
   const bajas = filas.filter((f) => f.bajasInsumo + f.bajasProducto > 0).sort((a, b) => (b.bajasPesos ?? 0) - (a.bajasPesos ?? 0));
@@ -26,7 +26,7 @@ export function CuadreInventario({ r, mes }: { r: ResultadoCuadre; mes: string }
   return (
     <div className="akton">
       <section className="akton-kpis" aria-label="Indicadores del cuadre">
-        <Kpi etiqueta="Inventario final" valor={pesos(t.valorFinal)} pie={`Conteo del ${cuando(r.final.terminado_en)}${t.sinCosto ? ` · ${t.sinCosto} insumos sin costo` : ""}`} />
+        <Kpi etiqueta="Inventario final" valor={pesos(t.valorFinal)} pie={`Conteo del ${cuando(r.final.terminado_en)}${t.sinCosto ? ` · ${t.sinCosto} insumos sin costo` : ""}${t.revisar ? ` · ${t.revisar} por revisar` : ""}`} />
         <Kpi etiqueta="Consumo real" valor={pesos(t.real)} pie={`Inicial + entradas − final · del ${cuando(r.inicial.terminado_en)}`} />
         <Kpi etiqueta="Leakage" valor={pesos(t.faltante)} tono="destacado" pie={`${porcentaje(pct)} del consumo real · salió sin explicación`} />
         <Kpi etiqueta="Faltan entradas" valor={pesos(-t.sobrante)} tono={t.sobrante < 0 ? "no" : undefined} pie={`${negativos.length} insumos salieron más de lo que había`} />
@@ -65,6 +65,16 @@ export function CuadreInventario({ r, mes }: { r: ResultadoCuadre; mes: string }
         </table></div>
       </section>
 
+      {revisar.length > 0 && (
+        <details className="seccion" open>
+          <summary>Revisar datos en Dodo IS ({revisar.length}): fuera de los totales</summary>
+          <p className="saldo-nota">Con estos datos no se puede cuadrar: receta o unidad mal configurada, entradas en otra unidad o un insumo que ya no se usa. Corrígelos en Dodo IS y el cuadre se recalcula solo.</p>
+          <div className="tabla-contenedor"><table className="tabla tabla-tarjetas akton-tabla">
+            <thead><tr><th>Insumo</th><th className="monto">Inicial</th><th className="monto">Entradas</th><th className="monto">Final</th><th className="monto">Explicado</th><th className="akton-nota-celda">Qué revisar</th></tr></thead>
+            <tbody>{revisar.map((f) => <tr key={f.id} className="akton-fila"><td data-label="Insumo">{f.nombre} <small>({f.unidad})</small></td><td data-label="Inicial" className="monto">{n(f.inicial)}</td><td data-label="Entradas" className="monto">{n(f.entradas)}</td><td data-label="Final" className="monto">{n(f.final)}</td><td data-label="Explicado" className="monto">{n(f.explicado)}</td><td data-label="Qué revisar" className="akton-nota-celda"><div className="akton-nota"><p>{f.revisar}</p></div></td></tr>)}</tbody>
+          </table></div>
+        </details>
+      )}
       {semi.length > 0 && (
         <details className="seccion">
           <summary>Semielaborados ({semi.length}): masas y lo que se prepara en tienda</summary>

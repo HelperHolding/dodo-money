@@ -37,6 +37,12 @@ export type RenglonCuadre = {
   leakagePesos: number | null; bajasPesos: number | null;
   /** Hecho en tienda (masa…): no tiene compras, así que su consumo real no se puede calcular con entradas. */
   semielaborado: boolean;
+  /**
+   * Los datos de Dodo IS no permiten cuadrarlo y queda fuera de los totales: sin movimiento en el periodo (el conteo cambió
+   * solo, p. ej. un insumo dado de baja), o consumo teórico o entradas desproporcionados contra lo contado (receta o unidad
+   * mal configurada en Dodo IS).
+   */
+  revisar: string | null;
   avisos: string[];
 };
 
@@ -55,7 +61,7 @@ export function cuadrarInventario(p: {
     let f = filas.get(k);
     if (!f) {
       f = { id: k, nombre: nombre.trim(), unidad, inicial: null, entradas: 0, final: null, venta: 0, produccion: 0, personal: 0, cancelados: 0, defectos: 0, otros: 0,
-        bajasInsumo: 0, bajasProducto: 0, real: null, explicado: 0, leakage: null, costo: null, leakagePesos: null, bajasPesos: null, semielaborado: false, avisos: [] };
+        bajasInsumo: 0, bajasProducto: 0, real: null, explicado: 0, leakage: null, costo: null, leakagePesos: null, bajasPesos: null, semielaborado: false, revisar: null, avisos: [] };
       filas.set(k, f);
     }
     if (f.unidad !== unidad && !f.avisos.includes("Unidades distintas entre conteo, entradas y consumo")) f.avisos.push("Unidades distintas entre conteo, entradas y consumo");
@@ -92,7 +98,11 @@ export function cuadrarInventario(p: {
     if (f.inicial !== null && f.final !== null && !f.semielaborado) {
       f.real = r3(f.inicial + f.entradas - f.final);
       f.leakage = r3(f.real - f.explicado);
-      if (f.leakage < 0) f.avisos.push("Salió más de lo que había: faltan entradas o el conteo está mal");
+      const disponible = f.inicial + f.entradas;
+      if (f.entradas === 0 && f.explicado === 0) f.revisar = "Sin entradas ni consumo en el periodo: el conteo cambió solo (¿insumo dado de baja o mal capturado?)";
+      else if (f.explicado > 3 * Math.max(disponible, 0.001) && f.explicado > 1) f.revisar = "El consumo teórico es más de 3 veces lo que había: revisa la receta o la unidad del insumo en Dodo IS";
+      else if (f.real > 3 * Math.max(f.explicado, 0.001) && f.real > 1) f.revisar = "Salió más de 3 veces lo que explica el consumo: revisa la unidad de las entradas o del conteo en Dodo IS";
+      else if (f.leakage < 0) f.avisos.push("Salió más de lo que había: faltan entradas o el conteo está mal");
     }
     for (const k2 of ["inicial", "final"] as const) if (f[k2] !== null) f[k2] = r3(f[k2]!);
     for (const k2 of ["entradas", "venta", "produccion", "personal", "cancelados", "defectos", "otros", "bajasInsumo", "bajasProducto"] as const) f[k2] = r3(f[k2]);
@@ -100,22 +110,25 @@ export function cuadrarInventario(p: {
     f.bajasPesos = f.costo === null ? null : r2((f.bajasInsumo + f.bajasProducto) * f.costo);
     if (f.costo !== null) f.costo = Math.round(f.costo * 10_000) / 10_000;
   }
-  // Lo de más valor primero; los semielaborados al final.
-  return [...filas.values()].sort((a, b) => Number(a.semielaborado) - Number(b.semielaborado)
+  // Lo de más valor primero; los que hay que revisar y los semielaborados al final.
+  return [...filas.values()].sort((a, b) => Number(a.semielaborado) - Number(b.semielaborado) || Number(!!a.revisar) - Number(!!b.revisar)
     || Math.abs(b.leakagePesos ?? 0) - Math.abs(a.leakagePesos ?? 0) || a.nombre.localeCompare(b.nombre, "es"));
 }
 
 /** Totales del cuadre en pesos (sin semielaborados en el leakage) y valor del inventario final. */
 export function totalesCuadre(filas: readonly RenglonCuadre[]) {
   const sum = (f: (x: RenglonCuadre) => number | null) => r2(filas.reduce((t, x) => t + (f(x) ?? 0), 0));
-  const comprados = filas.filter((x) => !x.semielaborado);
+  // Fuera de los totales: semielaborados y lo que los datos de Dodo IS no permiten cuadrar.
+  const comprados = filas.filter((x) => !x.semielaborado && !x.revisar);
+  const sumC = (f: (x: RenglonCuadre) => number | null) => r2(comprados.reduce((t, x) => t + (f(x) ?? 0), 0));
   return {
-    faltante: sum((x) => (x.leakagePesos !== null && x.leakagePesos > 0 ? x.leakagePesos : 0)),
-    sobrante: sum((x) => (x.leakagePesos !== null && x.leakagePesos < 0 ? x.leakagePesos : 0)),
+    faltante: sumC((x) => (x.leakagePesos !== null && x.leakagePesos > 0 ? x.leakagePesos : 0)),
+    sobrante: sumC((x) => (x.leakagePesos !== null && x.leakagePesos < 0 ? x.leakagePesos : 0)),
     neto: r2(comprados.reduce((t, x) => t + (x.leakagePesos ?? 0), 0)),
     bajas: sum((x) => x.bajasPesos),
     real: r2(comprados.reduce((t, x) => t + (x.real !== null && x.costo !== null ? x.real * x.costo : 0), 0)),
-    valorFinal: sum((x) => (x.final !== null && x.costo !== null ? x.final * x.costo : null)),
+    valorFinal: sum((x) => (!x.revisar && x.final !== null && x.costo !== null ? x.final * x.costo : null)),
+    revisar: filas.filter((x) => x.revisar).length,
     sinCosto: filas.filter((x) => x.costo === null && (x.final ?? 0) > 0).length,
   };
 }
