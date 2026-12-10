@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leerCfdi, leerComplementoPago, NO_ES_CFDI } from "./cfdi.ts";
+import { aPesos, leerCfdi, leerComplementoPago, NO_ES_CFDI, textoMonedaOriginal } from "./cfdi.ts";
 
 const TFD = (uuid: string) =>
   `<cfdi:Complemento><tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="1.1" UUID="${uuid}" FechaTimbrado="2026-09-25T10:16:00"/></cfdi:Complemento>`;
@@ -27,7 +27,7 @@ test("ingreso CFDI 4.0: encabezado, emisor, receptor, impuestos del comprobante 
   assert.deepEqual(r.cfdi, {
     uuid: "6F2D9A2B-1C3E-4F5A-8B7C-9D0E1F2A3B4C", version: "4.0", serie: "A", folio: "1234", tipo: "ingreso", fecha: "2026-09-25",
     rfc_emisor: "LBA010203AB1", nombre_emisor: "LACTEOS & ABARROTES DEL BAJIO", regimen_emisor: "601", rfc_receptor: "DPM010203XY9",
-    metodo_pago: "PPD", forma_pago: "03", moneda: "MXN", subtotal: 1000, descuento: 0, iva: 80, retenciones: 0, retencion_iva: 0, retencion_isr: 0, total: 1080,
+    metodo_pago: "PPD", forma_pago: "03", moneda: "MXN", tipo_cambio: 1, total_moneda: 1080, subtotal: 1000, descuento: 0, iva: 80, retenciones: 0, retencion_iva: 0, retencion_isr: 0, total: 1080,
     uuid_relacionado: null, uuids_relacionados: [],
     conceptos: [
       { descripcion: "QUESO MOZZARELLA", cantidad: 10, unidad: "Kilogramo", valor_unitario: 50, importe: 500 },
@@ -70,7 +70,9 @@ test("rechazos con mensaje claro", () => {
   assert.equal(error(INGRESO.replace(/<cfdi:Complemento>[\s\S]*<\/cfdi:Complemento>/, "")), "La factura no está timbrada (no trae folio fiscal UUID).");
   assert.equal(error(INGRESO.replace('TipoDeComprobante="I"', 'TipoDeComprobante="P"')), "Es un complemento de pago: se sube en Pagos.");
   assert.equal(error(INGRESO.replace('TipoDeComprobante="I"', 'TipoDeComprobante="T"')), "Un comprobante de tipo T no se registra como factura de proveedor.");
-  assert.equal(error(INGRESO.replace('Moneda="MXN"', 'Moneda="USD"')), "La factura está en USD; por ahora solo se registran en pesos (MXN).");
+  assert.equal(error(INGRESO.replace('Moneda="MXN"', 'Moneda="USD"')), "La factura está en USD y no trae tipo de cambio (TipoCambio).");
+  assert.equal(error(INGRESO.replace('Moneda="MXN"', 'Moneda="USD" TipoCambio="0"')), "La factura está en USD y no trae tipo de cambio (TipoCambio).");
+  assert.equal(error(INGRESO.replace('Moneda="MXN"', 'Moneda="XXX"')), "La moneda de la factura (XXX) no es válida.");
 });
 
 test("la Addenda del proveedor no agrega conceptos ni impuestos", () => {
@@ -149,3 +151,47 @@ test("retenciones del comprobante por tipo (ISR 001, IVA 002); las de los concep
   assert.ok("cfdi" in r);
   assert.deepEqual([r.cfdi.retenciones, r.cfdi.retencion_isr, r.cfdi.retencion_iva], [6448, 3120, 3328]);
 });
+
+// Como la LSM 9122 de LOSEMEX (mangueras de gas): USD, TC 19.915800, SubTotal 834.00, IVA 133.44, Total 967.44, PPD.
+const USD = `<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Serie="LSM" Folio="9122" Fecha="2026-12-08T11:00:00" FormaPago="99" SubTotal="834.00" Moneda="USD" TipoCambio="19.915800" Total="967.44" TipoDeComprobante="I" Exportacion="01" MetodoPago="PPD" LugarExpedicion="45079">
+  <cfdi:Emisor Rfc="LSM980130267" Nombre="LOSEMEX" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="DPM010203XY9" Nombre="MASTER SITRU" DomicilioFiscalReceptor="44100" RegimenFiscalReceptor="601" UsoCFDI="G03"/>
+  <cfdi:Conceptos>
+    <cfdi:Concepto ClaveProdServ="40142000" Cantidad="4" ClaveUnidad="H87" Descripcion="MANGUERA GAS" ValorUnitario="208.50" Importe="834.00" ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="834.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="133.44"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="133.44"><cfdi:Traslados><cfdi:Traslado Base="834.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="133.44"/></cfdi:Traslados></cfdi:Impuestos>
+  ${TFD("5a5a5a5a-1111-4111-8111-000000009122")}
+</cfdi:Comprobante>`;
+
+test("factura en USD: guarda moneda, tipo de cambio y total original; montos y conceptos en pesos", () => {
+  const r = leerCfdi(USD);
+  assert.ok("cfdi" in r);
+  assert.equal(r.cfdi.moneda, "USD");
+  assert.equal(r.cfdi.tipo_cambio, 19.9158);
+  assert.equal(r.cfdi.total_moneda, 967.44);
+  assert.equal(r.cfdi.total, 19267.34);
+  assert.equal(r.cfdi.subtotal, 16609.78);
+  assert.equal(r.cfdi.iva, 2657.56);
+  assert.equal(r.cfdi.metodo_pago, "PPD");
+  assert.deepEqual(r.cfdi.conceptos[0], { descripcion: "MANGUERA GAS", cantidad: 4, unidad: "H87", valor_unitario: 4152.44, importe: 16609.78 });
+});
+
+test("texto de la moneda original solo para facturas que no son en pesos", () => {
+  assert.equal(textoMonedaOriginal({ moneda: "USD", tipo_cambio: "19.915800", total_moneda: "967.44" }), "USD 967.44 · TC 19.9158");
+  assert.equal(textoMonedaOriginal({ moneda: "USD", tipo_cambio: 17.5, total_moneda: 12500 }), "USD 12,500.00 · TC 17.5");
+  assert.equal(textoMonedaOriginal({ moneda: "MXN", tipo_cambio: 1, total_moneda: null }), null);
+  assert.equal(textoMonedaOriginal({}), null);
+});
+
+test("aPesos redondea a centavos y no toca montos en pesos", () => {
+  assert.equal(aPesos(967.44, 19.9158), 19267.34);
+  assert.equal(aPesos(1.005, 1), 1.005);
+  assert.equal(aPesos(0.5, 0.01), 0.01);
+});
+
+// Las pruebas en PGlite de la migración de moneda extranjera corren junto a estas: el script `npm test` ya roza el
+// límite de 8191 caracteres de cmd.exe en Windows y una entrada más lo rompe.
+await import("../../tests/facturasMonedaExtranjera.test.mjs");

@@ -3,11 +3,13 @@ import { Aviso } from "@/components/Aviso";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
 import { ESTADOS_FACTURA, NOMBRE_ESTADO_FACTURA, nombreEstadoFactura, nombreFactura, vencida, type EstadoFactura } from "@/lib/compras/facturas";
+import { textoMonedaOriginal } from "@/lib/compras/cfdi";
 import { puedeEditarCompras } from "@/lib/roles";
 import { leerTodo } from "@/lib/ventas/paginar";
 
 type Factura = {
   id: string; uuid: string | null; origen: "cfdi" | "manual"; serie: string | null; folio: string | null; tipo: "ingreso" | "egreso"; fecha_emision: string; total: number; saldo: number;
+  moneda: string; tipo_cambio: number; total_moneda: number | null;
   estado: EstadoFactura; vence_el: string; revisada: boolean; proveedor_id: string; uuid_relacionado: string | null;
   proveedores: { razon_social: string; nombre_comercial: string | null } | null;
 };
@@ -18,7 +20,7 @@ export default async function Facturas({ searchParams }: { searchParams: Promise
   const hoy = hoyCalendarioMX();
   const [facturas, { data: empresa }, { data: proveedores }] = await Promise.all([
     leerTodo<Factura>((d, h) => supabase.from("facturas_saldo")
-      .select("id, uuid, origen, serie, folio, tipo, fecha_emision, total, saldo, estado, vence_el, revisada, proveedor_id, uuid_relacionado, proveedores(razon_social, nombre_comercial)")
+      .select("id, uuid, origen, serie, folio, tipo, fecha_emision, total, saldo, moneda, tipo_cambio, total_moneda, estado, vence_el, revisada, proveedor_id, uuid_relacionado, proveedores(razon_social, nombre_comercial)")
       .order("vence_el").order("id").range(d, h).returns<Factura[]>()),
     supabase.from("empresa").select("rfc, razon_social").maybeSingle<{ rfc: string; razon_social: string }>(),
     supabase.from("proveedores").select("id, razon_social, nombre_comercial").order("razon_social").returns<{ id: string; razon_social: string; nombre_comercial: string | null }[]>(),
@@ -78,7 +80,7 @@ export default async function Facturas({ searchParams }: { searchParams: Promise
                 </div>
               </div>
               <dl className="tarjeta-datos">
-                <dt>Total</dt><dd>{pesos(f.total)}{f.tipo === "ingreso" && Number(f.saldo) !== Number(f.total) ? ` · saldo ${pesos(f.saldo)}` : ""}</dd>
+                <dt>Total</dt><dd>{pesos(f.total)}{textoMonedaOriginal(f) ? ` · ${textoMonedaOriginal(f)}` : ""}{f.tipo === "ingreso" && Number(f.saldo) !== Number(f.total) ? ` · saldo ${pesos(f.saldo)}` : ""}</dd>
                 {f.tipo === "ingreso" && <><dt>Vence</dt><dd>{fechaTexto(f.vence_el)}{atrasada ? " · vencida" : ""}</dd></>}
                 <dt>Emitida</dt><dd>{fechaTexto(f.fecha_emision)}{f.revisada ? " · revisada" : ""}</dd>
                 {f.tipo === "egreso" && f.uuid_relacionado && !uuids.has(f.uuid_relacionado) && <><dt>Aviso</dt><dd>Aún no se sube la factura que corrige</dd></>}
