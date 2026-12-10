@@ -17,6 +17,7 @@ import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
 import { nombreFactura, vencida, type EstadoFactura } from "@/lib/compras/facturas";
 import { fechaDePago, grupoPorPagar, pagadoDelMes, resumenPagos } from "@/lib/compras/pagos";
 import { NOMBRE_FORMA_PAGO, type FormaPago } from "@/lib/compras/proveedores";
+import { textoMonedaOriginal } from "@/lib/compras/cfdi";
 import { puedeEditarCompras } from "@/lib/roles";
 import { leerTodo } from "@/lib/ventas/paginar";
 import { CalendarioPagos, type FacturaDelDia } from "./CalendarioPagos";
@@ -27,7 +28,7 @@ import { diasDePago } from "../servidor";
 import { FormComplementos } from "./FormComplementos";
 
 type Factura = {
-  rfc_receptor:string; id: string; uuid: string | null; uuid_manual:string|null; pdf_ruta:string|null; xml_ruta:string|null; serie: string | null; folio: string | null; saldo: number; vence_el: string; pago_programado_el: string | null;
+  rfc_receptor:string; id: string; uuid: string | null; uuid_manual:string|null; pdf_ruta:string|null; xml_ruta:string|null; serie: string | null; folio: string | null; saldo: number; moneda: string; tipo_cambio: number; total_moneda: number | null; vence_el: string; pago_programado_el: string | null;
   pago_programado_forma:FormaPago|null; estado: EstadoFactura; proveedor_id: string; sucursal_id: string | null; falta_complemento: boolean;
   proveedores: { razon_social: string; nombre_comercial: string | null } | null;
 };
@@ -43,7 +44,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const hoy = hoyCalendarioMX();
   const [facturasLeidas, pagos, ligas, { data: proveedores }, { data: sucursales }, { data: conComplemento }, aplicacionesMes] = await Promise.all([
     leerTodo<Factura>((d, h) => supabase.from("facturas_saldo")
-      .select("rfc_receptor, id, uuid, uuid_manual, pdf_ruta, xml_ruta, serie, folio, saldo, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, sucursal_id, falta_complemento, proveedores(razon_social, nombre_comercial)")
+      .select("rfc_receptor, id, uuid, uuid_manual, pdf_ruta, xml_ruta, serie, folio, saldo, moneda, tipo_cambio, total_moneda, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, sucursal_id, falta_complemento, proveedores(razon_social, nombre_comercial)")
       .eq("tipo", "ingreso").in("estado", ["por_pagar", "parcial"]).order("vence_el").order("id").range(d, h).returns<Factura[]>()),
     leerTodo<Pago>((d, h) => supabase.from("pagos").select("id, fecha, monto, forma, referencia, anulado_en, proveedores(razon_social, nombre_comercial)")
       .gte("fecha", `${hoy.slice(0, 7)}-01`).order("fecha", { ascending: false }).order("id").range(d, h).returns<Pago[]>()),
@@ -52,7 +53,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     supabase.from("sucursales").select("id, nombre").order("nombre").returns<{ id: string; nombre: string }[]>(),
     // Falta complemento: cualquier estado (lo normal es una PPD ya pagada completa).
     supabase.from("facturas_saldo")
-      .select("rfc_receptor, id, uuid, uuid_manual, pdf_ruta, xml_ruta, serie, folio, saldo, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, sucursal_id, falta_complemento, proveedores(razon_social, nombre_comercial)")
+      .select("rfc_receptor, id, uuid, uuid_manual, pdf_ruta, xml_ruta, serie, folio, saldo, moneda, tipo_cambio, total_moneda, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, sucursal_id, falta_complemento, proveedores(razon_social, nombre_comercial)")
       .eq("falta_complemento", true).order("vence_el").returns<Factura[]>(),
     // Lo aplicado en el mes, para que "Pagado este mes" respete los filtros.
     leerTodo<Aplicacion>((d, h) => supabase.from("pago_aplicaciones")
@@ -161,6 +162,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
             {vencida(f, hoy) && <span className="insignia" data-tono="peligro">Vencida</span>}
             {f.estado === "parcial" && <span className="insignia" data-tono="info">Abonada</span>}
             {f.falta_complemento && <span className="insignia" data-tono="aviso">Falta complemento</span>}
+            {textoMonedaOriginal(f) && <span className="insignia" data-tono="info">{textoMonedaOriginal(f)}</span>}
           </span>
           <strong className="pagos-renglon-monto">{pesos(f.saldo)}</strong>
           <span className="pagos-renglon-accion">{edita && Number(f.saldo) > 0 && <Link className="boton boton-secundario boton-compacto" href={`/compras/pagos/nuevo?proveedor=${f.proveedor_id}&factura=${f.id}`}>Registrar pago</Link>}</span>

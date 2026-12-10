@@ -7,6 +7,7 @@ import { obtenerPerfil } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
 import { nombreFactura, type EstadoFactura } from "@/lib/compras/facturas";
 import { diaDePagoSugerido, NOMBRE_DIA, proximoDiaDePago, textoDia } from "@/lib/compras/diasPago";
+import { textoMonedaOriginal } from "@/lib/compras/cfdi";
 import { agruparPorDiaDePago } from "@/lib/compras/pagos";
 import { leerRazonesSociales } from "@/lib/compras/razonesSociales";
 import { subtotalesPorRazon } from "@/lib/compras/subtotalRazon";
@@ -17,7 +18,7 @@ import { diasDePago } from "../../servidor";
 import { programarPagos } from "../acciones";
 
 type Factura = {
-  id: string; rfc_receptor: string; uuid: string | null; serie: string | null; folio: string | null; saldo: number; vence_el: string; pago_programado_el: string | null;
+  id: string; rfc_receptor: string; uuid: string | null; serie: string | null; folio: string | null; saldo: number; moneda: string; tipo_cambio: number; total_moneda: number | null; vence_el: string; pago_programado_el: string | null;
   pago_programado_forma:FormaPago|null; estado: EstadoFactura; proveedor_id: string; proveedores: { razon_social: string; nombre_comercial: string | null } | null;
 };
 
@@ -29,7 +30,7 @@ export default async function ProgramarPagos({ searchParams }: { searchParams: P
   const [dias, facturas, { data: proveedores }, razones] = await Promise.all([
     diasDePago(supabase),
     leerTodo<Factura>((d, h) => supabase.from("facturas_saldo")
-      .select("id, rfc_receptor, uuid, serie, folio, saldo, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, proveedores(razon_social, nombre_comercial)")
+      .select("id, rfc_receptor, uuid, serie, folio, saldo, moneda, tipo_cambio, total_moneda, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, proveedores(razon_social, nombre_comercial)")
       .eq("tipo", "ingreso").in("estado", ["por_pagar", "parcial"]).order("vence_el").order("id").range(d, h).returns<Factura[]>()),
     supabase.from("proveedores").select("id, razon_social, nombre_comercial").order("razon_social").returns<{ id: string; razon_social: string; nombre_comercial: string | null }[]>(),
     leerRazonesSociales(supabase),
@@ -77,7 +78,7 @@ export default async function ProgramarPagos({ searchParams }: { searchParams: P
                     <span>Vence {fechaTexto(f.vence_el)}</span>
                     <span>Forma prevista: {f.pago_programado_forma?NOMBRE_FORMA_PAGO[f.pago_programado_forma]:"Por definir"}</span>
                     <span>{f.atrasada ? "Vencida" : f.tarde ? "Se pagaría después de vencer" : f.programada ? "Programada" : "Sugerida"}{f.programada && (f.atrasada || f.tarde) ? " · programada" : ""}</span>
-                    <span>{pesos(f.saldo)}</span>
+                    <span>{pesos(f.saldo)}{textoMonedaOriginal(f) ? ` · ${textoMonedaOriginal(f)}` : ""}</span>
                   </div>
                 </li>
               ))}
