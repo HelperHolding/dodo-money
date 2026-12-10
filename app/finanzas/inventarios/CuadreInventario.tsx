@@ -21,7 +21,8 @@ export function CuadreInventario({ r, mes }: { r: ResultadoCuadre; mes: string }
   const comprados = filas.filter((f) => !f.semielaborado && !f.revisar), semi = filas.filter((f) => f.semielaborado), revisar = filas.filter((f) => !f.semielaborado && f.revisar);
   const faltantes = comprados.filter((f) => (f.leakagePesos ?? 0) > 0).slice(0, 3);
   const negativos = comprados.filter((f) => (f.leakagePesos ?? 0) < 0);
-  const bajas = filas.filter((f) => f.bajasInsumo + f.bajasProducto > 0).sort((a, b) => (b.bajasPesos ?? 0) - (a.bajasPesos ?? 0));
+  // Igual que el total de write-offs: sin los insumos por revisar (su unidad en Dodo IS no permite valuarlos).
+  const bajas = filas.filter((f) => !f.revisar && f.bajasInsumo + f.bajasProducto > 0).sort((a, b) => (b.bajasPesos ?? 0) - (a.bajasPesos ?? 0));
   const pct = t.real > 0 ? t.faltante / t.real : null;
   return (
     <div className="akton">
