@@ -33,8 +33,9 @@ export type RevisionGuardada = Omit<Revision, "renglones">;
  * del cron), se trae de Dodo IS alrededor del cambio de mes y se guarda.
  */
 export async function revisionesConCierres(supabase: SupabaseClient, sucursal: { id: string; dodois_unit_id: string }, meses: readonly string[]): Promise<{ lista: RevisionGuardada[] } | { error: string }> {
-  const leer = () => supabase.from("inventarios_dodo").select("id, terminado_en, modificado_en, plantilla")
-    .eq("sucursal_id", sucursal.id).order("terminado_en").returns<RevisionGuardada[]>();
+  // `vez` cambia el filtro: Next deduplica consultas GET idénticas dentro del mismo render y la segunda lectura no vería lo recién guardado.
+  const leer = (vez = 0) => supabase.from("inventarios_dodo").select("id, terminado_en, modificado_en, plantilla")
+    .eq("sucursal_id", sucursal.id).gte("terminado_en", `${2000 - vez}-01-01T00:00:00`).order("terminado_en").returns<RevisionGuardada[]>();
   let { data: lista, error } = await leer();
   if (error) return { error: error.message };
   const faltan = meses.filter((m) => !cierreDelMes(lista ?? [], m));
@@ -50,7 +51,7 @@ export async function revisionesConCierres(supabase: SupabaseClient, sucursal: {
       if (filas.length) {
         const { error: e } = await crearClienteAdmin().from("inventarios_dodo").upsert(filas, { onConflict: "id" });
         if (e) return { error: e.message };
-        ({ data: lista, error } = await leer());
+        ({ data: lista, error } = await leer(1));
         if (error) return { error: error.message };
       }
     } catch (e) {

@@ -115,3 +115,22 @@ test("datos que no cuadran quedan para revisar y fuera de los totales: sin movim
   assert.equal(t.faltante, de("Mozzarella").leakagePesos);
   assert.equal(filas[0].nombre, "Mozzarella");
 });
+test("valor desproporcionado (unidad mal en Dodo IS): a revisar y fuera de inventario, leakage y write-offs", () => {
+  const filas = cuadrarInventario({
+    inicial: [{ id: "old", nombre: "Peperoni (old)", unidad: "Quantity", cantidad: 15_920 }, { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 20 }],
+    final: [{ id: "old", nombre: "Peperoni (old)", unidad: "Quantity", cantidad: 16_622 }, { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 10 }],
+    entradas: [{ id: "moz", nombre: "Mozzarella", unidad: "Kilogram", cantidad: 100, importeSinIva: 16_000 }],
+    consumos: [
+      { id: "old", nombre: "Peperoni (old)", unidad: "Quantity", tipo: "Sale", cantidad: 26_779.7, costoSinIva: 23_600_000 },
+      { id: "moz", nombre: "Mozzarella", unidad: "Kilogram", tipo: "Sale", cantidad: 100, costoSinIva: 16_000 },
+    ],
+    bajas: [{ id: "old", nombre: "Peperoni (old)", unidad: "Quantity", cantidad: 200, origen: "producto" }],
+    comprados: new Set(["old", "moz"]),
+  });
+  const old = filas.find((f) => f.nombre === "Peperoni (old)")!;
+  assert.match(old.revisar!, /desproporcionado/);
+  const t = totalesCuadre(filas);
+  assert.equal(t.valorFinal, 1_600);
+  assert.equal(t.bajas, 0);
+  assert.equal(t.faltante, 1_600);
+});

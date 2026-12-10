@@ -46,6 +46,8 @@ export type RenglonCuadre = {
   avisos: string[];
 };
 
+/** Ningún insumo de una pizzería mueve tanto en un mes: arriba de esto la unidad está mal en Dodo IS. */
+export const VALOR_MAXIMO = 500_000;
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const norm = (id: string) => id.trim().toLowerCase();
@@ -102,6 +104,7 @@ export function cuadrarInventario(p: {
       if (f.entradas === 0 && f.explicado === 0) f.revisar = "Sin entradas ni consumo en el periodo: el conteo cambió solo (¿insumo dado de baja o mal capturado?)";
       else if (f.explicado > 3 * Math.max(disponible, 0.001) && f.explicado > 1) f.revisar = "El consumo teórico es más de 3 veces lo que había: revisa la receta o la unidad del insumo en Dodo IS";
       else if (f.real > 3 * Math.max(f.explicado, 0.001) && f.real > 1) f.revisar = "Salió más de 3 veces lo que explica el consumo: revisa la unidad de las entradas o del conteo en Dodo IS";
+      else if (f.costo !== null && f.costo * Math.max(Math.abs(f.inicial), Math.abs(f.final), f.entradas, f.explicado) > VALOR_MAXIMO) f.revisar = "Valor desproporcionado para un solo insumo (más de $500,000): revisa la unidad del insumo en Dodo IS";
       else if (f.leakage < 0) f.avisos.push("Salió más de lo que había: faltan entradas o el conteo está mal");
     }
     for (const k2 of ["inicial", "final"] as const) if (f[k2] !== null) f[k2] = r3(f[k2]!);
@@ -125,7 +128,7 @@ export function totalesCuadre(filas: readonly RenglonCuadre[]) {
     faltante: sumC((x) => (x.leakagePesos !== null && x.leakagePesos > 0 ? x.leakagePesos : 0)),
     sobrante: sumC((x) => (x.leakagePesos !== null && x.leakagePesos < 0 ? x.leakagePesos : 0)),
     neto: r2(comprados.reduce((t, x) => t + (x.leakagePesos ?? 0), 0)),
-    bajas: sum((x) => x.bajasPesos),
+    bajas: sumC((x) => x.bajasPesos) + r2(filas.filter((x) => x.semielaborado).reduce((t, x) => t + (x.bajasPesos ?? 0), 0)),
     real: r2(comprados.reduce((t, x) => t + (x.real !== null && x.costo !== null ? x.real * x.costo : 0), 0)),
     valorFinal: sum((x) => (!x.revisar && x.final !== null && x.costo !== null ? x.final * x.costo : null)),
     revisar: filas.filter((x) => x.revisar).length,
