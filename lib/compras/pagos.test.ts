@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta } from "./pagos.ts";
+import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta, leerMonto, pestanaDe, formaInicial, aplicacionesMarcadas } from "./pagos.ts";
 
 const f = (id: string, saldo: number, vence_el: string, pago_programado_el: string | null = null): PorPagar =>
   ({ id, saldo, vence_el, pago_programado_el, estado: "por_pagar" });
@@ -167,4 +167,47 @@ test("textoCuenta: banco y terminación, o null si falta algo", () => {
   assert.equal(textoCuenta({ cuenta_banco: "BBVA", cuenta_terminacion: "1234" }), "BBVA ••1234");
   assert.equal(textoCuenta({ cuenta_banco: "BBVA", cuenta_terminacion: null }), null);
   assert.equal(textoCuenta({ cuenta_banco: null, cuenta_terminacion: "1234" }), null);
+});
+
+test("leerMonto: formatos mexicanos válidos y ambiguos", () => {
+  assert.equal(leerMonto("1,000.50"), 1000.5);
+  assert.equal(leerMonto("$1,000.50"), 1000.5);
+  assert.equal(leerMonto(" 1000.5 "), 1000.5);
+  assert.equal(leerMonto("250"), 250);
+  assert.equal(leerMonto("1.000,50"), null);
+  assert.equal(leerMonto("12,34"), null);
+  assert.equal(leerMonto("1.234"), null);
+  assert.equal(leerMonto(""), null);
+  assert.equal(leerMonto("abc"), null);
+});
+
+test("pestanaDe: cada factura vive en una sola pestaña", () => {
+  const f = (vence_el: string, pago_programado_el: string | null) => ({ id: "x", saldo: 1, estado: "por_pagar" as const, vence_el, pago_programado_el });
+  const hoy = "2026-12-11";
+  assert.equal(pestanaDe(f("2026-12-20", "2026-12-11"), hoy), "hoy");
+  assert.equal(pestanaDe(f("2026-12-01", "2026-12-11"), hoy), "hoy"); // vencida pero programada hoy: se paga hoy
+  assert.equal(pestanaDe(f("2026-12-01", null), hoy), "vencido");
+  assert.equal(pestanaDe(f("2026-12-20", "2026-12-05"), hoy), "vencido"); // su día programado ya pasó
+  assert.equal(pestanaDe(f("2026-12-20", null), hoy), "proximos");
+  assert.equal(pestanaDe(f("2026-12-01", "2026-12-18"), hoy), "vencido"); // vencida, aunque se reprogramó
+});
+
+test("formaInicial: la habitual del proveedor", () => {
+  assert.equal(formaInicial("tarjeta"), "tarjeta");
+  assert.equal(formaInicial("efectivo"), "boveda_acumulado");
+  assert.equal(formaInicial("cheque"), "transferencia");
+  assert.equal(formaInicial(null), "transferencia");
+});
+
+test("aplicacionesMarcadas: saldo completo por defecto y otra cantidad validada", () => {
+  const fs = [{ id: "a", saldo: 1000 }, { id: "b", saldo: 250.5 }];
+  assert.deepEqual(aplicacionesMarcadas(fs, new Set(["a", "b"]), {}), {
+    aplicaciones: [{ factura_id: "a", monto: 1000 }, { factura_id: "b", monto: 250.5 }], total: 1250.5, error: null,
+  });
+  assert.deepEqual(aplicacionesMarcadas(fs, new Set(["a"]), { a: "400" }).total, 400);
+  assert.match(aplicacionesMarcadas(fs, new Set(["a"]), { a: "1,500" }).error ?? "", /no puede pasar de su saldo/);
+  assert.match(aplicacionesMarcadas(fs, new Set(["a"]), { a: "1.000,50" }).error ?? "", /Escribe la cantidad/);
+  assert.match(aplicacionesMarcadas(fs, new Set(), {}).error ?? "", /Marca al menos una factura/);
+  // Otra cantidad de una factura desmarcada no cuenta.
+  assert.equal(aplicacionesMarcadas(fs, new Set(["b"]), { a: "10" }).total, 250.5);
 });
