@@ -208,6 +208,8 @@ test("aplicacionesMarcadas: saldo completo por defecto y otra cantidad validada"
   assert.match(aplicacionesMarcadas(fs, new Set(["a"]), { a: "1,500" }).error ?? "", /no puede pasar de su saldo/);
   assert.match(aplicacionesMarcadas(fs, new Set(["a"]), { a: "1.000,50" }).error ?? "", /Escribe la cantidad/);
   assert.match(aplicacionesMarcadas(fs, new Set(), {}).error ?? "", /Marca al menos una factura/);
+  // Id marcado que ya no existe (p. ej. factura pagada tras refrescar): no debe quedar en silencio.
+  assert.match(aplicacionesMarcadas([{ id: "a", saldo: 10 }], new Set(["zzz"]), {}).error ?? "", /Marca al menos una factura/);
   // Otra cantidad de una factura desmarcada no cuenta.
   assert.equal(aplicacionesMarcadas(fs, new Set(["b"]), { a: "10" }).total, 250.5);
 });

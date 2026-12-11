@@ -191,6 +191,6 @@ export function aplicacionesMarcadas(
     if (centavos(monto) > centavos(f.saldo)) { error ??= `Lo aplicado a una factura no puede pasar de su saldo (${pesosTexto(centavos(f.saldo))}).`; continue; }
     aplicaciones.push({ factura_id: f.id, monto });
   }
-  if (!marcadas.size) error = "Marca al menos una factura.";
+  if (!aplicaciones.length && !error) error = "Marca al menos una factura.";
   return { aplicaciones, total: aplicaciones.reduce((s, a) => s + centavos(a.monto), 0) / 100, error };
 }
