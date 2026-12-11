@@ -147,3 +147,8 @@ export function programacionTrasAbono(programadaEl: string | null, fechaPago: st
 export function formaParaResto(formaActual: string | null, origen: string) {
   return formaActual ?? (origen === "transferencia" || origen === "tarjeta" ? origen : "efectivo");
 }
+
+/** Cuenta desde la que paga una razón social, como se muestra y se guarda en el pago: «BBVA ••1234». */
+export function textoCuenta(r: { cuenta_banco: string | null; cuenta_terminacion: string | null }): string | null {
+  return r.cuenta_banco && r.cuenta_terminacion ? `${r.cuenta_banco} ••${r.cuenta_terminacion}` : null;
+}

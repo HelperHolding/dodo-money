@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto } from "./pagos.ts";
+import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta } from "./pagos.ts";
 
 const f = (id: string, saldo: number, vence_el: string, pago_programado_el: string | null = null): PorPagar =>
   ({ id, saldo, vence_el, pago_programado_el, estado: "por_pagar" });
@@ -161,4 +161,10 @@ test("forma prevista del resto: la que tenía la factura; si no, la del abono", 
   assert.equal(formaParaResto(null, "boveda_acumulado"), "efectivo");
   assert.equal(formaParaResto(null, "ventas"), "efectivo");
   assert.equal(formaParaResto(null, "boveda"), "efectivo");
+});
+
+test("textoCuenta: banco y terminación, o null si falta algo", () => {
+  assert.equal(textoCuenta({ cuenta_banco: "BBVA", cuenta_terminacion: "1234" }), "BBVA ••1234");
+  assert.equal(textoCuenta({ cuenta_banco: "BBVA", cuenta_terminacion: null }), null);
+  assert.equal(textoCuenta({ cuenta_banco: null, cuenta_terminacion: "1234" }), null);
 });
