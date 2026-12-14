@@ -14,3 +14,10 @@ export async function editarSucursalesRazon(fd:FormData){
  if(error)volver(ruta,'error',error.message.includes('editar_sucursales_razon_social')?'Falta correr la migración 20261118120000_editar_sucursales_razon_social en Supabase.':error.message);
  revalidatePath('/compras','layout');volver(ruta,'ok','Sucursales actualizadas.');
 }
+/** Banco y últimos 4 dígitos de la cuenta desde la que paga la razón social; queda en su historial con el motivo. */
+export async function editarCuentaRazon(fd:FormData){
+ const ruta='/compras/razones-sociales',db=await clienteAdmin(ruta);
+ const {error}=await db.rpc('editar_cuenta_razon_social',{p_rfc:String(fd.get('rfc')??''),p_banco:String(fd.get('banco')??''),p_terminacion:String(fd.get('terminacion')??''),p_motivo:String(fd.get('motivo')??'')});
+ if(error)volver(ruta,'error',error.message.includes('editar_cuenta_razon_social')?'Falta correr la migración 20261211120000_pagos_razon_social en Supabase.':error.message);
+ revalidatePath('/compras','layout');volver(ruta,'ok','Cuenta de pagos actualizada.');
+}

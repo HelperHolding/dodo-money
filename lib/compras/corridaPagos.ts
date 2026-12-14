@@ -48,7 +48,7 @@ const editable:EstiloFila={fondo:'FFF2CC',texto:'0000FF'};
 const moneda=(valor:number):Celda=>({valor,formato:'pesos'});
 const formula=(formula:string,resultado:number|string,formato:'pesos'|'general'='pesos'):Celda=>({formula,resultado,formato});
 export function urlCalendarioCorrida(f:FiltroCorrida){
- const q=new URLSearchParams({desde:f.desde,hasta:f.hasta});
+ const q=new URLSearchParams({desde:f.desde,hasta:f.hasta,pestana:'calendario'});
  for(const k of ['proveedor','sucursal','empresa','complemento'] as const)if(f[k])q.set(k,f[k]!);
  return `${ORIGEN_PUBLICO}${BASE}/compras/pagos?${q}`;
 }

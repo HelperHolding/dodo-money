@@ -1,4 +1,5 @@
 import type { EstadoFactura } from "./facturas";
+import type { FormaPago } from "./proveedores";
 
 export type PorPagar = { id: string; saldo: number; vence_el: string; pago_programado_el: string | null; estado: EstadoFactura; pago_sugerido_el?: string | null };
 
@@ -146,4 +147,58 @@ export function programacionTrasAbono(programadaEl: string | null, fechaPago: st
 /** Forma prevista para liquidar el resto: la que ya tenía la factura; si no, la del abono (efectivo si salió de caja o bóveda). */
 export function formaParaResto(formaActual: string | null, origen: string) {
   return formaActual ?? (origen === "transferencia" || origen === "tarjeta" ? origen : "efectivo");
+}
+
+/** Cuenta desde la que paga una razón social, como se muestra y se guarda en el pago: «BBVA ••1234». */
+export function textoCuenta(r: { cuenta_banco: string | null; cuenta_terminacion: string | null }): string | null {
+  return r.cuenta_banco && r.cuenta_terminacion ? `${r.cuenta_banco} ••${r.cuenta_terminacion}` : null;
+}
+
+/** Monto escrito a mano: «1,000.50», «$1,000.50», «1000.5». Null si está vacío o es ambiguo («1.000,50», «12,34»). */
+export function leerMonto(texto: string): number | null {
+  const t = String(texto ?? "").replace(/[$\s]/g, "");
+  if (!/^(\d{1,3}(,\d{3})+|\d+)(\.\d{1,2})?$/.test(t)) return null;
+  if (/^\d+\.\d{3}$/.test(t)) return null;
+  return Math.round(Number(t.replace(/,/g, "")) * 100) / 100;
+}
+
+export type Pestana = "hoy" | "vencido" | "proximos";
+
+/** Hoy: su día de pago es hoy (aunque esté vencida). Vencido: ya venció o su día de pago pasó. Próximos: el resto. */
+export function pestanaDe(f: PorPagar, hoy: string): Pestana {
+  const dia = fechaDePago(f);
+  if (dia === hoy) return "hoy";
+  if (dia < hoy || f.vence_el < hoy) return "vencido";
+  return "proximos";
+}
+
+/** Origen propuesto al abrir el pago: la forma habitual del proveedor (efectivo = bóveda; cheque y sin dato = transferencia). */
+export function formaInicial(habitual: FormaPago | null | undefined): "transferencia" | "tarjeta" | "boveda_acumulado" {
+  return habitual === "tarjeta" ? "tarjeta" : habitual === "efectivo" ? "boveda_acumulado" : "transferencia";
+}
+
+/** Lo que se aplica a cada factura marcada: su saldo, o la otra cantidad escrita. El total nunca se teclea. */
+export function aplicacionesMarcadas(
+  facturas: readonly { id: string; saldo: number }[], marcadas: ReadonlySet<string>, otraCantidad: Readonly<Record<string, string>>,
+): { aplicaciones: { factura_id: string; monto: number }[]; total: number; error: string | null } {
+  const aplicaciones: { factura_id: string; monto: number }[] = [];
+  let error: string | null = null;
+  for (const f of facturas) {
+    if (!marcadas.has(f.id)) continue;
+    const escrito = otraCantidad[f.id];
+    const monto = escrito === undefined ? Number(f.saldo) : leerMonto(escrito);
+    if (monto === null || monto <= 0) { error ??= "Escribe la cantidad a pagar con números, por ejemplo 1,250.50."; continue; }
+    if (centavos(monto) > centavos(f.saldo)) { error ??= `Lo aplicado a una factura no puede pasar de su saldo (${pesosTexto(centavos(f.saldo))}).`; continue; }
+    aplicaciones.push({ factura_id: f.id, monto });
+  }
+  if (!aplicaciones.length && !error) error = "Marca al menos una factura.";
+  return { aplicaciones, total: aplicaciones.reduce((s, a) => s + centavos(a.monto), 0) / 100, error };
+}
+
+/** Lo que falta para un pago por transferencia o tarjeta (la base lo vuelve a revisar con los mismos mensajes). */
+export function faltaParaBanco(d: { origen: string; historico: boolean; referencia: string; comprobante: boolean }): string | null {
+  if (d.historico || (d.origen !== "transferencia" && d.origen !== "tarjeta")) return null;
+  if (!d.comprobante) return "Adjunta el comprobante de la transferencia o del cargo.";
+  if (d.referencia.trim().length < 3) return "Escribe la referencia o clave de rastreo.";
+  return null;
 }

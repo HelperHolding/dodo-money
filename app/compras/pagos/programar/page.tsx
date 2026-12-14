@@ -16,6 +16,7 @@ import { puedeEditarCompras } from "@/lib/roles";
 import { leerTodo } from "@/lib/ventas/paginar";
 import { diasDePago } from "../../servidor";
 import { programarPagos } from "../acciones";
+import { MarcarTodas } from "./MarcarTodas";
 
 type Factura = {
   id: string; rfc_receptor: string; uuid: string | null; serie: string | null; folio: string | null; saldo: number; moneda: string; tipo_cambio: number; total_moneda: number | null; vence_el: string; pago_programado_el: string | null;
@@ -70,7 +71,7 @@ export default async function ProgramarPagos({ searchParams }: { searchParams: P
                 <li key={f.id} className="fila" data-alerta={f.atrasada || f.tarde ? "si" : undefined}>
                   <div className="fila-nombre">
                     {edita
-                      ? <label><input type="checkbox" name="factura" value={f.id} defaultChecked={!f.programada} aria-label={`${nombreProveedor(f)} ${nombreFactura(f)} ${pesos(f.saldo)}`} /> <strong>{nombreProveedor(f)}</strong></label>
+                      ? <label><input type="checkbox" name="factura" value={f.id} data-grupo={g.dia} aria-label={`${nombreProveedor(f)} ${nombreFactura(f)} ${pesos(f.saldo)}`} /> <strong>{nombreProveedor(f)}</strong></label>
                       : <strong>{nombreProveedor(f)}</strong>}
                     <small><Link href={`/compras/facturas/${f.id}`}>{nombreFactura(f)}</Link></small>
                   </div>
@@ -85,6 +86,7 @@ export default async function ProgramarPagos({ searchParams }: { searchParams: P
             </ul>
             {edita && (
               <div className="acciones">
+                <MarcarTodas grupo={g.dia} />
                 <label htmlFor={`dia-${g.dia}`} className="etiqueta">Programar las marcadas para</label>
                 <input id={`dia-${g.dia}`} name="dia" type="date" min={hoy} defaultValue={g.dia < hoy ? hoy : g.dia} required />
                 <label htmlFor={`forma-${g.dia}`} className="etiqueta">Forma de pago prevista</label>

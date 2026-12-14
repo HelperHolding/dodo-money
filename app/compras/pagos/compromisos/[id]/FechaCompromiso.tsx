@@ -2,6 +2,7 @@ import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { ESTADO_PAGO, ESTADO_SERVICIO, estadoPago, servicioSinComprobar, type FechaCompromiso } from "@/lib/compras/compromisos";
 import { fechaTexto, pesos } from "@/lib/formato";
+import { BotonEnviar } from "@/components/BotonEnviar";
 import { comprobarServicio, ligarFactura, omitirFecha, subirEvidencia } from "../acciones";
 
 type Factura = { id: string; nombre: string; saldo: number };
@@ -28,14 +29,15 @@ export function TarjetaFecha({ f, compromiso, fechaPago, hoy, edita, requiere, f
       {edita && <>
         {estado !== "omitida" && <details><summary>{conFactura ? "Cambiar o quitar factura" : "Ligar factura"}</summary>
           <form action={ligarFactura} className="formulario">{ocultos}
-            <label className="campo">Factura del proveedor en esta sucursal<select name="factura_id" defaultValue=""><option value="">Ninguna (quitar)</option>{facturas.map((x) => <option key={x.id} value={x.id}>{x.nombre} · {pesos(x.saldo)}</option>)}</select></label>
+            <label className="campo">Factura del proveedor en esta sucursal<select name="factura_id" defaultValue="" required><option value="" disabled>Elige…</option>{facturas.map((x) => <option key={x.id} value={x.id}>{x.nombre} · {pesos(x.saldo)}</option>)}</select></label>
             <button className="boton" type="submit">Guardar</button>
           </form>
+          {conFactura && <form action={ligarFactura} className="formulario">{ocultos}<input type="hidden" name="factura_id" value="" /><BotonEnviar className="boton boton-secundario" confirmar="¿Quitar la factura ligada a esta fecha?">Quitar factura</BotonEnviar></form>}
           {!conFactura && <p className="saldo-nota">¿No hay factura? <Link href={nuevaFactura}>Capturar gasto sin CFDI</Link> y se liga solo.</p>}
         </details>}
         {requiere && estado !== "omitida" && <details><summary>Comprobar servicio</summary>
           <form action={comprobarServicio} className="formulario">{ocultos}
-            <label className="campo">¿Se hizo?<select name="servicio" defaultValue={f.servicio === "pendiente" ? "realizado" : f.servicio}><option value="realizado">Sí, se hizo</option><option value="no_realizado">No se hizo</option><option value="pendiente">Pendiente</option></select></label>
+            <label className="campo">¿Se hizo?<select name="servicio" required defaultValue={f.servicio === "pendiente" ? "" : f.servicio}><option value="" disabled>Elige…</option><option value="realizado">Sí, se hizo</option><option value="no_realizado">No se hizo</option><option value="pendiente">Pendiente</option></select></label>
             <label className="campo">Fecha en que se hizo<input type="date" name="servicio_fecha" max={hoy} defaultValue={f.servicio_fecha ?? hoy} /></label>
             <label className="campo">Qué se hizo o por qué no<textarea name="servicio_nota" maxLength={2000} defaultValue={f.servicio_nota ?? ""} /></label>
             <button className="boton" type="submit">Guardar</button>
