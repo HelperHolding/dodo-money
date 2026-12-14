@@ -53,7 +53,10 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   };
 
   return (
-    <form action={registrarPago} className="seccion formulario">
+    <form action={registrarPago} className="seccion formulario" onSubmit={(e) => {
+      // Enter en el paso 1 no registra: hace lo mismo que «Revisar y confirmar». Solo se envía desde el paso 2.
+      if (paso !== "confirmar") { e.preventDefault(); if (!sinCuenta && !r.error && e.currentTarget.reportValidity()) { setPaso("confirmar"); window.scrollTo({ top: 0 }); } }
+    }}>
       <input type="hidden" name="proveedor_id" value={proveedorId} />
       <input type="hidden" name="empresa" value={empresa.rfc} />
       <input type="hidden" name="solicitud" value={solicitud} />

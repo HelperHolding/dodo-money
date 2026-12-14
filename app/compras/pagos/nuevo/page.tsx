@@ -73,6 +73,8 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
             <option value="" disabled>Elige razón social…</option>
             {razones.map((e) => <option key={e.rfc} value={e.rfc}>{e.razon_social}</option>)}
           </select></div>
+        {factura && <input type="hidden" name="factura" value={factura} />}
+        {reserva && <input type="hidden" name="reserva" value={reserva} />}
         <button className="boton boton-secundario" type="submit">Ver sus facturas</button>
       </form>
       {elegido && (!hayAbiertas
