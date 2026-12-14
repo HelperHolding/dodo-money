@@ -30,7 +30,7 @@ Dato confirmado por Sebastián: **cada razón social paga desde una sola cuenta 
 - **Selector de razón social arriba**, obligatorio, como segmentos: «Master Sitru» | «Helper». La elección vive en
   la URL (`?empresa=RFC`); si no hay, se usa la principal. Debajo, una franja fija:
   «Pagas desde HELPER COMERCIALIZADORA MASTER · BBVA ••1234». Si la razón social no tiene cuenta configurada, la
-  franja lo dice en rojo, con un enlace a Parámetros, y los botones «Pagar» en transferencia quedan deshabilitados.
+  franja lo dice en rojo, con un enlace a Compras → Razones sociales, y los botones «Pagar» en transferencia quedan deshabilitados.
 - **KPIs**: se quedan los cuatro (Vencido, Esta semana, Próximos 30 días, Pagado este mes), filtrados por la razón
   social elegida.
 - **Tres pestañas: Hoy · Vencido · Próximos.** Cada factura vive en exactamente una:
@@ -72,15 +72,15 @@ razón social primero).
 ## C. Candados en la base de datos (migración nueva)
 
 1. `razones_sociales` gana `cuenta_banco text` y `cuenta_terminacion text check (~ '^[0-9]{4}$')`. Se edita en
-   Parámetros (solo admin) y se registra en `razones_sociales_historial`. La migración los deja vacíos; Sebastián
-   los captura en Parámetros después de correrla (no van datos bancarios en el repositorio).
+   Compras → Razones sociales (solo admin) y se registra en `razones_sociales_historial`. La migración los deja vacíos; Sebastián
+   los captura en Compras → Razones sociales después de correrla (no van datos bancarios en el repositorio).
 2. `pagos` gana `rfc_pagador text references razones_sociales(rfc)`.
 3. `registrar_pago_simple` (envoltura nueva, mismas firmas):
    - Todas las facturas aplicadas deben tener el mismo `rfc_receptor`; si no: «Un pago solo puede llevar facturas
      de una misma razón social.»
    - Guarda `rfc_pagador` = ese RFC.
    - Transferencia/tarjeta: `cuenta_origen` se arma en el servidor con la cuenta de esa razón social (se ignora la
-     que mande el navegador). Si la razón social no tiene cuenta: error «Configura la cuenta de … en Parámetros».
+     que mande el navegador). Si la razón social no tiene cuenta: error «Configura la cuenta de … en Compras → Razones sociales».
    - Transferencia/tarjeta: comprobante y referencia obligatorios; se rechaza una referencia ya usada por un pago
      activo del mismo proveedor («Esa referencia ya está en el pago del …»).
    - Doble registro: se rechaza un pago activo del mismo proveedor, misma fecha, mismo monto y mismas facturas
@@ -121,5 +121,5 @@ razón social primero).
 
 1. Migración + prueba SQL → Sebastián la corre y pasa «PRUEBAS OK».
 2. PR con pantalla principal, flujo de dos pasos y arreglos menores; se integra después del «PRUEBAS OK».
-3. Tras el despliegue, Sebastián captura banco y terminación de cada razón social en Parámetros; hasta entonces
+3. Tras el despliegue, Sebastián captura banco y terminación de cada razón social en Compras → Razones sociales; hasta entonces
    transferencia/tarjeta muestran el aviso de cuenta faltante.
