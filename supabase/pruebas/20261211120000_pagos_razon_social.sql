@@ -9,6 +9,10 @@ begin
  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='razones_sociales' and column_name='cuenta_terminacion') then raise exception 'FALLÓ: falta razones_sociales.cuenta_terminacion';end if;
  if not exists(select 1 from information_schema.columns where table_schema='public' and table_name='pagos' and column_name='rfc_pagador') then raise exception 'FALLÓ: falta pagos.rfc_pagador';end if;
  if has_function_privilege('authenticated','public.registrar_pago_simple_base(jsonb)','execute') then raise exception 'FALLÓ: la versión base sigue abierta a authenticated';end if;
+ if has_function_privilege('authenticated','public.registrar_pago(uuid,date,numeric,text,text,text,text,jsonb,text)','execute')
+  or has_function_privilege('authenticated','public.registrar_pago_con_origen(jsonb)','execute')
+  or has_function_privilege('authenticated','public.registrar_pago_boveda_acumulado(jsonb)','execute')
+  or has_function_privilege('authenticated','public.registrar_pago_ventas(jsonb)','execute') then raise exception 'FALLÓ: una función interna de pagos sigue abierta a authenticated';end if;
 
  -- Dos facturas abiertas de razones sociales distintas: el pago mixto se rechaza antes de crear nada.
  select f.id,f.proveedor_id into f1,p from public.facturas_saldo f where f.saldo>0 and f.tipo='ingreso' order by f.vence_el limit 1;

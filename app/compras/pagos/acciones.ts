@@ -51,7 +51,8 @@ const COMPROBANTE: Record<string, string> = {
 /** Las aplicaciones llegan como campos `aplicar_<factura_id>`; se revisan aquí y otra vez en la base. */
 export async function registrarPago(fd: FormData) {
   const proveedor = String(fd.get("proveedor_id") ?? "");
-  const ruta = `/compras/pagos/nuevo?proveedor=${proveedor}&empresa=${encodeURIComponent(String(fd.get("empresa") ?? ""))}`;
+  const contexto = (clave: string, campo: string) => { const v = String(fd.get(campo) ?? ""); return v ? `&${clave}=${encodeURIComponent(v)}` : ""; };
+  const ruta = `/compras/pagos/nuevo?proveedor=${encodeURIComponent(proveedor)}&empresa=${encodeURIComponent(String(fd.get("empresa") ?? ""))}${contexto("factura", "ctx_factura")}${contexto("reserva", "ctx_reserva")}`;
   const supabase = await clienteAdmin(ruta);
   const monto = leerMonto(String(fd.get("monto") ?? "")) ?? 0;
   const aplicaciones = [...fd.entries()]

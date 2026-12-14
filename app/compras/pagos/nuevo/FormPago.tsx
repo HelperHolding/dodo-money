@@ -30,7 +30,8 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   const pagables = facturas.filter((f) => !f.bloqueada);
   const unDocumento = origen === "boveda_acumulado" || origen === "ventas" || origen === "boveda" || historico;
   const inicial = reserva ? reserva.factura_id : preseleccion;
-  const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(inicial ? [inicial] : pagables.map((f) => f.id)));
+  // Si la factura de la preselección no está entre las pagables de esta razón social, se marcan todas en vez de ninguna.
+  const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(inicial && pagables.some((f) => f.id === inicial) ? [inicial] : pagables.map((f) => f.id)));
   const [otra, setOtra] = useState<Record<string, string>>(() => reserva
     ? { [reserva.factura_id]: String(Math.min(Number(reserva.pendiente), Number(pagables.find((f) => f.id === reserva.factura_id)?.saldo ?? 0))) } : {});
   // Efectivo, reserva e histórico pagan un solo documento: marcar uno desmarca los demás.
@@ -64,6 +65,9 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
       <input type="hidden" name="monto" value={String(r.total)} />
       {r.aplicaciones.map((a) => <input key={a.factura_id} type="hidden" name={`aplicar_${a.factura_id}`} value={String(a.monto)} />)}
       {reserva && origen === "boveda" && <input type="hidden" name="reserva" value={reserva.id} />}
+      {/* Contexto para recargar el formulario igual si el registro falla. */}
+      {preseleccion && <input type="hidden" name="ctx_factura" value={preseleccion} />}
+      {reservaInicial && <input type="hidden" name="ctx_reserva" value={reservaInicial} />}
 
       <div hidden={paso !== "revisar"} data-paso="revisar">
         <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>
@@ -131,7 +135,7 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
               </>)}
           <div className="campo"><label htmlFor="referencia">Referencia o clave de rastreo</label>
             <input id="referencia" name="referencia" required={banco || historico} minLength={banco || historico ? 3 : undefined} maxLength={200} /></div>
-          {!diaDePago && !historico && banco && (
+          {!diaDePago && !historico && (banco || origen === "boveda") && (
             <div className="campo"><label htmlFor="motivo_fuera_de_dia">Motivo del pago extraordinario</label>
               <input id="motivo_fuera_de_dia" name="motivo_fuera_de_dia" required placeholder="Ej. el proveedor corta el servicio" />
               <small>Los días de pago son: {dias.map((d) => NOMBRE_DIA[d].toLowerCase()).join(", ")}.</small></div>

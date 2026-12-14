@@ -49,3 +49,20 @@ test('pagar: una reserva de bóveda prellena el abono y ofrece fecha para el res
  assert.match(h,/Abono · quedan \$3,500\.00 por pagar\./);
  assert.match(h,/name="liquidar_resto"/);
 });
+test('pagar: una reserva en día que no es de pago pide el motivo extraordinario',()=>{
+ const reserva={id:'r1',factura_id:'f1',pendiente:2500,sucursal_id:'s1',sucursales:{nombre:'Zapopan'}};
+ const h=html({hoy:'2026-11-07',preseleccion:'f1',reservas:[reserva],reservaInicial:'r1'});
+ assert.match(h,/name="motivo_fuera_de_dia"/);
+ assert.ok(!html({hoy:'2026-11-06',preseleccion:'f1',reservas:[reserva],reservaInicial:'r1'}).includes('motivo_fuera_de_dia'));
+});
+test('pagar: la factura y la reserva viajan ocultas para recargar igual tras un error',()=>{
+ const reserva={id:'r1',factura_id:'f1',pendiente:2500,sucursal_id:'s1',sucursales:{nombre:'Zapopan'}};
+ const h=html({preseleccion:'f1',reservas:[reserva],reservaInicial:'r1'});
+ assert.match(h,/name="ctx_factura"[^>]*value="f1"|value="f1"[^>]*name="ctx_factura"/);
+ assert.match(h,/name="ctx_reserva"[^>]*value="r1"|value="r1"[^>]*name="ctx_reserva"/);
+ assert.ok(!html().includes('ctx_factura'));
+});
+test('pagar: si la factura preseleccionada no es pagable aquí, se marcan todas las pagables',()=>{
+ const h=html({preseleccion:'otra-razon'});
+ assert.match(h,/name="monto"[^>]*value="7500"|value="7500"[^>]*name="monto"/);
+});

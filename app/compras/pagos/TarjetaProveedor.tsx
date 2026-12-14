@@ -16,7 +16,7 @@ export function TarjetaProveedor({ grupo, empresa, edita, conPagar = true }: { g
         <h3>{grupo.proveedor}</h3>
         <span>{grupo.facturas.length} {grupo.facturas.length === 1 ? "factura" : "facturas"}</span>
         <strong>{pesos(grupo.total)}</strong>
-        {edita && conPagar && <Link className="boton boton-compacto" href={`/compras/pagos/nuevo?proveedor=${grupo.clave}&empresa=${empresa}`}>Pagar</Link>}
+        {edita && conPagar && <Link className="boton boton-compacto" href={`/compras/pagos/nuevo?proveedor=${grupo.clave}&empresa=${encodeURIComponent(empresa)}`}>Pagar</Link>}
       </header>
       <ul className="pagos-renglones">
         {grupo.facturas.map((f) => (

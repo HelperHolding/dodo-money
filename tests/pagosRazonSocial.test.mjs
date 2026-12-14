@@ -30,6 +30,11 @@ async function base(){
   values((p_datos->>'proveedor')::uuid,(p_datos->>'fecha')::date,(p_datos->>'monto')::numeric,p_datos->>'origen',p_datos->>'cuenta',p_datos->>'referencia',p_datos->>'comprobante',(p_datos->>'solicitud')::uuid,p_datos) returning id into v;
   insert into public.pago_aplicaciones(pago_id,factura_id,monto) select v,x.factura_id,x.monto from jsonb_to_recordset(p_datos->'aplicaciones') x(factura_id uuid,monto numeric);
   return v;end$$;
+ create function public.registrar_pago(p_proveedor uuid,p_fecha date,p_monto numeric,p_forma text,p_cuenta text,p_referencia text,p_comprobante text,p_aplicaciones jsonb,p_motivo text default null) returns uuid language sql as $$select null::uuid$$;
+ create function public.registrar_pago_con_origen(p_datos jsonb) returns uuid language sql as $$select null::uuid$$;
+ create function public.registrar_pago_boveda_acumulado(p_datos jsonb) returns uuid language sql as $$select null::uuid$$;
+ create function public.registrar_pago_ventas(p_datos jsonb) returns uuid language sql as $$select null::uuid$$;
+ grant execute on all functions in schema public to authenticated;
  -- Un pago anterior a la migración con facturas de una sola razón social y otro mezclado.
  insert into pagos(id,proveedor_id,fecha,monto,forma) values('00000000-0000-0000-0000-0000000000c1','${PROV}','2026-12-01',10,'transferencia'),('00000000-0000-0000-0000-0000000000c2','${PROV}','2026-12-01',20,'transferencia');
  insert into pago_aplicaciones(pago_id,factura_id,monto) values('00000000-0000-0000-0000-0000000000c1','${F_HELPER}',10),('00000000-0000-0000-0000-0000000000c2','${F_HELPER}',10),('00000000-0000-0000-0000-0000000000c2','${F_SITRU}',10);`);
@@ -112,5 +117,32 @@ test('editar la cuenta exige 4 dígitos y motivo',async()=>{
  try{
   await assert.rejects(db.query(`select public.editar_cuenta_razon_social('HCM260306B93','BBVA','12345','Cuenta nueva')`),/últimos 4 dígitos/);
   await assert.rejects(db.query(`select public.editar_cuenta_razon_social('HCM260306B93','BBVA','1234','no')`),/motivo/);
+ }finally{await db.close();}
+});
+
+test('histórico por banco: la cuenta sale de la razón social si está configurada; si no, queda la capturada',async()=>{
+ const db=await base();
+ try{
+  const h=(extra={})=>datos({historico:'true',origen:'tarjeta',fecha:'2026-12-01',...extra});
+  const sin=(await registrar(db,h())).rows[0].id;
+  assert.equal((await db.query('select cuenta_origen from pagos where id=$1',[sin])).rows[0].cuenta_origen,'lo que mande el navegador');
+  await conCuenta(db);
+  const con=(await registrar(db,h({aplicaciones:[{factura_id:F_HELPER2,monto:100}],referencia:'HIST 2'}))).rows[0].id;
+  assert.equal((await db.query('select cuenta_origen from pagos where id=$1',[con])).rows[0].cuenta_origen,'BBVA ••1234');
+  const ef=(await registrar(db,h({origen:'boveda_acumulado',cuenta:'x',aplicaciones:[{factura_id:F_SITRU,monto:100}],referencia:'HIST 3'}))).rows[0].id;
+  assert.equal((await db.query('select cuenta_origen from pagos where id=$1',[ef])).rows[0].cuenta_origen,'x');
+ }finally{await db.close();}
+});
+
+test('las funciones internas de pago no quedan ejecutables por authenticated',async()=>{
+ const db=await base();
+ try{
+  const {rows:[r]}=await db.query(`select
+   has_function_privilege('authenticated','public.registrar_pago(uuid,date,numeric,text,text,text,text,jsonb,text)','execute') a,
+   has_function_privilege('authenticated','public.registrar_pago_con_origen(jsonb)','execute') b,
+   has_function_privilege('authenticated','public.registrar_pago_boveda_acumulado(jsonb)','execute') c,
+   has_function_privilege('authenticated','public.registrar_pago_ventas(jsonb)','execute') d,
+   has_function_privilege('authenticated','public.registrar_pago_simple(jsonb)','execute') e`);
+  assert.deepEqual([r.a,r.b,r.c,r.d,r.e],[false,false,false,false,true]);
  }finally{await db.close();}
 });

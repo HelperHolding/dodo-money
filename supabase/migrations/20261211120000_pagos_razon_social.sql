@@ -53,6 +53,13 @@ begin
  select count(distinct f.rfc_receptor),min(f.rfc_receptor),array_agg(f.id order by f.id) into v_n,v_rfc,v_ids
  from jsonb_to_recordset(p_datos->'aplicaciones') x(factura_id uuid) join public.facturas f on f.id=x.factura_id;
  if v_n>1 then raise exception 'Un pago solo puede llevar facturas de una misma razón social.';end if;
+ -- Histórico por banco: la cuenta sale de la razón social cuando está configurada; si no, queda lo capturado.
+ if not v_normal and p_datos->>'historico'='true' and p_datos->>'origen' in ('transferencia','tarjeta') then
+  select * into v_razon from public.razones_sociales where rfc=v_rfc;
+  if v_razon.cuenta_banco is not null and v_razon.cuenta_terminacion is not null then
+   v_datos:=jsonb_set(v_datos,'{cuenta}',to_jsonb(v_razon.cuenta_banco||' ••'||v_razon.cuenta_terminacion));
+  end if;
+ end if;
  if v_normal then
   select * into v_razon from public.razones_sociales where rfc=v_rfc;
   if v_razon.cuenta_banco is null or v_razon.cuenta_terminacion is null then
@@ -80,5 +87,11 @@ begin
 end $$;
 revoke all on function public.registrar_pago_simple(jsonb) from public,anon;
 grant execute on function public.registrar_pago_simple(jsonb) to authenticated;
+
+-- Las funciones internas solo las llama registrar_pago_simple (security definer): un admin no puede saltarse las revisiones nuevas llamándolas directo.
+revoke all on function public.registrar_pago(uuid,date,numeric,text,text,text,text,jsonb,text) from public,anon,authenticated;
+revoke all on function public.registrar_pago_con_origen(jsonb) from public,anon,authenticated;
+revoke all on function public.registrar_pago_boveda_acumulado(jsonb) from public,anon,authenticated;
+revoke all on function public.registrar_pago_ventas(jsonb) from public,anon,authenticated;
 
 commit;

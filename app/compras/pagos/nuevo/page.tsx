@@ -33,7 +33,17 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
     const abiertas = (data ?? []).filter((f) => Number(f.saldo) > 0);
     hayAbiertas = abiertas.length > 0;
     rfcs = [...new Set(abiertas.map((f) => f.rfc_receptor))];
-    empresa = razones.find((e) => e.rfc === (empresaParam ?? "").toUpperCase()) ?? (rfcs.length === 1 ? razones.find((e) => e.rfc === rfcs[0]) : undefined);
+    // Sin empresa en el enlace: la de la factura preseleccionada (o la de la factura de la reserva); si no, la única que haya.
+    let rfcDeEnlace: string | undefined;
+    if (!razones.some((e) => e.rfc === (empresaParam ?? "").toUpperCase())) {
+      let facturaEnlace: string | null = factura;
+      if (!facturaEnlace && reserva) {
+        const { data: r } = await supabase.from("reservas_boveda_saldo").select("factura_id").eq("id", reserva).maybeSingle<{ factura_id: string }>();
+        facturaEnlace = r?.factura_id ?? null;
+      }
+      rfcDeEnlace = abiertas.find((f) => f.id === facturaEnlace)?.rfc_receptor;
+    }
+    empresa = razones.find((e) => e.rfc === (empresaParam ?? "").toUpperCase()) ?? razones.find((e) => e.rfc === rfcDeEnlace) ?? (rfcs.length === 1 ? razones.find((e) => e.rfc === rfcs[0]) : undefined);
     const deLaEmpresa = empresa ? abiertas.filter((f) => f.rfc_receptor === empresa!.rfc) : [];
     const cotejos = await Promise.all(deLaEmpresa.map(async (f) => (await supabase.rpc("cotejo_factura", { p_id: f.id })).data as Cotejo | null));
     facturas = deLaEmpresa.map((f, i) => {
