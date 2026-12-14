@@ -7,21 +7,45 @@ function cargar(archivo){
 }
 const {FormPago}=cargar('app/compras/pagos/nuevo/FormPago.tsx');
 const factura={id:'f1',nombre:'A-001',saldo:6000,neto:10000,pagado:4000,metodo_pago:'PPD',vence_el:'2026-11-20',pago_programado_el:null,estado:'parcial',bloqueada:null};
-const props={proveedorId:'p1',facturas:[factura],forma:'transferencia',hoy:'2026-11-06',dias:[5],reservas:[],reservaInicial:null,solicitud:'s1',bovedas:[],ventas:[]};
-test('pago parcial: liquidar una factura ya abonada muestra lo abonado y no pide fecha del resto',()=>{
- const html=renderToStaticMarkup(React.createElement(FormPago,{...props,preseleccion:'f1'}));
- assert.match(html,/Abonado \$4,000\.00 de \$10,000\.00/);assert.match(html,/Liquida la factura\./);
- assert.match(html,/Factura PPD: pide al proveedor el complemento/);assert.match(html,/Puedes pagar menos que el saldo/);
- assert.ok(!html.includes('liquidar_resto'));
+const otra={...factura,id:'f2',nombre:'A-002',saldo:1500,neto:1500,pagado:0,metodo_pago:'PUE',estado:'por_pagar'};
+const empresa={rfc:'HCM260306B93',nombre:'HELPER COMERCIALIZADORA MASTER',cuenta:'BBVA ••1234'};
+const props={proveedorId:'p1',proveedorNombre:'ABARROTES RAUL',empresa,facturas:[factura,otra],forma:'transferencia',hoy:'2026-11-06',dias:[5],reservas:[],reservaInicial:null,solicitud:'s1',bovedas:[],ventas:[],preseleccion:null};
+const html=p=>renderToStaticMarkup(React.createElement(FormPago,{...props,...p}));
+
+test('pagar: todas las facturas vienen marcadas por su saldo y el total no se teclea',()=>{
+ const h=html();
+ assert.match(h,/name="monto"[^>]*type="hidden"[^>]*value="7500"|type="hidden"[^>]*name="monto"[^>]*value="7500"/);
+ assert.ok(!/id="monto"/.test(h));
+ assert.match(h,/name="aplicar_f1"[^>]*value="6000"|value="6000"[^>]*name="aplicar_f1"/);
+ assert.match(h,/Pagar otra cantidad/);
 });
-test('pago parcial: un abono dice cuánto queda y ofrece la fecha para liquidar el resto',()=>{
- // Una reserva de bóveda menor al saldo prellena un abono.
+test('pagar: la cuenta sale de la razón social y no se escribe',()=>{
+ const h=html();
+ assert.match(h,/HELPER COMERCIALIZADORA MASTER · BBVA ••1234/);
+ assert.ok(!h.includes('name="cuenta_origen"'));
+ assert.match(h,/name="referencia"[^>]*required|required[^>]*name="referencia"/);
+ assert.match(h,/name="comprobante"[^>]*required|required[^>]*name="comprobante"/);
+});
+test('pagar: sin cuenta configurada, transferencia no deja continuar',()=>{
+ const h=html({empresa:{...empresa,cuenta:null}});
+ assert.match(h,/no tiene cuenta de pagos/);
+ assert.match(h,/<button[^>]*disabled[^>]*>Revisar y confirmar/);
+});
+test('pagar: el paso 2 existe oculto con el resumen completo',()=>{
+ const h=html();
+ assert.match(h,/<div[^>]*hidden[^>]*data-paso="confirmar"|data-paso="confirmar"[^>]*hidden/);
+ assert.match(h,/Vas a pagar/);assert.match(h,/ABARROTES RAUL/);assert.match(h,/Confirmar pago/);
+});
+test('pagar: desde una factura, solo esa viene marcada',()=>{
+ const h=html({preseleccion:'f2'});
+ assert.match(h,/type="hidden"[^>]*name="monto"[^>]*value="1500"|name="monto"[^>]*type="hidden"[^>]*value="1500"/);
+});
+test('pagar: la forma habitual del proveedor se propone',()=>{
+ assert.match(html({forma:'tarjeta'}),/<option value="tarjeta" selected/);
+});
+test('pagar: una reserva de bóveda prellena el abono y ofrece fecha para el resto',()=>{
  const reserva={id:'r1',factura_id:'f1',pendiente:2500,sucursal_id:'s1',sucursales:{nombre:'Zapopan'}};
- const html=renderToStaticMarkup(React.createElement(FormPago,{...props,preseleccion:'f1',reservas:[reserva],reservaInicial:'r1'}));
- assert.match(html,/Abono · quedan \$3,500\.00 por pagar\./);
- assert.match(html,/name="liquidar_resto"[^>]*min="2026-11-06"|min="2026-11-06"[^>]*name="liquidar_resto"/);
-});
-test('pago parcial: una factura PUE no muestra el aviso de complemento',()=>{
- const html=renderToStaticMarkup(React.createElement(FormPago,{...props,preseleccion:'f1',facturas:[{...factura,metodo_pago:'PUE',pagado:0,estado:'por_pagar'}]}));
- assert.match(html,/Liquida la factura\./);assert.ok(!html.includes('complemento'));assert.ok(!html.includes('Abonado'));
+ const h=html({preseleccion:'f1',reservas:[reserva],reservaInicial:'r1'});
+ assert.match(h,/Abono · quedan \$3,500\.00 por pagar\./);
+ assert.match(h,/name="liquidar_resto"/);
 });
