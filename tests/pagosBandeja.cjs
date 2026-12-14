@@ -35,6 +35,11 @@ test('bandeja: corporativo no ve el botón Pagar',()=>{
  assert.ok(!renderToStaticMarkup(React.createElement(TarjetaProveedor,{grupo,empresa:'HCM260306B93',hoy:'2026-12-11',edita:false})).includes('>Pagar<'));
 });
 
+test('bandeja: sin conPagar (pestaña Complementos) no hay botón Pagar aunque se edite',()=>{
+ const grupo={clave:'p1',proveedor:'X',facturas:[],total:0,primeraFecha:'2026-12-11'};
+ assert.ok(!renderToStaticMarkup(React.createElement(TarjetaProveedor,{grupo,empresa:'HCM260306B93',hoy:'2026-12-11',edita:true,conPagar:false})).includes('>Pagar<'));
+});
+
 test('bandeja: lo menos frecuente vive en el menú Más',()=>{
  const html=renderToStaticMarkup(React.createElement(MenuMas,{edita:true,query:'empresa=HCM260306B93'}));
  for(const t of ['Registrar otro pago','Programar pagos','Compromisos fijos','Reservas de bóveda','Calendario y Excel','Complementos de pago'])assert.match(html,new RegExp(t));

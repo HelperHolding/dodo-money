@@ -37,7 +37,9 @@ type Aplicacion = { pago_id: string; factura_id: string; monto: number; facturas
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ proveedor?: string; sucursal?: string; empresa?: string; complemento?: string; ok?: string; error?: string;desde?:string;hasta?:string;pestana?:string }> }) {
   const { proveedor = "", sucursal = "", complemento, ok, error,desde,hasta,pestana: pestanaParam } = await searchParams;
-  const pestana = ["vencido","proximos","pagado","calendario","complementos"].includes(pestanaParam ?? "") ? pestanaParam! : "hoy";
+  // Las ligas del Excel de Tesorería (también las ya entregadas, sin pestana) abren el calendario con su rango.
+  const rangoEnLiga = !!(desde && hasta && !validarFiltroCorrida({ desde, hasta, fecha: hoyCalendarioMX() }));
+  const pestana = ["hoy","vencido","proximos","pagado","calendario","complementos"].includes(pestanaParam ?? "") ? pestanaParam! : rangoEnLiga ? "calendario" : "hoy";
   const empresaParam = ((await searchParams).empresa ?? "").trim().toUpperCase();
   const { supabase, perfil } = await obtenerPerfil();
   const hoy = hoyCalendarioMX();
@@ -226,7 +228,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
       {pestana === "complementos" && <section className="seccion">
         {sinComplemento.length
           ? <><p className="saldo-nota">Facturas PPD con pagos que el proveedor aún no ampara con su complemento. Pídeselo y súbelo abajo.</p>
-              {tarjetas(sinComplemento).map((g) => <TarjetaProveedor key={g.clave} grupo={g} empresa={empresa} hoy={hoy} edita={edita} />)}</>
+              {tarjetas(sinComplemento).map((g) => <TarjetaProveedor key={g.clave} grupo={g} empresa={empresa} hoy={hoy} edita={edita} conPagar={false} />)}</>
           : <EstadoVacio icono="ok" titulo="Sin complementos pendientes" descripcion="Ninguna factura espera complemento de pago con estos filtros." />}
         {edita && <FormComplementos />}
       </section>}

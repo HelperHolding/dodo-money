@@ -9,14 +9,14 @@ export type FilaPago = {
 };
 
 /** Un proveedor, sus facturas de esta razón social y un solo botón: Pagar. */
-export function TarjetaProveedor({ grupo, empresa, edita }: { grupo: GrupoProveedor<FilaPago>; empresa: string; hoy: string; edita: boolean }) {
+export function TarjetaProveedor({ grupo, empresa, edita, conPagar = true }: { grupo: GrupoProveedor<FilaPago>; empresa: string; hoy: string; edita: boolean; conPagar?: boolean }) {
   return (
     <section className="pagos-proveedor" aria-label={`Facturas de ${grupo.proveedor}`}>
       <header className="pagos-proveedor-encabezado">
         <h3>{grupo.proveedor}</h3>
         <span>{grupo.facturas.length} {grupo.facturas.length === 1 ? "factura" : "facturas"}</span>
         <strong>{pesos(grupo.total)}</strong>
-        {edita && <Link className="boton boton-compacto" href={`/compras/pagos/nuevo?proveedor=${grupo.clave}&empresa=${empresa}`}>Pagar</Link>}
+        {edita && conPagar && <Link className="boton boton-compacto" href={`/compras/pagos/nuevo?proveedor=${grupo.clave}&empresa=${empresa}`}>Pagar</Link>}
       </header>
       <ul className="pagos-renglones">
         {grupo.facturas.map((f) => (

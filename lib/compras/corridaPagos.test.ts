@@ -75,4 +75,5 @@ test('corrida: el filtro de razón social deja solo lo que se paga desde ese RFC
  assert.deepEqual(seleccionarCorrida([factura,sitru],[],sedes,{...filtro,empresa:'cms230321fi8'}).map(f=>f.id),['f2']);
  assert.equal(seleccionarCorrida([factura,sitru],[],sedes,filtro).length,2);
  assert.ok(urlCalendarioCorrida({...filtro,empresa:'CMS230321FI8'}).includes('empresa=CMS230321FI8'));
+ assert.equal(new URL(urlCalendarioCorrida(filtro)).searchParams.get('pestana'),'calendario');
 });
