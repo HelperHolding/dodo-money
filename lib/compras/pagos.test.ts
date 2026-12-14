@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta, leerMonto, pestanaDe, formaInicial, aplicacionesMarcadas } from "./pagos.ts";
+import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta, leerMonto, pestanaDe, formaInicial, aplicacionesMarcadas, faltaParaBanco } from "./pagos.ts";
 
 const f = (id: string, saldo: number, vence_el: string, pago_programado_el: string | null = null): PorPagar =>
   ({ id, saldo, vence_el, pago_programado_el, estado: "por_pagar" });
@@ -212,4 +212,13 @@ test("aplicacionesMarcadas: saldo completo por defecto y otra cantidad validada"
   assert.match(aplicacionesMarcadas([{ id: "a", saldo: 10 }], new Set(["zzz"]), {}).error ?? "", /Marca al menos una factura/);
   // Otra cantidad de una factura desmarcada no cuenta.
   assert.equal(aplicacionesMarcadas(fs, new Set(["b"]), { a: "10" }).total, 250.5);
+});
+
+test("faltaParaBanco: transferencia y tarjeta piden referencia y comprobante", () => {
+  const base = { origen: "transferencia", historico: false, referencia: "SPEI 123", comprobante: true };
+  assert.equal(faltaParaBanco(base), null);
+  assert.match(faltaParaBanco({ ...base, comprobante: false }) ?? "", /Adjunta el comprobante/);
+  assert.match(faltaParaBanco({ ...base, referencia: " a " }) ?? "", /Escribe la referencia/);
+  assert.equal(faltaParaBanco({ ...base, origen: "boveda_acumulado", referencia: "", comprobante: true }), null);
+  assert.equal(faltaParaBanco({ ...base, historico: true, comprobante: true, referencia: "abc" }), null);
 });

@@ -194,3 +194,11 @@ export function aplicacionesMarcadas(
   if (!aplicaciones.length && !error) error = "Marca al menos una factura.";
   return { aplicaciones, total: aplicaciones.reduce((s, a) => s + centavos(a.monto), 0) / 100, error };
 }
+
+/** Lo que falta para un pago por transferencia o tarjeta (la base lo vuelve a revisar con los mismos mensajes). */
+export function faltaParaBanco(d: { origen: string; historico: boolean; referencia: string; comprobante: boolean }): string | null {
+  if (d.historico || (d.origen !== "transferencia" && d.origen !== "tarjeta")) return null;
+  if (!d.comprobante) return "Adjunta el comprobante de la transferencia o del cargo.";
+  if (d.referencia.trim().length < 3) return "Escribe la referencia o clave de rastreo.";
+  return null;
+}
