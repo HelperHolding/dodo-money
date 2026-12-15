@@ -24,8 +24,8 @@ export function Cambio({ i }: { i: Indicador }) {
 }
 
 /** Los números clave del tablero, cada uno con su cambio contra el periodo anterior (verde si es bueno, rojo si es malo). */
-export function Indicadores({ lista, detalle, columnas }: {
-  lista: readonly Indicador[]; detalle: Partial<Record<Indicador["clave"], string>>; columnas?: 3;
+export function Indicadores({ lista, detalle, columnas, comparacion = "Contra el periodo anterior del mismo largo" }: {
+  lista: readonly Indicador[]; detalle: Partial<Record<Indicador["clave"], string>>; columnas?: 3; comparacion?: string;
 }) {
   return (
     <div className="indicadores-marco">
@@ -35,7 +35,7 @@ export function Indicadores({ lista, detalle, columnas }: {
             <span className="indicador-etiqueta">{i.etiqueta}</span>
             <strong className="indicador-valor">{valor(i)}</strong>
             <span className="indicador-cambio" data-favorable={i.favorable === null ? undefined : i.favorable ? "si" : "no"}
-              title="Contra el periodo anterior del mismo largo">
+              title={comparacion}>
               <Cambio i={i} />
             </span>
             {detalle[i.clave] && <span className="indicador-detalle">{detalle[i.clave]}</span>}

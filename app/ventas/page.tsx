@@ -26,6 +26,7 @@ import {
   porProducto, resumenVentas, separarDesglose, topProductos, ventaPorDia, type Categoria,
 } from "@/lib/ventas/calculos";
 import { indicadores } from "@/lib/ventas/tablero";
+import { avancePorCanal, recortar, semanaPasada, ultimaHora } from "@/lib/ventas/avanceDia";
 import { moverMes, periodosRapidos } from "@/lib/ventas/calendario";
 import { datosPedidos, datosVentas, sucursalElegida, ultimoDiaConDatos, ventaDiariaDesde } from "./datos";
 import { SeccionesPedidos } from "./SeccionesPedidos";
@@ -76,21 +77,37 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const periodo = periodoElegido(q.desde, q.hasta, periodosRapidos(hoy)[0].rango);
   // El calendario trae 13 meses de venta diaria de una vez: cambiar de mes no vuelve a consultar.
   const inicioCalendario = moverMes({ anio: Number(hoy.slice(0, 4)), mes: Number(hoy.slice(5, 7)) }, -12);
-  const [d, ventaDiaria, detalle] = await Promise.all([
-    datosVentas(supabase, sucursal, periodo, periodoAnterior(periodo)),
+  // «Hoy» todavía abierto se compara con el mismo día de la semana pasada, recortado a la misma hora (más abajo);
+  // cualquier otro periodo, con los mismos días justo antes.
+  const enCurso = periodo.desde === periodo.hasta && periodo.hasta === hoy;
+  const anterior = enCurso ? { desde: semanaPasada(hoy), hasta: semanaPasada(hoy) } : periodoAnterior(periodo);
+  const [d, ventaDiaria, detalle, detallePrevio] = await Promise.all([
+    datosVentas(supabase, sucursal, periodo, anterior),
     ventaDiariaDesde(supabase, sucursal, `${inicioCalendario.anio}-${String(inicioCalendario.mes).padStart(2, "0")}-01`),
     datosPedidos(supabase, sucursal, periodo),
+    enCurso ? datosPedidos(supabase, sucursal, anterior) : null,
   ]);
+  // Hora del último pedido de hoy y qué parte de su día llevaba el día de comparación a esa hora (por canal).
+  const corte = enCurso ? ultimaHora(detalle.pedidos.filter(cuentaComoVenta)) : null;
+  const avance = corte && detallePrevio ? avancePorCanal(detallePrevio.pedidos.filter(cuentaComoVenta), corte) : null;
+  const comparacion = enCurso
+    ? avance?.general ? `Contra el ${fechaTexto(anterior.desde)} hasta las ${corte}` : `Contra el ${fechaTexto(anterior.desde)} completo (sin pedidos por hora para recortarlo)`
+    : "Contra el periodo anterior del mismo largo";
   const resumen = resumenVentas(d.dias);
   const productos = porProducto(d.renglones);
   const costos = costeo(d.renglones);
   const desc = descuentos(productos);
-  const previo = resumenVentas(d.anterior.dias);
+  const previoDia = resumenVentas(d.anterior.dias);
+  const previo = avance?.general ? { ...previoDia, ...recortar(previoDia, avance.general) } : previoDia;
   const costoPrevio = costeo(d.anterior.renglones);
   const kpis = indicadores(
     { total: resumen.total, pedidos: resumen.pedidos, ticket: resumen.ticket, costoPct: costos.total.costoPct },
     previo.dias ? { total: previo.total, pedidos: previo.pedidos, ticket: previo.ticket, costoPct: costoPrevio.total.costoPct } : null,
   );
+  const canales = reporteCanales(d.tablero, d.anterior.tablero).map((c) => {
+    const a = avance ? (c.clave === "pos" ? avance.pos : avance.rappi) : null;
+    return a && c.anterior ? { ...c, anterior: recortar(c.anterior, a) } : c;
+  });
   const top = topProductos(productos, porProducto(d.anterior.renglones));
   const porDia = ventaPorDia(d.dias);
   const tipos = separarDesglose(d.dias.flatMap((x) => x.ventas_dia_desglose));
@@ -113,7 +130,6 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   const mensuales = ventasMensuales(ventaDiaria, inicioHistorico, periodo.hasta);
   const horarias = ventasHorarias(detalle.pedidos.filter(cuentaComoVenta));
   // Venta acumulada: día por día contra el periodo anterior del mismo largo; en un solo día, hora por hora
-  const anterior = periodoAnterior(periodo);
   const fechasDe = (desde: string, hasta: string) => {
     const lista: string[] = [];
     for (let t = Date.parse(`${desde}T12:00:00Z`); t <= Date.parse(`${hasta}T12:00:00Z`); t += 86400000) lista.push(new Date(t).toISOString().slice(0, 10));
@@ -147,7 +163,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
   return (
     <>
       <EncabezadoPagina titulo="Ventas"
-        descripcion={`${titulo} · ${fechaTexto(periodo.desde)} a ${fechaTexto(periodo.hasta)} · ${resumen.dias} ${resumen.dias === 1 ? "día" : "días"} con datos`}
+        descripcion={`${titulo} · ${fechaTexto(periodo.desde)} a ${fechaTexto(periodo.hasta)} · ${resumen.dias} ${resumen.dias === 1 ? "día" : "días"} con datos${enCurso ? ` · cambios ${comparacion.charAt(0).toLowerCase()}${comparacion.slice(1)}` : ""}`}
         acciones={<>
           <Link className="boton boton-secundario" href={`/reporte/ventas?${filtroReporte}`} target="_blank"><Icono nombre="documento" /> Reporte PDF</Link>
           <a className="boton boton-secundario" href={`${BASE}/reporte/ventas/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Descargar Excel</a>
@@ -162,12 +178,12 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
 
       {/* Pantalla del periodo: los tres números principales y cómo se reparten por canal, en un solo bloque */}
       <section className="tablero-pantalla" aria-label="Resumen del periodo"><div className="tablero-pantalla-rejilla">
-      <Indicadores columnas={3} lista={kpis.filter((k) => k.clave !== "costo")} detalle={{
+      <Indicadores columnas={3} comparacion={comparacion} lista={kpis.filter((k) => k.clave !== "costo")} detalle={{
         venta: `Neta ${pesosRedondos(resumen.neta)} · IVA ${pesosRedondos(resumen.iva)}`,
         pedidos: `${resumen.dias} ${resumen.dias === 1 ? "día" : "días"}`,
         ticket: "Con IVA",
       }} />
-      <TarjetasCanales canales={reporteCanales(d.tablero, d.anterior.tablero)} />
+      <TarjetasCanales canales={canales} comparacion={comparacion} />
       </div></section>
 
       {conDiferencia.length > 0 && (

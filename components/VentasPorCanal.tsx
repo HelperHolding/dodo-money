@@ -19,13 +19,13 @@ export function VentasPorCanal({canales,detalle=false}:{canales:CanalReporte[];d
 }
 
 /** Una tarjeta de canal: venta, % de la venta, cambio contra el periodo anterior, pedidos, ticket, neta y costo. */
-function TarjetaCanal({nombre,actual,anterior,parte,consolidado=false}:{nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;parte:number|null;consolidado?:boolean}){
+function TarjetaCanal({nombre,actual,anterior,parte,consolidado=false,comparacion}:{nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;parte:number|null;consolidado?:boolean;comparacion:string}){
  const cambio=cambioRelativo(actual.total,anterior?.total??null);
  const indicador:Indicador={clave:"venta",etiqueta:nombre,valor:actual.total,cambio,unidad:"fraccion",favorable:cambio===null||cambio===0?null:cambio>0};
  return <div className={consolidado?"indicador indicador-consolidado":"indicador"}>
   <span className="indicador-etiqueta">{nombre} · {parte===null?"—":porcentaje(parte)} de la venta</span>
   <strong className="indicador-valor">{pesosRedondos(actual.total)}</strong>
-  <span className="indicador-cambio" data-favorable={indicador.favorable===null?undefined:indicador.favorable?"si":"no"} title="Contra el periodo anterior del mismo largo"><Cambio i={indicador}/></span>
+  <span className="indicador-cambio" data-favorable={indicador.favorable===null?undefined:indicador.favorable?"si":"no"} title={comparacion}><Cambio i={indicador}/></span>
   <span className="indicador-detalle">{actual.pedidos.toLocaleString("es-MX")} pedidos · ticket {actual.ticket===null?"—":pesos(actual.ticket)}</span>
   <span className="indicador-detalle">{consolidado?`Rappi + Turbo · neta ${pesosRedondos(actual.neta)}`:<>Neta {pesosRedondos(actual.neta)} · costo {actual.costoPct===null?"—":porcentaje(actual.costoPct)}</>}</span>
  </div>;
@@ -33,14 +33,14 @@ function TarjetaCanal({nombre,actual,anterior,parte,consolidado=false}:{nombre:s
 
 /** Tarjetas de arriba del tablero: cuánto vendió cada canal en el periodo, con su cambio contra el periodo anterior, y al
  * final Rappi consolidado (Rappi + Turbo, su % es la suma de los dos). */
-export function TarjetasCanales({canales}:{canales:CanalReporte[]}){
+export function TarjetasCanales({canales,comparacion="Contra el periodo anterior del mismo largo"}:{canales:CanalReporte[];comparacion?:string}){
  const participaciones=participacionCanales(canales.map(c=>c.actual.total));
  const rappi=rappiConsolidado(canales);
  const parteRappi=canales.reduce<number|null>((s,c,i)=>c.clave==="pos"||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
  return <section className="canales-resumen indicadores-marco" aria-labelledby="t-canales"><h2 id="t-canales">Por canal</h2>
  <div className="indicadores" data-columnas={canales.length+(rappi?1:0)}>
-  {canales.map((c,i)=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={participaciones[i]}/>)}
-  {rappi&&<TarjetaCanal nombre="Rappi consolidado" actual={rappi.actual} anterior={rappi.anterior} parte={parteRappi} consolidado/>}
+  {canales.map((c,i)=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={participaciones[i]} comparacion={comparacion}/>)}
+  {rappi&&<TarjetaCanal nombre="Rappi consolidado" actual={rappi.actual} anterior={rappi.anterior} parte={parteRappi} consolidado comparacion={comparacion}/>}
  </div>
  <ConInfo titulo="Por canal" etiqueta="Cómo leer esto">POS / Dodo IS no incluye la venta de agregador: es Rappi capturado en Dodo IS y va en Rappi. Rappi usa el subtotal del restaurante del portal y, en los días capturados en Dodo IS, lo capturado (lo que paga el cliente). Dodo IS no distingue Turbo: en esos días Turbo se estima con la proporción del portal. Rappi consolidado es Rappi más Rappi Turbo, y su % es la suma de los dos. No es el depósito recibido ni la liquidación después de comisiones.</ConInfo>
  </section>;
