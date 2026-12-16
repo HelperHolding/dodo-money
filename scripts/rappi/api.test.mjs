@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ordenDesdeApi, estadoDesdeApi, montosApi, fechaListado, sinRechazoSuelto } from "./api.mjs";
+import { ordenDesdeApi, estadoDesdeApi, montosApi, fechaListado, sinRechazoSuelto, esDetalleOrden } from "./api.mjs";
 
 // Forma real de la API (orden 2482139768 del 20/10/2026), sin datos de cliente ni repartidor.
 const totales = (sub, rest, subRest, rappi, total) => ({ total: { id: "suggested_total", value: total }, details: [{ id: "subtotal", value: sub }, { id: "discounts_partner_store", value: -rest }, { id: "subtotal_rest", value: subRest }, { id: "discounts_rappi", value: -rappi }] });
@@ -159,4 +159,14 @@ test("turnos: otra tienda espera a que termine la primera; la misma tienda empal
   // Un error no traba la fila: la siguiente corrida arranca y la tienda queda libre.
   await assert.rejects(turno("MX1", async () => { throw new Error("falla"); }), /falla/);
   assert.deepEqual(await turno("MX1", async () => "otra vez"), { ocupado: false, resultado: "otra vez" });
+});
+
+test("detalle de orden: no confunde la linea de tiempo con el detalle", () => {
+  // 15/12/2026: el portal pide tambien .../orders/{id}/timeline y suele responder antes que el detalle.
+  const base = "https://services.mxgrability.rappi.com/api/rs-platform-gateway/orders/partner/status/v2/store/1930486109/orders/2497158987";
+  assert.equal(esDetalleOrden(base, "1930486109", "2497158987"), true);
+  assert.equal(esDetalleOrden(`${base}?lang=es`, "1930486109", "2497158987"), true);
+  assert.equal(esDetalleOrden(`${base}/timeline`, "1930486109", "2497158987"), false);
+  assert.equal(esDetalleOrden(`${base}1`, "1930486109", "2497158987"), false);
+  assert.equal(esDetalleOrden(base, "1930494033", "2497158987"), false);
 });

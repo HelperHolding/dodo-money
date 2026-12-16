@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-16 · Extractor Rappi: no confundir la línea de tiempo con el detalle · sin migración
+
+Desde el 14 dic 2026 no entraba ninguna orden de Rappi: cada una se omitía con «Detalle sin ID de orden». El portal agregó una línea de tiempo al detalle y pide `…/orders/{id}/timeline`, que suele responder antes que `…/orders/{id}`. El extractor tomaba la primera respuesta cuya URL contenía la del detalle. Ahora `esDetalleOrden` (`scripts/rappi/api.mjs`) compara la ruta completa, en `servidor.mjs` y en `sincronizar.mjs`. Prueba en `scripts/rappi/api.test.mjs`. Después de integrar hay que copiar `api.mjs` y `servidor.mjs` al servidor, reconstruir `rappi-extractor` y reponer los días desde el 14.
+
 ## 2026-12-03 · Extractor Rappi: reintenta páginas del historial que fallan · sin migración
 
 Al reponer días de hace un mes (30 oct a 1 nov, para marcar órdenes que después tuvieron reclamo), el extractor terminaba «cortado» con 0 órdenes: el portal responde «Algo ocurrió» al cambiar de página del historial, sobre todo en páginas viejas, y el extractor dejaba de leer a los 30 s. En el portal basta con pulsar «Reintentar», que vuelve a pedir la misma página. `avanzarConReintentos` (`scripts/rappi/api.mjs`) hace lo mismo: tras «siguiente» espera a que lleguen órdenes nuevas o a una respuesta con error del historial (que ahora cuenta `servidor.mjs`), y en ese caso pulsa «Reintentar» hasta 3 veces sin repetir «siguiente», para no saltar páginas. Prueba en `scripts/rappi/api.test.mjs`.
