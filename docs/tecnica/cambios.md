@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-16 · Facturas: toman la sucursal de su orden · migración `20261216120000_factura_toma_sucursal_orden.sql`
+
+Una factura subida con destino Oficina y ligada después a una orden de La Calma se quedaba en Oficina, y la pantalla ya no dejaba cambiarla porque el destino solo se edita sin orden. Por eso 10 facturas de insumos de noviembre no cruzaban con sus recepciones (se corrigieron aparte, por SQL). Ahora un trigger en `factura_ordenes` le pone la sucursal de sus órdenes cuando la factura está en Oficina, todas sus órdenes son de la misma sucursal y la razón social la admite. No cambia una sucursal ya elegida y, si las órdenes son de sucursales distintas, la deja en Oficina. La migración corrige CEGONZZ G131816. Sigma 8562790815 se deja en Oficina: falta aclarar si es un cobro doble. Pruebas: `tests/facturaTomaSucursalOrden.test.mjs` y `supabase/pruebas/20261216120000_factura_toma_sucursal_orden.sql`.
+
 ## 2026-12-16 · Extractor Rappi: no confundir la línea de tiempo con el detalle · sin migración
 
 Desde el 14 dic 2026 no entraba ninguna orden de Rappi: cada una se omitía con «Detalle sin ID de orden». El portal agregó una línea de tiempo al detalle y pide `…/orders/{id}/timeline`, que suele responder antes que `…/orders/{id}`. El extractor tomaba la primera respuesta cuya URL contenía la del detalle. Ahora `esDetalleOrden` (`scripts/rappi/api.mjs`) compara la ruta completa, en `servidor.mjs` y en `sincronizar.mjs`. Prueba en `scripts/rappi/api.test.mjs`. Después de integrar hay que copiar `api.mjs` y `servidor.mjs` al servidor, reconstruir `rappi-extractor` y reponer los días desde el 14.
