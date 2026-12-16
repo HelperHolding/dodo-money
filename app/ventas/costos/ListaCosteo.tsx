@@ -4,6 +4,7 @@ import Link from "next/link";
 import {pesos,fechaTexto} from "@/lib/formato";
 import {filtrarCosteo,agruparCosteo,type FilaCosteo,type FiltroCosteo} from "@/lib/costeo/lista";
 import {margenConComision} from "@/lib/costeo/margenes";
+import {publica} from "@/lib/ruta";
 const RAPIDOS={"":"Todos","sin-costo":"Sin costo","sin-categoria":"Sin categoría","lista-rappi":"Lista Rappi","sin-rappi":"Sin precio Rappi","margen-bajo":"Margen bajo",diferencia:"Costo distinto al BOM"};
 const pct=(n:number)=>`${n.toLocaleString("es-MX",{maximumFractionDigits:1})} %`;
 /** Margen y su importe por venta: verde si cumple el umbral, ámbar si no, rojo si pierde. "—" si falta precio o costo. */
@@ -14,7 +15,7 @@ function Margen({m,umbral,detalle}:{m:{margenPct:number;utilidad:number}|null;um
 }
 export default function ListaCosteo({filas,inicial,comisionRappi,comisionPOS}:{filas:FilaCosteo[];inicial:FiltroCosteo;comisionRappi:{pct:number;desde:string}|null;comisionPOS:{pct:number;tarjetaPct:number;tasaPct:number;desde:string}|null}){
 const [f,setF]=useState<FiltroCosteo>({...inicial,canal:inicial.canal==="rappi"?"rappi-comision":inicial.canal}),[reset,setReset]=useState(0);
-useEffect(()=>{const q=new URLSearchParams();for(const [k,v] of Object.entries(f))if(v)q.set(k,v);window.history.replaceState(window.history.state,"",`/ventas/costos${q.size?`?${q}`:""}`);},[f]);
+useEffect(()=>{const q=new URLSearchParams();for(const [k,v] of Object.entries(f))if(v)q.set(k,v);window.history.replaceState(window.history.state,"",`${publica("/ventas/costos")}${q.size?`?${q}`:""}`);},[f]);
 const comision=comisionRappi?.pct??null,terminal=comisionPOS?.pct??null,umbral=f.umbral?.trim()?Number(f.umbral):60;
 const visibles=filtrarCosteo(filas,f,comision,terminal),grupos=agruparCosteo(visibles,f.agrupar),categorias=[...new Set(filas.map(p=>p.categoria))].sort(),tamanos=[...new Set(filas.map(p=>p.tamano))].sort();
 const orden=(campo:string)=>setF(x=>({...x,orden:campo,direccion:x.orden===campo&&x.direccion!=="desc"?"desc":"asc"}));
