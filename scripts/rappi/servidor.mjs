@@ -22,7 +22,7 @@ import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright-core";
-import { ordenDesdeApi, fechaListado, planearVuelta, planearRepaso, esperarHasta, avanzarConReintentos, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
+import { ordenDesdeApi, esDetalleOrden, fechaListado, planearVuelta, planearRepaso, esperarHasta, avanzarConReintentos, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
 import { iniciarSesion } from "./login.mjs";
 
 const PORTAL = "https://restaurantes.rappi.com";
@@ -130,7 +130,7 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
     const abrirOrden = async (id, dia, cache) => {
       try {
         // Se arma antes de navegar para no perder la respuesta; si abrir() falla o devuelve false, nadie la espera.
-        const json = sinRechazoSuelto(pagina.waitForResponse((r) => r.url().includes(`/orders/partner/status/v2/store/${NUM}/orders/${id}`) && r.ok(), { timeout: 60_000 }).then((r) => r.json()));
+        const json = sinRechazoSuelto(pagina.waitForResponse((r) => esDetalleOrden(r.url(), NUM, id) && r.ok(), { timeout: 60_000 }).then((r) => r.json()));
         if (!(await abrir(`${PORTAL}/orders/history/${NUM}/${id}?storeIds=${tienda}`, "Total sugerido a facturar"))) {
           // En /login la sesión venció y se corta la corrida; si solo tardó el detalle, se omite esa orden y se sigue.
           if (enLogin()) return false;

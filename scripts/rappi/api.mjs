@@ -189,3 +189,10 @@ export async function esperarHasta(condicion, ms, paso = 200) {
     await new Promise((r) => setTimeout(r, paso));
   }
 }
+
+/**
+ * ¿La respuesta es el detalle de esa orden? Se compara la ruta completa: desde el 14/12/2026 el portal pide además
+ * `…/orders/{id}/timeline`, que suele llegar antes y no trae `id` («Detalle sin ID de orden»).
+ * @param {string} url @param {string} tienda número de tienda sin "MX" @param {string} id
+ */
+export const esDetalleOrden = (url, tienda, id) => new URL(url).pathname.endsWith(`/orders/partner/status/v2/store/${tienda}/orders/${id}`);
