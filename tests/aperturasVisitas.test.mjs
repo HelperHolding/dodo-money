@@ -151,7 +151,7 @@ test('calendario_ics_datos: solo service_role, sin dinero, sin cerrados, null co
  const db=new PGlite();
  try{await prepararV(db);await como(db,ADMIN);
   const r=await guardar(db,null,'Diego Michel',null,true);
-  await db.query(`update apertura_items set responsable_id=$1,inicio='2026-12-07',fin='2026-12-14',precio=999 where id=$2`,[r,ITEM]);
+  await db.query(`update apertura_items set responsable_id=$1,inicio='2026-12-07',fin='2026-12-14',precio=987654.32 where id=$2`,[r,ITEM]);
   await db.query(`select public.crear_apertura_item_completo($1,'actividad','P1',null,'Cerrado',null,$2,'2026-12-01','2026-12-01')`,[PROY,r]);
   await db.query(`update apertura_items set estado='completado',evidencia='hecho' where nombre='Cerrado'`);
   await db.query(`select public.guardar_visita_apertura(null,$1,$2,1::smallint,'12:30','14:00',null,null,true)`,[PROY,r]);
@@ -160,7 +160,7 @@ test('calendario_ics_datos: solo service_role, sin dinero, sin cerrados, null co
   await db.exec('set role service_role');
   const d=(await db.query(`select public.calendario_ics_datos($1) d`,[t])).rows[0].d;
   assert.equal(d.responsable,'Diego Michel');assert.equal(d.visitas.length,1);assert.equal(d.visitas[0].dia_semana,1);
-  assert.deepEqual(d.items.map(i=>i.nombre),['x']);assert.ok(!JSON.stringify(d).includes('999'));assert.ok(!('precio' in d.items[0]));
+  assert.deepEqual(d.items.map(i=>i.nombre),['x']);assert.ok(!JSON.stringify(d).includes('987654.32'));assert.ok(!('precio' in d.items[0]));
   assert.equal((await db.query(`select public.calendario_ics_datos('0'||repeat('a',63)) d`)).rows[0].d,null);
   await db.exec('reset role');
   await db.query(`update apertura_responsables set activo=false where id=$1`,[r]);
