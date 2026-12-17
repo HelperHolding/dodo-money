@@ -104,3 +104,63 @@ test("Tablero: el POS de Dodo IS sin la venta de agregador; sin agregador queda 
  assert.deepEqual([x.pedidos,x.total,x.iva,x.efectivo,x.tarjeta,x.venta_m2],[47,15468,2133.52,9000,6468,154.68]);
  assert.deepEqual(quitarAgregador([{...d,ventas_dia_desglose:[]}])[0].total,20000);
 });
+// Piezas automáticas: nombres reales que manda Rappi (vía Delever) en diciembre de 2026 y el catálogo de productos de venta.
+import {piezasAutomaticas,resolverPiezasRappi} from "./rappiPiezas.ts";
+const CATALOGO_VENTA=Object.entries({33:"Hawaiana Mediano",51:"Quatro estaciones Mediano",121:"Doble Pepperoni Mediano",133:"Pollo Ranch Mediano",200:"Papas Gajo Medium",198:"Papas francesas Medium",34:"Hawaiana Mediano T",35:"Hawaiana Grande",40:"Pepperoni Mediano",42:"Pepperoni Grande",43:"Pepperoni Grande T",53:"Quatro estaciones Grande",65:"Quatro quesos Mediano",67:"Quatro quesos Grande",71:"Jamón y champiñones Mediano",117:"Tres Carnes Grande",115:"Tres Carnes Mediano",123:"Doble Pepperoni Grande",135:"Pollo Ranch Grande",139:"Ranch Picante Mediano",156:"Coca-Cola 0,6 L",157:"Coca-Cola 2 L",161:"Dodster Classico 1 pza",199:"Papas francesas Grande",201:"Papas Gajo Grande",204:"Dodster chimichurri 1 pza",205:"Dodster Buffalo 1 pza",232:"Dip Ranch Dip",239:"Fuze tea 0,6 L",247:"Dip Mango Habanero Dip",1000011:"Rolls con manzana 8",1000013:"Sidral mundet 2 L",1000014:"Coca Zero 0,6 L",1000018:"Dip BBQ Dip",1000031:"Rappi interno · orden 2481137909 · Pepperoni mediana + dip Ranch"}).map(([d,nombre])=>({dodo_id:Number(d),nombre}));
+const ids=(nombre:string)=>piezasAutomaticas(nombre,CATALOGO_VENTA)?.map(p=>p.cantidad===1?p.dodo_id:`${p.cantidad}×${p.dodo_id}`)??null;
+test("Rappi automático: pizza Tradicional por tamaño (30 cm mediana, 35 cm grande), nunca la Thin",()=>{
+ assert.deepEqual(ids("Pepperoni · Tradicional Pepperoni 30 cm"),[40]);
+ assert.deepEqual(ids("Pepperoni · Tradicional Pepperoni 35 cm"),[42]);
+ assert.deepEqual(ids("Tres Carnes · Traditional Tres Carnes 35 cm"),[117]);
+ assert.deepEqual(ids("Jamón y Champiñones · Tradicional Jamón y champiñonas 30 cm"),[71]);
+ assert.deepEqual(ids("Pizza Quatro Quesos · 35 cm"),[67]);
+ assert.deepEqual(ids("Pizza Spicy Ranch · 30 cm"),[139]);
+ assert.equal(piezasAutomaticas("Pepperoni · Tradicional Pepperoni 35 cm",CATALOGO_VENTA)?.[0].nombre,"Pepperoni Grande");
+});
+test("Rappi automático: extras del renglón suman sus piezas",()=>{
+ assert.deepEqual(ids("Jamón y champiñonas · Tradicional Jamón y champiñonas 30 cm · Coca-Cola Zero · 600 ml"),[71,1000014]);
+ assert.deepEqual(ids("Pepperoni · 35 cm · Sidral Mundet · 2 L"),[42,1000013]);
+ assert.deepEqual(ids("Quatro estaciones · Tradicional Quatro estaciones 35 cm · Dip de Ranch"),[53,232]);
+ assert.deepEqual(ids("Papas Gajo · Papas Gajo 240g · Dip de Ranch"),[201,232]);
+ assert.deepEqual(ids("Dodster chimichurri 1 pza · Dip de Ranch"),[204,232]);
+ assert.deepEqual(ids("Dodster Buffalo · Fuze tea limon ligero 600 ml"),[205,239]);
+ assert.deepEqual(ids("Pizza Spicy Ranch · 30 cm · Dip de BBQ · Rolls de manzana"),[139,1000018,1000011]);
+});
+test("Rappi automático: productos sueltos",()=>{
+ assert.deepEqual(ids("Dip Mango Habanero Dip"),[247]);
+ assert.deepEqual(ids("Dip de Ranch"),[232]);
+ assert.deepEqual(ids("Coca-Cola · 2 L"),[157]);
+ assert.deepEqual(ids("Papas francesas · Papas francesas 240g"),[199]);
+ assert.deepEqual(ids("Rolls de manzana · Rolls de manzana 8"),[1000011]);
+ assert.deepEqual(ids("Dodster Classico 1 pza"),[161]);
+});
+test("Rappi automático: combos conocidos solo si traen todas sus pizzas y bebidas",()=>{
+ assert.deepEqual(ids("GO BIG · Tradicional Pepperoni 35 cm · Coca-Cola 2 L"),[42,157]);
+ assert.deepEqual(ids("Plan Dúo Coca-Cola · Tradicional Tres Carnes 35 cm · Coca-Cola 0,6 L · Coca-Cola 0,6 L"),[117,"2×156"]);
+ assert.deepEqual(ids("Dodo Liguilla · Tradicional Doble Pepperoni 35 cm · Tradicional Pollo Ranch 35 cm"),[123,135]);
+ assert.deepEqual(ids("Dodster GO · Dodster Classico 1 pza · Coca-Cola 0,6 L"),[161,156]);
+ assert.deepEqual(ids("Completo y dulce · Tradicional Hawaiana 30 cm · Rolls de manzana 8"),[33,1000011]);
+ assert.deepEqual(ids("Solo Dodo Coca-Cola · Tradicional Hawaiana 35 cm · Coca Zero 0,6 L"),[35,1000014]);
+ // Plan Dúo lleva dos refrescos; el formato viejo trae uno solo y quedaría corto.
+ assert.equal(ids("Plan Dúo Coca - Cola · Pizza Tres Carnes 35 cm · Coca Cola 600ml."),null);
+ assert.equal(ids("Solo Dodo Coca-Cola · Coca Cola 600ml. · Rolls con piña · Dip de Buffalo"),null);
+ assert.equal(ids("Solo Dodo Coca-Cola"),null);
+});
+test("Rappi automático: sin tamaño, extra desconocido o combo desconocido queda sin vínculo",()=>{
+ for(const n of ["Papas gajo","Papas gajo · Dip de Buffalo","Mix Perfecto · Tres carnes · Coca-Cola","Tres Carnes · Traditional Tres Carnes 30 cm · Queso Cheddar",
+  "Medio Tiempo Dodo · Tradicional BBQ Carne Supreme 35 cm · Tradicional Dodo Supreme 35 cm · Boneless 260 g","Dodo hat-trick · Pizza Cheeseburger · Pizza Pollo Hawai Supreme · Pizza Tres carnes · Rolls con piña",
+  "Solo Dodo Coca-Cola · Coca Cola Zero 600ml. · Jamon y Champiñones","Pepperoni · Delgada Pepperoni 30 cm","Pepperoni mediana + dip Ranch"])assert.equal(ids(n),null,n);
+});
+test("Rappi: piezas a mano mandan sobre el vínculo simple y este sobre el automático",()=>{
+ const catalogo=[{id:1,clave:"a",nombre:"GO BIG · Tradicional Pepperoni 35 cm · Coca-Cola 2 L",dodo_id:null},{id:2,clave:"b",nombre:"Pepperoni · Tradicional Pepperoni 30 cm",dodo_id:42},{id:3,clave:"c",nombre:"Pepperoni · Tradicional Pepperoni 30 cm · Dip de Ranch",dodo_id:null},{id:4,clave:"d",nombre:"Papas gajo",dodo_id:null}];
+ const r=resolverPiezasRappi(catalogo,[{rappi_producto_id:1,dodo_id:42,cantidad:1},{rappi_producto_id:1,dodo_id:157,cantidad:2}],CATALOGO_VENTA);
+ assert.deepEqual(r.map(c=>[c.id,c.automatico??false,c.piezas?.map(p=>`${p.cantidad}×${p.dodo_id}`)??null]),[[1,false,["1×42","2×157"]],[2,false,["1×42"]],[3,true,["1×40","1×232"]],[4,false,null]]);
+});
+test("Rappi: el P&L costea cada pieza; el importe va a la primera",()=>{
+ const o={...guardada(),rappi_lineas:[{...guardada().rappi_lineas[0],cantidad:2,producto_id:9}]};
+ const r=ventasRappi([o],[{id:9,clave:"x",nombre:"GO BIG",dodo_id:null,piezas:[{dodo_id:42,cantidad:1,nombre:"Pepperoni Grande"},{dodo_id:157,cantidad:1,nombre:"Coca-Cola 2 L"}]}]);
+ assert.deepEqual(r.productos.map(p=>[p.dodo_id,p.cantidad,p.importe,p.importe_sin_descuento]),[[42,2,99,159],[157,2,0,0]]);
+ assert.equal(r.lineas.length,2);
+ const c=costeo(costearProductos(r.productos,r.dias,[{dodo_id:42,categoria:"pizza"},{dodo_id:157,categoria:"bebida"}],[{dodo_id:42,costo:60,vigente_desde:"2026-10-01"},{dodo_id:157,costo:29,vigente_desde:"2026-10-01"}]));
+ assert.equal(c.total.costo,178);
+});
