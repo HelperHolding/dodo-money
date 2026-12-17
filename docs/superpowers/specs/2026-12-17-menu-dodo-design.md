@@ -44,7 +44,7 @@ La tienda Rappi de cada canal se identifica con una columna nueva `rappi_tiendas
 **`menu_precios`** — precio de lista por artículo, sucursal y canal, con historial.
 - `id uuid pk`, `articulo_id`, `sucursal_id`, `canal text check in (…6 claves…)`, `precio numeric(10,2) null check (precio > 0 and precio < 100000)`, `se_vende boolean not null`, `vigente_desde date not null`, `nota text null`, `registrado_por`, `creado_en`.
 - `unique (articulo_id, sucursal_id, canal, vigente_desde)`. CHECK: `se_vende` ⇒ `precio is not null`.
-- Precio con IVA, antes de descuentos. Precio vigente en una fecha = renglón con mayor `vigente_desde ≤ fecha`. Un cambio agrega renglón; no se borra historia. Reguardar la misma fecha reemplaza solo ese renglón (en la función de guardado, con registro del cambio en `nota`).
+- Precio con IVA, antes de descuentos. Precio vigente en una fecha = renglón con mayor `vigente_desde ≤ fecha`. Un cambio agrega renglón; no se borra historia. Reguardar la misma fecha reemplaza ese renglón (precio, se vende, nota y quién lo guardó).
 
 **`rappi_productos.menu_articulo_id uuid null`** — liga productos de Rappi que son combos a su artículo combo (los productos simples ya se ligan por `dodo_id`).
 
@@ -63,7 +63,7 @@ La tienda Rappi de cada canal se identifica con una columna nueva `rappi_tiendas
 
 ### Lecturas para costeo
 
-- Costeo (`app/ventas/costos/precios.ts → ultimosPreciosCosteo`) y Rentabilidad Rappi pasan a leer el precio Rappi de `menu_precios` (canal `rappi`, sucursal La Calma); sin renglón vigente, conservan el respaldo actual del último precio observado.
+- Costeo (lista, ficha y calculadora, vía `app/ventas/costos/precios.ts` y la ficha de producto) pasa a leer el precio Rappi de `menu_precios` (canal `rappi`, sucursal La Calma); sin renglón vigente, conservan el respaldo actual del último precio observado.
 - Margen: misma fórmula de `docs/tecnica/costeo-lista.md` — (precio sin IVA 16 % − costo − comisión sobre precio con IVA) ÷ precio sin IVA. Comisión por canal: `tienda` y `entrega` = `comisionPOSVigente`; `rappi`/`rappi_turbo` = `rappi_pct`; `didi` = `didi_pct`; `uber` = `uber_pct`.
 
 ### Pantallas (`/menu`, área nueva del menú lateral, sección Ventas)
