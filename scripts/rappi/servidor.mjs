@@ -22,7 +22,7 @@ import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { chromium } from "playwright-core";
-import { ordenDesdeApi, esDetalleOrden, fechaListado, planearVuelta, planearRepaso, esperarHasta, avanzarConReintentos, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
+import { ordenDesdeApi, esDetalleOrden, fechaListado, planearVuelta, planearRepaso, esperarHasta, avanzarConReintentos, clicSiguiente, sinRechazoSuelto, tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache, crearTurnos } from "./api.mjs";
 import { iniciarSesion } from "./login.mjs";
 
 const PORTAL = "https://restaurantes.rappi.com";
@@ -109,7 +109,7 @@ async function sincronizar({ tienda, fecha, revisar, usarCache, repasar = 0 }) {
       if (!(await siguiente.count()) || await siguiente.isDisabled()) { finHistorial = true; break; }
       const antes = listado.size;
       const cargo = await avanzarConReintentos({
-        siguiente: () => siguiente.click(),
+        siguiente: () => clicSiguiente(siguiente),
         reintentar: async () => {
           const boton = pagina.getByRole("button", { name: "Reintentar" }).first();
           await boton.waitFor({ timeout: 5_000 }).catch(() => {});

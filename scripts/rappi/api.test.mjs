@@ -68,6 +68,16 @@ test("historial: si el portal falla al cambiar de página, pulsa «Reintentar» 
   p = portal(1, false); assert.equal(await avanzarConReintentos(p.o), false); assert.equal(p.s.clics, 1);
 });
 
+import { clicSiguiente } from "./api.mjs";
+test("historial: si algo tapa «siguiente», manda el clic directo al botón en vez de tumbar la corrida", async () => {
+  const boton = (tapado) => {
+    const s = { clics: 0, eventos: [], timeout: null };
+    return { s, b: { click: async (o) => { s.timeout = o?.timeout; if (tapado) throw Error("locator.click: Timeout exceeded"); s.clics++; }, dispatchEvent: async (t) => { s.eventos.push(t); } } };
+  };
+  let x = boton(false); assert.equal(await clicSiguiente(x.b, 50), "clic"); assert.deepEqual([x.s.clics, x.s.eventos, x.s.timeout], [1, [], 50]);
+  x = boton(true); assert.equal(await clicSiguiente(x.b, 50), "evento"); assert.deepEqual([x.s.clics, x.s.eventos], [0, ["click"]]);
+});
+
 import { planearVuelta } from "./api.mjs";
 test("vuelta en vivo: salta en curso, reutiliza terminadas en caché y abre el resto", () => {
   const it = (id, state, created_at = "2026-10-21 13:00:00", extra = {}) => ({ id, state, created_at, ...extra });

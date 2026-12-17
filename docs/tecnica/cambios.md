@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-17 · Extractor Rappi: el cierre no se cae si algo tapa «siguiente» · sin migración
+
+El cierre de las 6:30 del 16 dic 2026 falló con `locator.click: Timeout 30000ms exceeded` en el botón «siguiente» del historial, aunque el botón estaba habilitado. El portal tiene dos chats flotantes abajo a la derecha («Chat con mis Clientes» e «Issy», z-index 10000, 380 px de ancho) que, abiertos, quedan encima de ese botón con la ventana de 1366×900 del extractor. Ahora `clicSiguiente` (`scripts/rappi/api.mjs`) intenta el clic normal 10 s y, si no entra, manda el evento `click` directo al botón; se usa en `servidor.mjs` y `sincronizar.mjs`. Se probó en el portal que el evento sí cambia de página. Prueba en `scripts/rappi/api.test.mjs`. Después de integrar hay que copiar `api.mjs` y `servidor.mjs` al servidor y reconstruir `rappi-extractor`.
+
 ## 2026-12-16 · Facturas: toman la sucursal de su orden · migración `20261216120000_factura_toma_sucursal_orden.sql`
 
 Una factura subida con destino Oficina y ligada después a una orden de La Calma se quedaba en Oficina, y la pantalla ya no dejaba cambiarla porque el destino solo se edita sin orden. Por eso 10 facturas de insumos de noviembre no cruzaban con sus recepciones (se corrigieron aparte, por SQL). Ahora un trigger en `factura_ordenes` le pone la sucursal de sus órdenes cuando la factura está en Oficina, todas sus órdenes son de la misma sucursal y la razón social la admite. No cambia una sucursal ya elegida y, si las órdenes son de sucursales distintas, la deja en Oficina. La migración corrige CEGONZZ G131816. Sigma 8562790815 se deja en Oficina: falta aclarar si es un cobro doble. Pruebas: `tests/facturaTomaSucursalOrden.test.mjs` y `supabase/pruebas/20261216120000_factura_toma_sucursal_orden.sql`.

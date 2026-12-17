@@ -162,6 +162,18 @@ export function crearTurnos() {
 }
 
 /**
+ * Clic en «siguiente» del paginador. El cierre del 16/12/2026 se cayó porque el clic esperó 30 s con el botón
+ * habilitado: el portal tiene chats flotantes abajo a la derecha (z-index 10000) que, abiertos, quedan encima del botón.
+ * Si el clic normal no entra en `ms`, se manda el evento directo al botón, sin importar qué tenga encima.
+ * @param {{click: (o: {timeout: number}) => Promise<void>, dispatchEvent: (tipo: string) => Promise<void>}} boton locator
+ * @returns {Promise<"clic" | "evento">}
+ */
+export async function clicSiguiente(boton, ms = 10_000) {
+  try { await boton.click({ timeout: ms }); return "clic"; }
+  catch { await boton.dispatchEvent("click"); return "evento"; }
+}
+
+/**
  * Avanza una página del historial y espera sus órdenes. El portal a veces responde con error al cambiar de página («Algo
  * ocurrió», más seguido en páginas viejas); «Reintentar» vuelve a pedir la misma página, así que se pulsa hasta
  * `intentos` veces. No se repite el clic en «siguiente»: podría saltar una página. Devuelve si la página cargó.
