@@ -27,7 +27,8 @@ export async function guardarPrecio(fd:FormData){
 export async function guardarLote(fd:FormData){
  const {supabase}=await soloAdmin();
  const sucursal=texto(fd,"sucursal_id"),canal=texto(fd,"canal"),desde=texto(fd,"vigente_desde"),modo=texto(fd,"modo"),monto=Number(texto(fd,"monto"));
- const ids=fd.getAll("articulo").map(String);
+ const ids=[...new Set(fd.getAll("articulo").map(String))];
+ if(ids.length>150)redirect(`/menu/lote?sucursal=${encodeURIComponent(sucursal)}&canal=${encodeURIComponent(canal)}&error=${encodeURIComponent("Máximo 150 artículos por lote; haz el cambio en dos partes.")}`);
  const base=`/menu/lote?sucursal=${encodeURIComponent(sucursal)}&canal=${encodeURIComponent(canal)}&modo=${encodeURIComponent(modo)}&monto=${encodeURIComponent(texto(fd,"monto"))}&vigente_desde=${encodeURIComponent(desde)}${ids.map(i=>`&articulo=${encodeURIComponent(i)}`).join("")}`;
  if(!esCanal(canal)||!FECHA.test(desde)||(modo!=="fijar"&&modo!=="sumar"))redirect(`${base}&error=${encodeURIComponent("Revisa canal, fecha y tipo de cambio.")}`);
  const precios=ids.length?await leerTodo<PrecioMenu>((a,b)=>supabase.from("menu_precios").select("articulo_id,sucursal_id,canal,precio,se_vende,vigente_desde,nota").eq("sucursal_id",sucursal).eq("canal",canal).in("articulo_id",ids).order("id").range(a,b)):[];
