@@ -3,10 +3,12 @@ import type { VentaDia, VentaProducto } from "./calculos";
 import type { Pedido, LineaPedido } from "./pedidos";
 import type {TipoDesglose} from "./extraer";
 import {createHash} from "node:crypto";
+import type {PiezaRappi} from "./rappiPiezas";
 export type OrdenRappi = { rappi_id:string;tienda_id:string;fecha:string;hora:string;estado:"Finalizado"|"Cancelado"|"Con reclamo";pago:string;bruto:number;descuento_restaurante:number;subtotal_restaurante:number;descuento_rappi:number;facturar:number };
 export type ProductoRappi = {rappi_id:string;linea:number;nombre:string;opciones:string;cantidad:number;importe:number;clave:string};
 export type RappiGuardada = OrdenRappi & {sucursal_id:string;sumar:boolean;archivo:string;registrado_en:string;rappi_lineas:(Omit<ProductoRappi,"clave"> & {producto_id:number})[]};
-export type CatalogoRappi = {id:number;clave:string;nombre:string;dodo_id:number|null};
+/** piezas: lo que lleva una unidad (a mano, vínculo simple o armadas del nombre, ver resolverPiezasRappi); automatico si salen del nombre. */
+export type CatalogoRappi = {id:number;clave:string;nombre:string;dodo_id:number|null;piezas?:readonly PiezaRappi[];automatico?:boolean};
 /** Las órdenes que manda el extractor del portal (en vivo cada 15 min y el cierre diario) se guardan con este archivo; las del Excel, con su nombre. */
 export const PREFIJO_EN_VIVO="portal-rappi-";
 export const archivoEnVivo=(desde:string,hasta:string)=>`${PREFIJO_EN_VIVO}${desde}_${hasta}.json`;
@@ -165,7 +167,12 @@ export function ventasRappi(ordenes:readonly RappiGuardada[],catalogo:readonly C
     let asignado=0;
     o.rappi_lineas.forEach((p,i)=>{const importe=i===o.rappi_lineas.length-1?centavos(total-asignado):Math.min(centavos(total-asignado),centavos(Number(o.bruto)?total*Number(p.importe)/Number(o.bruto):0));asignado=centavos(asignado+importe);
       const c=sku.get(Number(p.producto_id)),nombre=`${p.nombre}${p.opciones?` · ${p.opciones}`:""}`;
-      productos.push({sucursal_id:o.sucursal_id,fecha:o.fecha,dodo_id:c?.dodo_id??-Number(p.producto_id),nombre,cantidad:Number(p.cantidad),importe,importe_sin_descuento:Number(p.importe)});
+      const piezas=c?.piezas??(c?.dodo_id!=null?[{dodo_id:c.dodo_id,cantidad:1,nombre}]:[]);
+      // Una sola pieza: el renglón toma ese producto. Varias (pizza + extras o combo): cada pieza suma su costo y el
+      // importe queda en la primera, para que la venta del canal no cambie.
+      if(piezas.length===1&&piezas[0].cantidad===1)productos.push({sucursal_id:o.sucursal_id,fecha:o.fecha,dodo_id:piezas[0].dodo_id,nombre,cantidad:Number(p.cantidad),importe,importe_sin_descuento:Number(p.importe)});
+      else if(piezas.length)piezas.forEach((x,k)=>productos.push({sucursal_id:o.sucursal_id,fecha:o.fecha,dodo_id:x.dodo_id,nombre:x.nombre,cantidad:Number(p.cantidad)*x.cantidad,importe:k?0:importe,importe_sin_descuento:k?0:Number(p.importe)}));
+      else productos.push({sucursal_id:o.sucursal_id,fecha:o.fecha,dodo_id:-Number(p.producto_id),nombre,cantidad:Number(p.cantidad),importe,importe_sin_descuento:Number(p.importe)});
       let piezasAsignadas=0;
       for(let j=0;j<Number(p.cantidad);j++){const precio=j===Number(p.cantidad)-1?centavos(importe-piezasAsignadas):Math.min(centavos(importe-piezasAsignadas),centavos(importe/Number(p.cantidad)));piezasAsignadas=centavos(piezasAsignadas+precio);lineas.push({pedido_id:id,nombre,precio,combo:null});}
     });

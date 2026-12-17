@@ -1,6 +1,7 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {PREFIJO_EN_VIVO,aplicarFuenteDodo,claveDia,diasConAgregador,type AgregadorDodo,type PedidoAgregadorDodo,type RappiGuardada,type CatalogoRappi} from "@/lib/ventas/rappi";
 import {leerTodo} from "@/lib/ventas/paginar";
+import {resolverPiezasRappi} from "@/lib/ventas/rappiPiezas";
 import type {VentaDiaSucursal} from "@/lib/ventas/shareRappi";
 /** Solo órdenes del portal en vivo: las subidas por Excel no cuadraban y quedan fuera de esta página. */
 const EN_VIVO=`${PREFIJO_EN_VIVO}%`;
@@ -40,11 +41,15 @@ export async function cargarPedidosAgregadorDodo(supabase:SupabaseClient,sucursa
  * enDodo=true: Dodo IS es la fuente de esos días y Rappi solo coteja (ver cotejoRappiDodo).
  */
 export async function cargarRappi(supabase:SupabaseClient,sucursal:string|null,desde:string,hasta:string){
-  const [ordenes,catalogo,agregador]=await Promise.all([
+  const [ordenes,leido,agregador,piezas,productos]=await Promise.all([
     leerTodo<RappiGuardada>((a,b)=>{let c=supabase.from("rappi_ordenes").select("*,rappi_lineas(*)").like("archivo",EN_VIVO).gte("fecha",desde).lte("fecha",hasta);if(sucursal)c=c.eq("sucursal_id",sucursal);return c.order("rappi_id").range(a,b).returns<RappiGuardada[]>();}),
     leerTodo<CatalogoRappi>((a,b)=>supabase.from("rappi_productos").select("id,clave,nombre,dodo_id").order("id").range(a,b).returns<CatalogoRappi[]>()),
     cargarAgregadorDodo(supabase,sucursal,desde,hasta),
+    leerTodo<{rappi_producto_id:number;dodo_id:number;cantidad:number}>((a,b)=>supabase.from("rappi_producto_piezas").select("rappi_producto_id,dodo_id,cantidad").order("rappi_producto_id").order("dodo_id").range(a,b)),
+    leerTodo<{dodo_id:number;nombre:string}>((a,b)=>supabase.from("productos_venta").select("dodo_id,nombre").order("dodo_id").range(a,b)),
   ]);
+  // Piezas de cada producto para costearlo: a mano, vínculo simple o armadas del nombre (ver resolverPiezasRappi).
+  const catalogo:CatalogoRappi[]=resolverPiezasRappi(leido,piezas,productos);
   for(const o of ordenes)if(Math.round(o.rappi_lineas.reduce((n,p)=>n+Number(p.importe),0)*100)!==Math.round(Number(o.bruto)*100))throw Error(`No se pudo cargar todo el detalle Rappi de ${o.rappi_id}.`);
   return {ordenes:aplicarFuenteDodo(ordenes,diasConAgregador(agregador)),catalogo,agregador};
 }
