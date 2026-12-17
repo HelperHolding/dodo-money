@@ -40,3 +40,18 @@ export async function guardarLote(fd:FormData){
  if(error)redirect(`${base}&error=${encodeURIComponent(error.message)}`);
  revalidatePath("/menu");redirect(`/menu?sucursal=${encodeURIComponent(sucursal)}&canal=${canal}&ok=${encodeURIComponent(`${r.nuevos.length} precios guardados.`)}`);
 }
+
+/** Piezas en texto, una por renglón: «grupo, dodo_id, cantidad». Mismo grupo = opciones a elegir. */
+export async function guardarCombo(fd:FormData){
+ const {supabase}=await soloAdmin();
+ const id=texto(fd,"id")||null,nombre=texto(fd,"nombre");
+ const volver=(k:"ok"|"error",t:string,dest=id):never=>redirect(`/menu/combos/${dest??"nuevo"}?${k}=${encodeURIComponent(t)}`);
+ const renglones=texto(fd,"piezas").split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+ const piezas=renglones.map(l=>l.split(/\s*,\s*/).map(Number));
+ if(!nombre)volver("error","El combo necesita nombre.");
+ if(!piezas.length||piezas.some(x=>x.length!==3||!x.every(Number.isInteger)||x[0]<1||x[2]<1))volver("error","Cada pieza va como «grupo, producto, cantidad» con números enteros.");
+ const {data,error}=await supabase.rpc("guardar_menu_combo",{p_id:id,p_nombre:nombre,p_seccion:"combos",p_nombre_dodo:texto(fd,"nombre_dodo")||null,
+  p_piezas:piezas.map(([grupo,dodo_id,cantidad])=>({grupo,dodo_id,cantidad})),p_rappi:fd.getAll("rappi").map(Number).filter(Number.isInteger)});
+ if(error)volver("error",error.message);
+ revalidatePath("/menu");volver("ok","Combo guardado.",String(data));
+}
