@@ -7,7 +7,7 @@ import s from "./menu.module.css";
 const pct=(n:number|null)=>n===null?"pendiente":`${n.toFixed(1)} %`;
 export function Tarjeta({articulo,precio,costo,margen,diferencia,href}:{articulo:ArticuloMenu;precio:PrecioMenu|null;costo:number|null;
  margen:{bruto:number|null;conComision:number|null}|null;diferencia:boolean;href:string}){
- const apagado=precio!==null&&!precio.se_vende,estado=estadoMargen(margen?.conComision??margen?.bruto??null);
+ const apagado=precio!==null&&!precio.se_vende,estado=estadoMargen(margen?.conComision??null);
  return <Link className={s.tarjeta} href={href}>
   <p className={s.nombre}>{articulo.nombre}</p>
   <p className={s.precio}>{precio?.precio!=null?pesos(precio.precio):"Sin precio"}</p>

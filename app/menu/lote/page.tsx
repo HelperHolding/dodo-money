@@ -3,7 +3,7 @@ import {Aviso} from "@/components/Aviso";
 import {BotonEnviar} from "@/components/BotonEnviar";
 import {pesos,fechaTexto} from "@/lib/formato";
 import {esCanal,nombreCanal,type Canal} from "@/lib/menu/canales";
-import {precioVigente} from "@/lib/menu/vigente";
+import {precioVigente,primeraFechaPosterior} from "@/lib/menu/vigente";
 import {aplicarLote} from "@/lib/menu/lote";
 import {contextoMenu,leerCatalogoMenu} from "../datos";
 import {guardarLote} from "../acciones";
@@ -40,7 +40,7 @@ export default async function PaginaLote({searchParams}:{searchParams:Promise<P>
    </fieldset>
    {previa?.ok&&<>
     <h2>Vista previa</h2>
-    <ul>{previa.nuevos.map(n=><li key={n.articulo_id}>{activos.find(a=>a.id===n.articulo_id)?.nombre}: {pesos(n.precio)}{precioVigente(precios,n.articulo_id,ctx.sucursalId,canal,desde)?.se_vende===false&&" (se volverá a vender)"}</li>)}</ul>
+    <ul>{previa.nuevos.map(n=><li key={n.articulo_id}>{activos.find(a=>a.id===n.articulo_id)?.nombre}: {pesos(n.precio)}{precioVigente(precios,n.articulo_id,ctx.sucursalId,canal,desde)?.se_vende===false&&" (se volverá a vender)"}{(f=>f&&` (ya tiene un precio desde ${fechaTexto(f)} que seguirá mandando)`)(primeraFechaPosterior(precios,n.articulo_id,ctx.sucursalId,canal,desde))}</li>)}</ul>
     <input type="hidden" name="confirmar" value="si"/>
     <BotonEnviar>Guardar {previa.nuevos.length} precios</BotonEnviar> <a href={editar}>Editar selección</a>
    </>}
