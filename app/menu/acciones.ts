@@ -7,6 +7,9 @@ import {esCanal} from "@/lib/menu/canales";
 import {aplicarLote} from "@/lib/menu/lote";
 import {precioVigente,type PrecioMenu} from "@/lib/menu/vigente";
 import {leerTodo} from "@/lib/ventas/paginar";
+import {sumarDias} from "@/lib/finanzas/periodo";
+import {hoyMX} from "@/lib/formato";
+import {leerCatalogoMenu,leerCobros} from "./datos";
 const FECHA=/^\d{4}-\d{2}-\d{2}$/;
 const texto=(fd:FormData,k:string)=>String(fd.get(k)??"").trim();
 async function soloAdmin(){const c=await obtenerPerfil();if(!puedeImportarVentas(c.perfil.rol))redirect("/menu?error="+encodeURIComponent("Solo el admin edita el menú."));return c;}
@@ -54,4 +57,30 @@ export async function guardarCombo(fd:FormData){
   p_piezas:piezas.map(([grupo,dodo_id,cantidad])=>({grupo,dodo_id,cantidad})),p_rappi:fd.getAll("rappi").map(Number).filter(Number.isInteger)});
  if(error)volver("error",error.message);
  revalidatePath("/menu");volver("ok","Combo guardado.",String(data));
+}
+
+export async function prepararCarga(){
+ const {supabase}=await soloAdmin();
+ const hoy=hoyMX(),{articulos,piezas}=await leerCatalogoMenu(supabase,hoy);
+ const cobros=await leerCobros(supabase,sumarDias(hoy,-59),hoy,articulos,piezas);
+ const faltan=[...new Set(cobros.filter(c=>!c.articulo_id&&c.dodo_id!==null).map(c=>c.dodo_id!))];
+ if(faltan.length){const {error}=await supabase.rpc("crear_menu_articulos",{p_dodo_ids:faltan});if(error)redirect(`/menu/cargar?error=${encodeURIComponent(error.message)}`);}
+ redirect(`/menu/cargar?ok=${encodeURIComponent(`${faltan.length} artículos nuevos. Revisa las propuestas.`)}`);
+}
+
+export async function guardarCarga(fd:FormData){
+ const {supabase}=await soloAdmin();
+ const desde=texto(fd,"vigente_desde");
+ if(!FECHA.test(desde))redirect(`/menu/cargar?error=${encodeURIComponent("Falta la fecha desde la que rigen.")}`);
+ const renglones=[];
+ for(const r of fd.getAll("r").map(String)){
+  const [articulo_id,sucursal_id,canal]=r.split("|"),crudo=texto(fd,`precio_${r}`);
+  if(!crudo)continue;
+  if(!esCanal(canal)||!/^\d+(\.\d{1,2})?$/.test(crudo)||!(Number(crudo)>0&&Number(crudo)<100000))redirect(`/menu/cargar?error=${encodeURIComponent(`Precio inválido: ${crudo}`)}`);
+  renglones.push({articulo_id,sucursal_id,canal,precio:Number(crudo),se_vende:true,nota:"Carga inicial desde lo cobrado"});
+ }
+ if(!renglones.length)redirect(`/menu/cargar?error=${encodeURIComponent("No hay precios para guardar.")}`);
+ const {error}=await supabase.rpc("guardar_menu_precios",{p_vigente:desde,p_renglones:renglones});
+ if(error)redirect(`/menu/cargar?error=${encodeURIComponent(error.message)}`);
+ revalidatePath("/menu");redirect(`/menu?ok=${encodeURIComponent(`${renglones.length} precios guardados.`)}`);
 }
