@@ -55,7 +55,7 @@ export async function leerCobros(supabase:SupabaseClient,desde:string,hasta:stri
  const piezasPorCombo=new Map<string,number>();
  for(const [id,g] of grupos){const total=[...g.values()].reduce((s,n)=>s+n,0);if(total>=1)piezasPorCombo.set(id,total);}
  const [dodo,rappi,tiendas,productos]=await Promise.all([
-  leerTodo<LineaDodo>((a,b)=>supabase.from("pedido_productos").select("pedido_id,dodo_id,nombre,precio_sin_descuento,combo,pedidos!inner(sucursal_id,fecha,hora,tipo,estado,agregador)")
+  leerTodo<LineaDodo>((a,b)=>supabase.from("pedido_productos").select("pedido_id,dodo_id,nombre,precio_sin_descuento,combo,pedidos!inner(sucursal_id,fecha,hora,tipo,estado,agregador,origen)")
    .gte("pedidos.fecha",desde).lte("pedidos.fecha",hasta).is("pedidos.agregador",null).eq("pedidos.estado","entregado").order("pedido_id").order("renglon").range(a,b).returns<LineaDodo[]>()),
   leerTodo<LineaRappi>((a,b)=>supabase.from("rappi_lineas").select("rappi_id,producto_id,nombre,cantidad,importe,rappi_ordenes!inner(sucursal_id,fecha,hora,estado,tienda_id)")
    .gte("rappi_ordenes.fecha",desde).lte("rappi_ordenes.fecha",hasta).eq("rappi_ordenes.estado","Finalizado").order("rappi_id").order("linea").range(a,b).returns<LineaRappi[]>()),

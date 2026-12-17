@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {cobrosDodo,cobrosRappi,normalizarNombre} from './cobros.ts';
 // @ts-expect-error Extensión explícita para las pruebas con Node strip-types.
 import {diferencias} from './diferencias.ts';
-const ped=(id:string,tipo='en_tienda',extra={})=>({sucursal_id:'s',fecha:'2026-12-16',hora:'13:00:00',tipo,estado:'entregado',agregador:null,...extra});
+const ped=(id:string,tipo='en_tienda',extra={})=>({sucursal_id:'s',fecha:'2026-12-16',hora:'13:00:00',tipo,estado:'entregado',agregador:null,origen:'mostrador',...extra});
 const L=(pedido_id:string,dodo_id:number,precio:number,combo:string|null=null,p=ped(pedido_id))=>({pedido_id,dodo_id,nombre:'P'+dodo_id,precio_sin_descuento:precio,combo,pedidos:p});
 const porDodo=new Map([[1,'A1'],[2,'A2']]),combos=new Map([[normalizarNombre('Solo Dodo'),'C1']]);
 test('cobros Dodo IS: tienda y entrega por tipo; personal, cancelados y agregador fuera',()=>{

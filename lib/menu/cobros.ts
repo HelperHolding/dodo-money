@@ -1,7 +1,9 @@
 import type {Canal} from "./canales.ts";
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import {ORIGENES_CLIENTE} from "../costeo/preciosPOS.ts";
 export type Cobro={articulo_id:string|null;nombre:string;sucursal_id:string;canal:Canal;fecha:string;hora:string;precio:number;dodo_id:number|null};
 export type LineaDodo={pedido_id:string;dodo_id:number;nombre:string;precio_sin_descuento:number;combo:string|null;
- pedidos:{sucursal_id:string;fecha:string;hora:string;tipo:string;estado:string;agregador:string|null}};
+ pedidos:{sucursal_id:string;fecha:string;hora:string;tipo:string;estado:string;agregador:string|null;origen?:string}};
 export type LineaRappi={rappi_id:string;producto_id:number;nombre:string;cantidad:number;importe:number;
  rappi_ordenes:{sucursal_id:string;fecha:string;hora:string;estado:string;tienda_id:string}};
 export const normalizarNombre=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
@@ -15,7 +17,7 @@ export function cobrosDodo(lineas:readonly LineaDodo[],articuloPorDodo:ReadonlyM
  const combos=new Map<string,{cobro:Cobro;piezas:Set<number>;lineas:number}[]>();
  for(const l of lineas){
   const p=l.pedidos;
-  if(p.agregador||p.estado!=="entregado"||(p.tipo!=="en_tienda"&&p.tipo!=="entrega"))continue;
+  if(p.agregador||p.estado!=="entregado"||!ORIGENES_CLIENTE.has(p.origen??"")||(p.tipo!=="en_tienda"&&p.tipo!=="entrega"))continue;
   const canal:Canal=p.tipo==="entrega"?"entrega":"tienda",precio=l.precio_sin_descuento===null||l.precio_sin_descuento===undefined?NaN:Number(l.precio_sin_descuento);
   if(!l.combo){if(!Number.isFinite(precio)||precio<=0)continue;out.push({articulo_id:articuloPorDodo.get(l.dodo_id)??null,nombre:l.nombre,sucursal_id:p.sucursal_id,canal,fecha:p.fecha,hora:p.hora,precio:centavos(precio),dodo_id:l.dodo_id});continue;}
   const k=`${l.pedido_id}|${normalizarNombre(l.combo)}`,lista=combos.get(k)??[];
