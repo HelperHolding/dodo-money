@@ -38,3 +38,26 @@ test('diferencias: precio distinto, vendido apagado, sin precio y sin artículo'
 test('diferencias: se compara contra el precio que regía el día del cobro, con tolerancia de un centavo',()=>{
  assert.deepEqual(diferencias([cobro('tienda',149.004,'2026-12-16')],[precio('tienda',149),precio('tienda',159,true,'2026-12-18')]),[]);
 });
+test('cobros Dodo IS: precio nulo, cero o no numérico no genera cobro; pieza de combo en 0 sí suma',()=>{
+ const c=cobrosDodo([{...L('p1',1,149),precio_sin_descuento:null},L('p2',1,0),L('p3',1,NaN)],porDodo,combos);
+ assert.deepEqual(c,[]);
+ const k=cobrosDodo([L('p4',1,0,'Solo Dodo'),L('p4',2,180,'Solo Dodo'),{...L('p4',1,0,'Solo Dodo'),precio_sin_descuento:null}],porDodo,combos);
+ assert.deepEqual(k.map((x:{precio:number})=>x.precio),[180]);
+ assert.deepEqual(cobrosDodo([L('p5',1,0,'Solo Dodo')],porDodo,combos),[]);
+});
+test('cobros Rappi: importe cero o inválido no genera cobro',()=>{
+ const o={sucursal_id:'s',fecha:'2026-12-16',hora:'20:00:00',estado:'Finalizado',tienda_id:'MX1'};
+ const c=cobrosRappi([{rappi_id:'1',producto_id:10,nombre:'P',cantidad:1,importe:0,rappi_ordenes:o},{rappi_id:'2',producto_id:10,nombre:'P',cantidad:1,importe:NaN,rappi_ordenes:o}],
+  new Map([['MX1','rappi']]),new Map([[10,{dodo_id:1,menu_articulo_id:null}]]),porDodo);
+ assert.deepEqual(c,[]);
+});
+test('cobros Dodo IS: con el tamaño del combo conocido, piezas repetidas siguen siendo un solo cobro',()=>{
+ const pc=new Map([['C1',3]]);
+ const una=[L('p1',1,100,'Solo Dodo'),L('p1',1,100,'Solo Dodo'),L('p1',2,30,'Solo Dodo')];
+ assert.deepEqual(cobrosDodo(una,porDodo,combos,pc).map((x:{precio:number})=>x.precio),[230]);
+ assert.deepEqual(cobrosDodo([...una,...una],porDodo,combos,pc).map((x:{precio:number})=>x.precio),[230,230]);
+});
+test('diferencias: tolerancia en centavos enteros (149.01 pasa, 149.02 no)',()=>{
+ assert.deepEqual(diferencias([cobro('tienda',149.01)],[precio('tienda',149)]),[]);
+ assert.equal(diferencias([cobro('tienda',149.02)],[precio('tienda',149)]).length,1);
+});

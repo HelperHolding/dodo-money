@@ -14,7 +14,7 @@ export function diferencias(cobros:readonly Cobro[],precios:readonly PrecioMenu[
    const v=precioVigente(precios,c.articulo_id,c.sucursal_id,c.canal,c.fecha);
    if(!v||v.precio===null&&v.se_vende)tipo="sin_precio";
    else if(!v.se_vende){tipo="apagado";lista=v.precio;}
-   else if(Math.abs(c.precio-Number(v.precio))>0.01){tipo="precio";lista=Number(v.precio);}
+   else if(Math.abs(Math.round(c.precio*100)-Math.round(Number(v.precio)*100))>1){tipo="precio";lista=Number(v.precio);}
   }
   if(!tipo)continue;
   const k=`${c.articulo_id??"?"+c.nombre}|${c.sucursal_id}|${c.canal}|${tipo}`,g=grupos.get(k);

@@ -23,3 +23,11 @@ test('lote: fijar o sumar, a centavos; un resultado ≤ 0 o sin precio actual al
  assert.equal(aplicarLote([{articulo_id:'a',precio:100}],{modo:'fijar',monto:10.005}).ok,false);
  assert.equal(aplicarLote([],{modo:'fijar',monto:10}).ok,false);
 });
+test('lote: límites de precio',()=>{
+ const a=[{articulo_id:'a',precio:100}];
+ assert.equal(aplicarLote(a,{modo:'fijar',monto:100000}).ok,false);
+ assert.equal(aplicarLote(a,{modo:'sumar',monto:99900}).ok,false);
+ assert.equal(aplicarLote(a,{modo:'fijar',monto:0}).ok,false);
+ assert.equal(aplicarLote(a,{modo:'fijar',monto:-5}).ok,false);
+ assert.equal(aplicarLote(a,{modo:'fijar',monto:99999.99}).ok,true);
+});
