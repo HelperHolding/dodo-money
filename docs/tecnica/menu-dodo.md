@@ -4,7 +4,7 @@ Fuente única de precios oficiales por artículo, sucursal y canal, con costeo, 
 
 ## Canales y vigencia
 
-Canales: Tienda, Entrega propia, Didi, Uber Eats, Rappi Full Service y Rappi Turbo. Cobros de comparación: Dodo IS (`pedido_productos`) para tienda y propia; DiDi/Uber vía Dodo IS; Rappi desde `rappi_lineas`. Un cobro con precio faltante, no finito o ≤ 0 se ignora. Vigencia: el renglón más reciente con `vigente_desde` hasta hoy; si está apagado, no se vende. Costeo (`app/ventas/costos`) lee de aquí el canal `rappi`.
+Canales: Tienda, Entrega propia, Didi, Uber Eats, Rappi Full Service y Rappi Turbo. Cobros de comparación: Dodo IS (`pedido_productos`) para tienda y propia; Rappi desde `rappi_lineas`. DiDi y Uber tienen precio de lista y comisión, pero aún no cobros para comparar (Diferencias muestra «Sin ventas para comparar»). Un cobro con precio faltante, no finito o ≤ 0 se ignora. Vigencia: el renglón más reciente con `vigente_desde` hasta hoy; si está apagado, no se vende. Costeo (`app/ventas/costos`) lee de aquí el canal `rappi`.
 
 `rappi_lineas.importe` es ANTES del descuento del restaurante (`scripts/rappi/parsear.mjs:76,87`; `lib/ventas/rappi.ts:131,141,168,173`); Diferencias usa importe ÷ cantidad como precio de lista. Ventana de 7 días; tolerancia de un centavo (centavos enteros).
 
