@@ -1,0 +1,40 @@
+import type {Canal} from "./canales.ts";
+export type Cobro={articulo_id:string|null;nombre:string;sucursal_id:string;canal:Canal;fecha:string;hora:string;precio:number;dodo_id:number|null};
+export type LineaDodo={pedido_id:string;dodo_id:number;nombre:string;precio_sin_descuento:number;combo:string|null;
+ pedidos:{sucursal_id:string;fecha:string;hora:string;tipo:string;estado:string;agregador:string|null}};
+export type LineaRappi={rappi_id:string;producto_id:number;nombre:string;cantidad:number;importe:number;
+ rappi_ordenes:{sucursal_id:string;fecha:string;hora:string;estado:string;tienda_id:string}};
+export const normalizarNombre=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const centavos=(n:number)=>Math.round(n*100)/100;
+/** Dodo IS: tienda/entrega por tipo de pedido, sin agregador, personal ni cancelados. Un combo = la suma de sus renglones;
+ * cuando el mismo combo viene repetido en un pedido, cada vuelta de sus piezas es un cobro (se corta al repetirse una pieza). */
+export function cobrosDodo(lineas:readonly LineaDodo[],articuloPorDodo:ReadonlyMap<number,string>,comboPorNombre:ReadonlyMap<string,string>):Cobro[]{
+ const out:Cobro[]=[];
+ const combos=new Map<string,{cobro:Cobro;piezas:Set<number>}[]>();
+ for(const l of lineas){
+  const p=l.pedidos;
+  if(p.agregador||p.estado!=="entregado"||(p.tipo!=="en_tienda"&&p.tipo!=="entrega"))continue;
+  const canal:Canal=p.tipo==="entrega"?"entrega":"tienda",precio=Number(l.precio_sin_descuento);
+  if(!l.combo){out.push({articulo_id:articuloPorDodo.get(l.dodo_id)??null,nombre:l.nombre,sucursal_id:p.sucursal_id,canal,fecha:p.fecha,hora:p.hora,precio:centavos(precio),dodo_id:l.dodo_id});continue;}
+  const k=`${l.pedido_id}|${normalizarNombre(l.combo)}`,lista=combos.get(k)??[];
+  let actual=lista.at(-1);
+  if(!actual||actual.piezas.has(l.dodo_id)){
+   actual={cobro:{articulo_id:comboPorNombre.get(normalizarNombre(l.combo))??null,nombre:l.combo,sucursal_id:p.sucursal_id,canal,fecha:p.fecha,hora:p.hora,precio:0,dodo_id:null},piezas:new Set()};
+   lista.push(actual);combos.set(k,lista);
+  }
+  actual.piezas.add(l.dodo_id);actual.cobro.precio=centavos(actual.cobro.precio+precio);
+ }
+ for(const lista of combos.values())for(const c of lista)out.push(c.cobro);
+ return out;
+}
+/** Rappi: órdenes Finalizado, precio unitario = importe ÷ cantidad; canal por tienda; artículo por combo ligado o por producto. */
+export function cobrosRappi(lineas:readonly LineaRappi[],canalPorTienda:ReadonlyMap<string,Canal>,productos:ReadonlyMap<number,{dodo_id:number|null;menu_articulo_id:string|null}>,articuloPorDodo:ReadonlyMap<number,string>):Cobro[]{
+ const out:Cobro[]=[];
+ for(const l of lineas){
+  const o=l.rappi_ordenes,canal=canalPorTienda.get(o.tienda_id);
+  if(o.estado!=="Finalizado"||!canal||!(Number(l.cantidad)>0))continue;
+  const pr=productos.get(Number(l.producto_id)),articulo=pr?.menu_articulo_id??(pr?.dodo_id!=null?articuloPorDodo.get(pr.dodo_id)??null:null);
+  out.push({articulo_id:articulo,nombre:l.nombre,sucursal_id:o.sucursal_id,canal,fecha:o.fecha,hora:o.hora,precio:centavos(Number(l.importe)/Number(l.cantidad)),dodo_id:pr?.dodo_id??null});
+ }
+ return out;
+}
