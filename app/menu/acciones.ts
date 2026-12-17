@@ -52,35 +52,41 @@ export async function guardarCombo(fd:FormData){
  const renglones=texto(fd,"piezas").split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
  const piezas=renglones.map(l=>l.split(/\s*,\s*/).map(Number));
  if(!nombre)volver("error","El combo necesita nombre.");
- if(!piezas.length||piezas.some(x=>x.length!==3||!x.every(Number.isInteger)||x[0]<1||x[2]<1))volver("error","Cada pieza va como «grupo, producto, cantidad» con números enteros.");
+ if(!piezas.length||piezas.some(x=>x.length!==3||!x.every(Number.isInteger)||x[0]<1||x[1]<1||x[2]<1))volver("error","Cada pieza va como «grupo, producto, cantidad» con números enteros.");
  const {data,error}=await supabase.rpc("guardar_menu_combo",{p_id:id,p_nombre:nombre,p_seccion:"combos",p_nombre_dodo:texto(fd,"nombre_dodo")||null,
   p_piezas:piezas.map(([grupo,dodo_id,cantidad])=>({grupo,dodo_id,cantidad})),p_rappi:fd.getAll("rappi").map(Number).filter(Number.isInteger)});
  if(error)volver("error",error.message);
  revalidatePath("/menu");volver("ok","Combo guardado.",String(data));
 }
 
-export async function prepararCarga(){
+export async function prepararCarga(fd:FormData){
  const {supabase}=await soloAdmin();
+ const sucursal=texto(fd,"sucursal_id"),base=`/menu/cargar?sucursal=${encodeURIComponent(sucursal)}`;
  const hoy=hoyMX(),{articulos,piezas}=await leerCatalogoMenu(supabase,hoy);
  const cobros=await leerCobros(supabase,sumarDias(hoy,-59),hoy,articulos,piezas);
  const faltan=[...new Set(cobros.filter(c=>!c.articulo_id&&c.dodo_id!==null).map(c=>c.dodo_id!))];
- if(faltan.length){const {error}=await supabase.rpc("crear_menu_articulos",{p_dodo_ids:faltan});if(error)redirect(`/menu/cargar?error=${encodeURIComponent(error.message)}`);}
- redirect(`/menu/cargar?ok=${encodeURIComponent(`${faltan.length} artículos nuevos. Revisa las propuestas.`)}`);
+ for(let i=0;i<faltan.length;i+=2000){const {error}=await supabase.rpc("crear_menu_articulos",{p_dodo_ids:faltan.slice(i,i+2000)});if(error)redirect(`${base}&error=${encodeURIComponent(error.message)}`);}
+ redirect(`${base}&ok=${encodeURIComponent(`${faltan.length} artículos nuevos. Revisa las propuestas.`)}`);
 }
 
 export async function guardarCarga(fd:FormData){
  const {supabase}=await soloAdmin();
+ const sucursal=texto(fd,"sucursal_id"),base=`/menu/cargar?sucursal=${encodeURIComponent(sucursal)}`;
+ const fallo=(t:string):never=>redirect(`${base}&error=${encodeURIComponent(t)}`);
  const desde=texto(fd,"vigente_desde");
- if(!FECHA.test(desde))redirect(`/menu/cargar?error=${encodeURIComponent("Falta la fecha desde la que rigen.")}`);
- const renglones=[];
- for(const r of fd.getAll("r").map(String)){
+ if(!FECHA.test(desde))fallo("Falta la fecha desde la que rigen.");
+ const claves=fd.getAll("r").map(String);
+ if(claves.length>5000)fallo("Demasiados renglones (máximo 5000). Recarga la página.");
+ const renglones=[],malos:string[]=[];
+ for(const r of claves){
   const [articulo_id,sucursal_id,canal]=r.split("|"),crudo=texto(fd,`precio_${r}`);
   if(!crudo)continue;
-  if(!esCanal(canal)||!/^\d+(\.\d{1,2})?$/.test(crudo)||!(Number(crudo)>0&&Number(crudo)<100000))redirect(`/menu/cargar?error=${encodeURIComponent(`Precio inválido: ${crudo}`)}`);
+  if(sucursal_id!==sucursal||!esCanal(canal)||!/^\d+(\.\d{1,2})?$/.test(crudo)||!(Number(crudo)>0&&Number(crudo)<100000)){malos.push(`${texto(fd,`nombre_${r}`)||r} (${crudo})`);continue;}
   renglones.push({articulo_id,sucursal_id,canal,precio:Number(crudo),se_vende:true,nota:"Carga inicial desde lo cobrado"});
  }
- if(!renglones.length)redirect(`/menu/cargar?error=${encodeURIComponent("No hay precios para guardar.")}`);
+ if(malos.length)fallo(`Precios inválidos: ${malos.slice(0,5).join(", ")}${malos.length>5?` y ${malos.length-5} más`:""}.`);
+ if(!renglones.length)fallo("No hay precios para guardar.");
  const {error}=await supabase.rpc("guardar_menu_precios",{p_vigente:desde,p_renglones:renglones});
- if(error)redirect(`/menu/cargar?error=${encodeURIComponent(error.message)}`);
- revalidatePath("/menu");redirect(`/menu?ok=${encodeURIComponent(`${renglones.length} precios guardados.`)}`);
+ if(error)fallo(error.message);
+ revalidatePath("/menu");redirect(`/menu?sucursal=${encodeURIComponent(sucursal)}&ok=${encodeURIComponent(`${renglones.length} precios guardados.`)}`);
 }
