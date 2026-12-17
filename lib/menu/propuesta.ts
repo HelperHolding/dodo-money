@@ -1,5 +1,6 @@
 import type {Canal} from "./canales.ts";
 import type {Cobro} from "./cobros.ts";
+// @ts-expect-error Node strip-types requiere extensión explícita.
 import {claveMenu,type PrecioMenu} from "./vigente.ts";
 export type Propuesta={articulo_id:string;sucursal_id:string;canal:Canal;precio:number;fuente:"cobrado"|"lista_rappi";fecha:string};
 /** Último precio cobrado por combinación (el llamador filtra los 60 días). Lo que ya tiene precio vigente no se propone. Sin cobro → sin propuesta (nunca $0). */

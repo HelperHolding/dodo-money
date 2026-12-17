@@ -1,3 +1,4 @@
+// @ts-expect-error Node strip-types requiere extensión explícita.
 import {margenProducto,margenConComision} from "../costeo/margenes.ts";
 export const UMBRAL_MARGEN=60;
 /** Margen bruto y con la comisión del canal (sobre el precio con IVA). Comisión null = no hay parámetro vigente: queda pendiente. */

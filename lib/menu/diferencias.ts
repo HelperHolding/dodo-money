@@ -1,5 +1,6 @@
 import type {Canal} from "./canales.ts";
 import type {Cobro} from "./cobros.ts";
+// @ts-expect-error Node strip-types requiere extensión explícita.
 import {precioVigente,type PrecioMenu} from "./vigente.ts";
 export type Diferencia={tipo:"precio"|"apagado"|"sin_precio"|"sin_articulo";articulo_id:string|null;nombre:string;sucursal_id:string;canal:Canal;lista:number|null;cobrado:number;fecha:string;pedidos:number};
 const ORDEN={precio:0,apagado:1,sin_precio:2,sin_articulo:3};
