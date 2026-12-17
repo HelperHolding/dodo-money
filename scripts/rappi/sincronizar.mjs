@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { parsearDetalle, leerListado } from "./parsear.mjs";
-import { esDetalleOrden } from "./api.mjs";
+import { esDetalleOrden, clicSiguiente } from "./api.mjs";
 
 const PORTAL = "https://restaurantes.rappi.com";
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : (process.argv[i + 1] ?? ""); };
@@ -73,7 +73,7 @@ async function idsDelDia() {
     // Botón "siguiente": el último botón del paginador que acompaña a "Mostrando ...".
     const siguiente = pagina.locator(":has(> :text('Mostrando'))").first().locator("button").last();
     if (!(await siguiente.count()) || await siguiente.isDisabled()) break;
-    await siguiente.click();
+    await clicSiguiente(siguiente);
     await pagina.waitForFunction((id) => !document.querySelector("#global-page-container")?.innerText.includes(`#${id}`), filas[0].id, { timeout: 30_000 }).catch(() => {});
   }
   return [...vistos].filter(([, f]) => f === fecha).map(([id]) => id);
