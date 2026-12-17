@@ -1,0 +1,41 @@
+"use server";
+import {revalidatePath} from "next/cache";
+import {redirect} from "next/navigation";
+import {obtenerPerfil} from "@/lib/contexto";
+import {puedeImportarVentas} from "@/lib/roles";
+import {esCanal} from "@/lib/menu/canales";
+import {aplicarLote} from "@/lib/menu/lote";
+import {precioVigente,type PrecioMenu} from "@/lib/menu/vigente";
+import {leerTodo} from "@/lib/ventas/paginar";
+const FECHA=/^\d{4}-\d{2}-\d{2}$/;
+const texto=(fd:FormData,k:string)=>String(fd.get(k)??"").trim();
+async function soloAdmin(){const c=await obtenerPerfil();if(!puedeImportarVentas(c.perfil.rol))redirect("/menu?error="+encodeURIComponent("Solo el admin edita el menú."));return c;}
+
+export async function guardarPrecio(fd:FormData){
+ const {supabase}=await soloAdmin();
+ const articulo=texto(fd,"articulo_id"),sucursal=texto(fd,"sucursal_id"),canal=texto(fd,"canal"),desde=texto(fd,"vigente_desde"),se_vende=texto(fd,"se_vende")==="si";
+ const volver=(k:"ok"|"error",t:string):never=>redirect(`/menu/articulo/${encodeURIComponent(articulo)}?sucursal=${encodeURIComponent(sucursal)}&${k}=${encodeURIComponent(t)}`);
+ const crudo=texto(fd,"precio"),precio=crudo===""?null:Number(crudo);
+ if(!esCanal(canal)||!FECHA.test(desde))volver("error","Canal o fecha inválidos.");
+ if(precio!==null&&!(/^\d+(\.\d{1,2})?$/.test(crudo)&&precio>0&&precio<100000))volver("error","El precio va en pesos, mayor a cero, con hasta dos decimales.");
+ if(se_vende&&precio===null)volver("error","Si se vende, necesita precio.");
+ const {error}=await supabase.rpc("guardar_menu_precios",{p_vigente:desde,p_renglones:[{articulo_id:articulo,sucursal_id:sucursal,canal,precio,se_vende,nota:texto(fd,"nota")||null}]});
+ if(error)volver("error",error.message);
+ revalidatePath("/menu");volver("ok","Precio guardado.");
+}
+
+export async function guardarLote(fd:FormData){
+ const {supabase}=await soloAdmin();
+ const sucursal=texto(fd,"sucursal_id"),canal=texto(fd,"canal"),desde=texto(fd,"vigente_desde"),modo=texto(fd,"modo"),monto=Number(texto(fd,"monto"));
+ const ids=fd.getAll("articulo").map(String);
+ const base=`/menu/lote?sucursal=${encodeURIComponent(sucursal)}&canal=${encodeURIComponent(canal)}&modo=${encodeURIComponent(modo)}&monto=${encodeURIComponent(texto(fd,"monto"))}&vigente_desde=${encodeURIComponent(desde)}${ids.map(i=>`&articulo=${encodeURIComponent(i)}`).join("")}`;
+ if(!esCanal(canal)||!FECHA.test(desde)||(modo!=="fijar"&&modo!=="sumar"))redirect(`${base}&error=${encodeURIComponent("Revisa canal, fecha y tipo de cambio.")}`);
+ const precios=ids.length?await leerTodo<PrecioMenu>((a,b)=>supabase.from("menu_precios").select("articulo_id,sucursal_id,canal,precio,se_vende,vigente_desde,nota").eq("sucursal_id",sucursal).eq("canal",canal).in("articulo_id",ids).order("id").range(a,b)):[];
+ const actuales=ids.map(id=>{const v=precioVigente(precios,id,sucursal,canal,desde);return {articulo_id:id,precio:v?.precio==null?null:Number(v.precio)};});
+ const r=aplicarLote(actuales,{modo,monto});
+ if(!r.ok)redirect(`${base}&error=${encodeURIComponent(r.error)}`);
+ if(texto(fd,"confirmar")!=="si")redirect(`${base}&previa=si`);
+ const {error}=await supabase.rpc("guardar_menu_precios",{p_vigente:desde,p_renglones:r.nuevos.map(n=>({articulo_id:n.articulo_id,sucursal_id:sucursal,canal,precio:n.precio,se_vende:true,nota:`Lote: ${modo} ${monto}`}))});
+ if(error)redirect(`${base}&error=${encodeURIComponent(error.message)}`);
+ revalidatePath("/menu");redirect(`/menu?sucursal=${encodeURIComponent(sucursal)}&canal=${canal}&ok=${encodeURIComponent(`${r.nuevos.length} precios guardados.`)}`);
+}
