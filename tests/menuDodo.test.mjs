@@ -77,3 +77,11 @@ test('menú Dodo: el gerente solo ve precios de su sucursal',async()=>{
   await assert.rejects(db.query(`select guardar_menu_precios('2027-01-01','[]'::jsonb)`),/Solo el admin/);
  }finally{await db.close();}
 });
+
+test('Costeo ya no lee precios_rappi: usa el canal rappi de Menú Dodo',()=>{
+ for(const f of ['app/ventas/costos/precios.ts','app/ventas/costos/productos/[id]/page.tsx']){
+  const t=load(f);
+  assert.doesNotMatch(t,/from\("precios_rappi"\)/,f);
+  assert.match(t,/menu_precios/,f);
+ }
+});
