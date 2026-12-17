@@ -6,7 +6,7 @@ import {sumarDias} from "@/lib/finanzas/periodo";
 import {CANALES} from "@/lib/menu/canales";
 import {preciosVigentes} from "@/lib/menu/vigente";
 import {proponerPrecios} from "@/lib/menu/propuesta";
-import {contextoMenu,leerCatalogoMenu,leerCobros} from "../datos";
+import {contextoMenu,leerCatalogoMenu,leerCobros,turboMarcado} from "../datos";
 import {prepararCarga,guardarCarga} from "../acciones";
 import s from "../menu.module.css";
 export default async function PaginaCarga({searchParams}:{searchParams:Promise<{ok?:string;error?:string;sucursal?:string}>}){
@@ -14,15 +14,16 @@ export default async function PaginaCarga({searchParams}:{searchParams:Promise<{
  const ctx=await contextoMenu(p.sucursal);
  if(!ctx.edita)redirect("/menu");
  const {articulos,piezas,precios}=await leerCatalogoMenu(ctx.supabase,ctx.hoy);
- const cobros=await leerCobros(ctx.supabase,sumarDias(ctx.hoy,-59),ctx.hoy,articulos,piezas);
+ const [cobros,turbo]=await Promise.all([leerCobros(ctx.supabase,sumarDias(ctx.hoy,-59),ctx.hoy,articulos,piezas,ctx.sucursalId),turboMarcado(ctx.supabase)]);
  const sinArticulo=new Set(cobros.filter(c=>!c.articulo_id&&c.dodo_id!==null).map(c=>c.dodo_id)).size;
- const propuestas=proponerPrecios(cobros,preciosVigentes(precios,ctx.hoy)).filter(x=>x.sucursal_id===ctx.sucursalId);
+ const propuestas=proponerPrecios(cobros,preciosVigentes(precios,ctx.hoy),{turboMarcado:turbo}).filter(x=>x.sucursal_id===ctx.sucursalId);
  const nombre=new Map(articulos.map(a=>[a.id,a.nombre])),suc=new Map(ctx.sucursales.map(x=>[x.id,x.nombre]));
  return <main>
   <h1>Carga inicial desde lo cobrado</h1>
   <Aviso ok={p.ok} error={p.error}/>
   {ctx.sucursales.length>1&&<form method="get"><label>Sucursal <select name="sucursal" defaultValue={ctx.sucursalId}>{ctx.sucursales.map(x=><option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label> <button>Ver</button></form>}
   <p>Propone el último precio cobrado en los últimos 60 días por sucursal y canal. Lo que ya tiene precio (incluida la lista Rappi copiada) no se toca. Revisa, corrige y guarda; nada se guarda sin tu revisión.</p>
+  {!turbo&&<p>Rappi no se propone hasta marcar la tienda de Rappi Turbo; mientras tanto sus pedidos se mezclarían con Full Service.</p>}
   {sinArticulo>0&&<form action={prepararCarga}><input type="hidden" name="sucursal_id" value={ctx.sucursalId}/><p>{sinArticulo} productos vendidos aún no están en el menú.</p><BotonEnviar>Agregarlos al menú</BotonEnviar></form>}
   {propuestas.length?<form action={guardarCarga}><input type="hidden" name="sucursal_id" value={ctx.sucursalId}/>
    <label>Rigen desde <input type="date" name="vigente_desde" defaultValue={ctx.hoy} required/></label>

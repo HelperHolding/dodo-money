@@ -55,7 +55,7 @@ export async function guardarCombo(fd:FormData){
  if(!piezas.length||piezas.some(x=>x.length!==3||!x.every(Number.isInteger)||x[0]<1||x[1]<1||x[2]<1))volver("error","Cada pieza va como «grupo, producto, cantidad» con números enteros.");
  const {data,error}=await supabase.rpc("guardar_menu_combo",{p_id:id,p_nombre:nombre,p_seccion:"combos",p_nombre_dodo:texto(fd,"nombre_dodo")||null,
   p_piezas:piezas.map(([grupo,dodo_id,cantidad])=>({grupo,dodo_id,cantidad})),p_rappi:fd.getAll("rappi").map(Number).filter(Number.isInteger)});
- if(error)volver("error",error.message);
+ if(error)volver("error",error.code==="23505"||/duplicate key/i.test(error.message)?"Ya existe un combo con ese nombre de Dodo IS.":error.message);
  revalidatePath("/menu");volver("ok","Combo guardado.",String(data));
 }
 
@@ -63,7 +63,7 @@ export async function prepararCarga(fd:FormData){
  const {supabase}=await soloAdmin();
  const sucursal=texto(fd,"sucursal_id"),base=`/menu/cargar?sucursal=${encodeURIComponent(sucursal)}`;
  const hoy=hoyMX(),{articulos,piezas}=await leerCatalogoMenu(supabase,hoy);
- const cobros=await leerCobros(supabase,sumarDias(hoy,-59),hoy,articulos,piezas);
+ const cobros=await leerCobros(supabase,sumarDias(hoy,-59),hoy,articulos,piezas,sucursal);
  const faltan=[...new Set(cobros.filter(c=>!c.articulo_id&&c.dodo_id!==null).map(c=>c.dodo_id!))];
  for(let i=0;i<faltan.length;i+=2000){const {error}=await supabase.rpc("crear_menu_articulos",{p_dodo_ids:faltan.slice(i,i+2000)});if(error)redirect(`${base}&error=${encodeURIComponent(error.message)}`);}
  redirect(`${base}&ok=${encodeURIComponent(`${faltan.length} artículos nuevos. Revisa las propuestas.`)}`);

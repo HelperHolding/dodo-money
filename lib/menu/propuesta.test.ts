@@ -31,3 +31,10 @@ test('lote: límites de precio',()=>{
  assert.equal(aplicarLote(a,{modo:'fijar',monto:-5}).ok,false);
  assert.equal(aplicarLote(a,{modo:'fijar',monto:99999.99}).ok,true);
 });
+test('propuesta: sin tienda Rappi Turbo marcada no se propone el canal rappi (se mezclaría con Turbo)',()=>{
+ const cobros=[c('rappi',189,'2026-12-10'),c('tienda',149,'2026-12-10'),c('rappi_turbo',179,'2026-12-10')];
+ const sin=proponerPrecios(cobros,new Map(),{turboMarcado:false}).map((x:{canal:string})=>x.canal).sort();
+ assert.deepEqual(sin,['rappi_turbo','tienda']);
+ const con=proponerPrecios(cobros,new Map(),{turboMarcado:true}).map((x:{canal:string})=>x.canal).sort();
+ assert.deepEqual(con,['rappi','rappi_turbo','tienda']);
+});

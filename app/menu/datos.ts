@@ -45,8 +45,9 @@ export function costoArticulo(a:ArticuloMenu,piezas:readonly PiezaMenu[],costos:
 }
 
 /** Cobros de Dodo IS y Rappi en el periodo; una lectura paginada por fuente, sin consultas por artículo.
+ * `sucursal` limita la lectura a esa sucursal (en la consulta, no en memoria).
  * `piezas` (de leerCatalogoMenu) da el tamaño de cada combo para separar instancias repetidas en un pedido. */
-export async function leerCobros(supabase:SupabaseClient,desde:string,hasta:string,articulos:readonly ArticuloMenu[],piezas:readonly PiezaMenu[]):Promise<Cobro[]>{
+export async function leerCobros(supabase:SupabaseClient,desde:string,hasta:string,articulos:readonly ArticuloMenu[],piezas:readonly PiezaMenu[],sucursal?:string):Promise<Cobro[]>{
  const porDodo=new Map(articulos.filter(a=>a.tipo==="producto"&&a.dodo_id!==null).map(a=>[a.dodo_id!,a.id]));
  const combos=new Map(articulos.filter(a=>a.nombre_dodo).map(a=>[normalizarNombre(a.nombre_dodo!),a.id]));
  // Piezas por instancia de combo = Σ de la cantidad de cada grupo (todas las opciones de un grupo comparten cantidad).
@@ -55,13 +56,20 @@ export async function leerCobros(supabase:SupabaseClient,desde:string,hasta:stri
  const piezasPorCombo=new Map<string,number>();
  for(const [id,g] of grupos){const total=[...g.values()].reduce((s,n)=>s+n,0);if(total>=1)piezasPorCombo.set(id,total);}
  const [dodo,rappi,tiendas,productos]=await Promise.all([
-  leerTodo<LineaDodo>((a,b)=>supabase.from("pedido_productos").select("pedido_id,dodo_id,nombre,precio_sin_descuento,combo,pedidos!inner(sucursal_id,fecha,hora,tipo,estado,agregador,origen)")
-   .gte("pedidos.fecha",desde).lte("pedidos.fecha",hasta).is("pedidos.agregador",null).eq("pedidos.estado","entregado").order("pedido_id").order("renglon").range(a,b).returns<LineaDodo[]>()),
-  leerTodo<LineaRappi>((a,b)=>supabase.from("rappi_lineas").select("rappi_id,producto_id,nombre,cantidad,importe,rappi_ordenes!inner(sucursal_id,fecha,hora,estado,tienda_id)")
-   .gte("rappi_ordenes.fecha",desde).lte("rappi_ordenes.fecha",hasta).eq("rappi_ordenes.estado","Finalizado").order("rappi_id").order("linea").range(a,b).returns<LineaRappi[]>()),
+  leerTodo<LineaDodo>((a,b)=>{let q=supabase.from("pedido_productos").select("pedido_id,dodo_id,nombre,precio_sin_descuento,combo,pedidos!inner(sucursal_id,fecha,hora,tipo,estado,agregador,origen)")
+   .gte("pedidos.fecha",desde).lte("pedidos.fecha",hasta).is("pedidos.agregador",null).eq("pedidos.estado","entregado").order("pedido_id").order("renglon");if(sucursal)q=q.eq("pedidos.sucursal_id",sucursal);return q.range(a,b).returns<LineaDodo[]>();}),
+  leerTodo<LineaRappi>((a,b)=>{let q=supabase.from("rappi_lineas").select("rappi_id,producto_id,nombre,cantidad,importe,rappi_ordenes!inner(sucursal_id,fecha,hora,estado,tienda_id)")
+   .gte("rappi_ordenes.fecha",desde).lte("rappi_ordenes.fecha",hasta).eq("rappi_ordenes.estado","Finalizado").order("rappi_id").order("linea");if(sucursal)q=q.eq("rappi_ordenes.sucursal_id",sucursal);return q.range(a,b).returns<LineaRappi[]>();}),
   leerTodo<{id:string;canal:Canal}>((a,b)=>supabase.from("rappi_tiendas").select("id,canal").order("id").range(a,b)),
   leerTodo<{id:number;dodo_id:number|null;menu_articulo_id:string|null}>((a,b)=>supabase.from("rappi_productos").select("id,dodo_id,menu_articulo_id").order("id").range(a,b)),
  ]);
  return [...cobrosDodo(dodo,porDodo,combos,piezasPorCombo),
   ...cobrosRappi(rappi,new Map(tiendas.map(t=>[t.id,t.canal])),new Map(productos.map(p=>[Number(p.id),{dodo_id:p.dodo_id,menu_articulo_id:p.menu_articulo_id}])),porDodo)];
+}
+
+/** ¿Ya está marcada la tienda de Rappi Turbo? Mientras no, los pedidos de Turbo se cuentan como Full Service. */
+export async function turboMarcado(supabase:SupabaseClient):Promise<boolean>{
+ const {data,error}=await supabase.from("rappi_tiendas").select("id").eq("canal","rappi_turbo").limit(1);
+ if(error)throw new Error(`No se pudo consultar las tiendas de Rappi: ${error.message}`);
+ return (data??[]).length>0;
 }

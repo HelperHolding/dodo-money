@@ -16,7 +16,7 @@ export default async function PaginaMenu({searchParams}:{searchParams:Promise<{s
  const ctx=await contextoMenu(p.sucursal);
  const canal:Canal=esCanal(p.canal)?p.canal:"tienda",q=(p.q??"").trim();
  const [{articulos,piezas,precios,costos},comisiones]=await Promise.all([leerCatalogoMenu(ctx.supabase,ctx.hoy),ctx.verCostos?comisionesPorCanal(ctx.supabase,ctx.hoy):null]);
- const cobros=await leerCobros(ctx.supabase,sumarDias(ctx.hoy,-6),ctx.hoy,articulos,piezas);
+ const cobros=await leerCobros(ctx.supabase,sumarDias(ctx.hoy,-6),ctx.hoy,articulos,piezas,ctx.sucursalId);
  const conDif=new Set(diferencias(cobros.filter(c=>c.sucursal_id===ctx.sucursalId&&c.canal===canal),precios).map(d=>d.articulo_id));
  const vigentes=preciosVigentes(precios,ctx.hoy),buscar=normalizarNombre(q);
  const visibles=articulos.filter(a=>a.activo&&(!buscar||normalizarNombre(a.nombre).includes(buscar)));
