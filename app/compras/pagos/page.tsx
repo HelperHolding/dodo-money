@@ -17,7 +17,7 @@ import { textoMonedaOriginal } from "@/lib/compras/cfdi";
 import { puedeEditarCompras } from "@/lib/roles";
 import { leerTodo } from "@/lib/ventas/paginar";
 import { CalendarioPagos, type FacturaDelDia } from "./CalendarioPagos";
-import { diaDePagoSugerido } from "@/lib/compras/diasPago";
+import { diaDePagoSugerido, motivoReprogramar } from "@/lib/compras/diasPago";
 import { avisosCompromisos, filtrarPrevistos, previstosPorDia, tituloCompromiso, ventanaCompromisos } from "@/lib/compras/compromisos";
 import { importesDe, leerCompromisos, leerFechas, sucursalDe } from "./compromisos/datos";
 import { diasDePago } from "../servidor";
@@ -143,7 +143,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     vencida: vencida(f, hoy), abonada: f.estado === "parcial", faltaComplemento: f.falta_complemento, monedaOriginal: textoMonedaOriginal(f) || null,
     sucursal: [...(sucursalesDe.get(f.id) ?? new Set([f.sucursal_id ?? "oficina"]))].map((s) => s === "oficina" ? "Oficina" : nombreSucursal.get(s) ?? s).join(", "),
     documentos: [...comprobantesDe(f).map((c, i, t) => ({ href: publica(c.href), texto: t.length > 1 ? `Comprobante ${i + 1}` : "Comprobante" })),
-      { href: `${BASE}/compras/facturas/${f.id}/pdf`, texto: "PDF" }, ...(f.xml_ruta ? [{ href: `${BASE}/compras/facturas/${f.id}/archivo?tipo=xml`, texto: "XML" }] : [])] });
+      { href: `${BASE}/compras/facturas/${f.id}/pdf`, texto: "PDF" }, ...(f.xml_ruta ? [{ href: `${BASE}/compras/facturas/${f.id}/archivo?tipo=xml`, texto: "XML" }] : [])],
+    revisarProgramacion: motivoReprogramar(f, hoy)?.texto });
+  // Programadas en una fecha que ya pasó sin pagarse o en feriado bancario (con los filtros de arriba).
+  const porRevisar = visibles.map((f) => motivoReprogramar(f, hoy)).filter((m) => m !== null);
+  const atrasadas = porRevisar.filter((m) => m.tipo === "atrasada").length, enFeriado = porRevisar.length - atrasadas;
   const tarjetas = (fs: Factura[]) => agruparPorProveedor(fs.map((f) => ({ ...fila(f), proveedorId: f.proveedor_id, proveedor: proveedorDe(f), fechaPago: fechaDePago(f) })),
     { clave: (f) => f.proveedorId, nombre: (f) => f.proveedor, monto: (f) => f.saldo, fecha: (f) => f.fechaPago });
   const enlacePestana = (p: string) => `?${new URLSearchParams({ empresa, pestana: p, ...(proveedor ? { proveedor } : {}), ...(sucursal ? { sucursal } : {}) })}`;
@@ -171,6 +175,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           <span className="indicador-detalle">{pagado.pagos} {pagado.pagos === 1 ? "pago" : "pagos"}</span>
         </a>
       </section></div>
+      {porRevisar.length > 0 && <p className="aviso aviso-error" role="status">
+        {[atrasadas ? `${atrasadas} ${atrasadas === 1 ? "factura programada en una fecha que ya pasó" : "facturas programadas en fechas que ya pasaron"} sin registrar el pago` : "",
+          enFeriado ? `${enFeriado} ${enFeriado === 1 ? "programada" : "programadas"} en feriado bancario` : ""].filter(Boolean).join(" · ")}.{" "}
+        <Link href={`/compras/pagos/programar${proveedor ? `?proveedor=${proveedor}` : ""}#revisar`}>Reprogramar</Link>
+      </p>}
       <nav className="segmentos" aria-label="Qué pagar">
         {(["hoy", "vencido", "proximos"] as const).map((p) => (
           <Link key={p} href={enlacePestana(p)} aria-current={pestana === p ? "true" : undefined} scroll={false}>

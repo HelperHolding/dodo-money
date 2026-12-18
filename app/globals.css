@@ -1244,6 +1244,8 @@ button.ap-check-marca:hover { box-shadow:0 0 0 3px var(--dato-pista); }
 
 .recepcion-hecha {color:var(--cuadra);font-weight:600;font-size:.85rem;}
 .pagos-hoy { border-top:4px solid var(--accion); }
+/* Programar pagos: lo programado en fecha pasada o en feriado va arriba, marcado. */
+#revisar.seccion[data-alerta="si"] { border-top:4px solid var(--alerta); }
 .pagos-hoy-resumen { display:flex; align-items:center; justify-content:space-between; gap:24px; flex-wrap:wrap; }
 .pagos-hoy-resumen h2 { margin-bottom:8px; }
 .pagos-hoy-monto { font-size:clamp(2.4rem,5vw,4rem); line-height:1.1; letter-spacing:-.04em; }
