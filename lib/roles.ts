@@ -122,6 +122,12 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
       ...(puedeImportarVentas(rol) ? [{ href: "/ventas/dodois", texto: "Dodo IS" }] : []),
       ...(["admin", "corporativo"].includes(rol) ? [{ href: "/ventas/costos", texto: "Costeo" }] : []),
     ] : []),
+    ...area("Menú Dodo", "lista", "General", puedeVerVentas(rol) ? [
+      { href: "/menu", texto: "Menú" },
+      { href: "/menu/diferencias", texto: "Diferencias" },
+      ...(veVentasDeTodas(rol) ? [{ href: "/menu/combos", texto: "Combos" }] : []),
+      ...(puedeImportarVentas(rol) ? [{ href: "/menu/cargar", texto: "Carga inicial" }] : []),
+    ] : []),
     ...area("Operación diaria", "tienda", "Operación", [
       ENLACE_ARQUEO,
       ...(puedeVerTurnos(rol) ? [{ href: "/turnos", texto: "Turnos" }] : []),

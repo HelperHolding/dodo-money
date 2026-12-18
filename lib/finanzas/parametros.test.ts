@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { valorVigente } from "./parametros.ts";
+import { NOMBRE_PARAMETRO, valorVigente } from "./parametros.ts";
 import { CUENTAS_GASTO, esCuentaPl, NOMBRE_CUENTA } from "./cuentas.ts";
 
 const P = [
@@ -23,4 +23,10 @@ test("cuentas del P&L", () => {
   assert.equal(esCuentaPl("insumos"), true);
   assert.equal(esCuentaPl("comida"), false);
   assert.equal(NOMBRE_CUENTA.consumibles_equipo, "Consumibles y equipo menor");
+});
+
+test("las comisiones de DiDi y Uber Eats se pueden capturar como Rappi", () => {
+  assert.equal(NOMBRE_PARAMETRO.didi_pct, "Comisión DiDi (sobre venta con IVA)");
+  assert.equal(NOMBRE_PARAMETRO.uber_pct, "Comisión Uber Eats (sobre venta con IVA)");
+  assert.equal(valorVigente([{ clave: "didi_pct", valor: 0.2, vigente_desde: "2026-12-01" }], "didi_pct", "2026-12-17"), 0.2);
 });
