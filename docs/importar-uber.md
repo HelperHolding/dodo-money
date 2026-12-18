@@ -58,8 +58,8 @@ la de Rappi/reportes (`RAPPI_CUENTA_*` o `REPORTE_CUENTA_*`, rol admin). Reimpor
   `npm run uber:login -- --exportar uber-sesion.json` (Edge con perfil propio en `%LOCALAPPDATA%\dodo-uber-perfil`) y se copia
   al volumen como `sesion.json`. El servicio la reescribe tras cada corrida. Cuando vence responde `sesion_expirada` y n8n avisa
   por correo. El archivo equivale a una sesión iniciada: no se comparte.
-- `scripts/n8n/flujo-uber.mjs` sube el flujo `Uber_Ventas_Diarias`: en vivo cada 15 min de 10:00 a 23:45 (`fecha: "hoy"`,
-  `cache: true`) y cierre a las **6:35** (ayer sin caché + repaso de 7 días para cancelaciones tardías). Webhook `uber-ventas`
+- `scripts/n8n/flujo-uber.mjs` sube el flujo `Uber_Ventas_Diarias`: en vivo cada 15 min de 10:07 a 23:52 (`fecha: "hoy"`,
+  `cache: true`; desfasado de los lectores de Rappi para no tener tres Chromium a la vez en el servidor de 2 GB) y cierre a las **6:45** (ayer sin caché + repaso de 7 días para cancelaciones tardías). Webhook `uber-ventas`
   para reponer un día: `{"fecha":"AAAA-MM-DD"}`. Avisos a cvalencia@ y scervera@ al primer error y cada 6 h si sigue.
 
 ### Instalar en el servidor (68.183.118.248, `/opt/n8n`)
