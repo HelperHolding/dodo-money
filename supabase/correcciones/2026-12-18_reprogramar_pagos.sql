@@ -1,8 +1,12 @@
 -- Reprogramación de pagos (18/12/2026). Correr en el SQL Editor del proyecto de PRODUCCIÓN.
--- Problema: muchas facturas dicen en su nota interna (o en la nota de revisión) «se programa el pago para el …», pero esa
--- fecha nunca se guardó en «Día de pago». Sin fecha programada, Pagos usa el día sugerido: las vencidas y las que vencen
--- antes del próximo viernes caen en «Por pagar hoy». Las que tienen una fecha programada que ya pasó sin pagarse
--- aparecen atrasadas.
+-- Problema reportado: pagos que según la nota iban en otra fecha aparecían vencidos o para hoy. Si una fecha solo está
+-- en la nota y no en «Día de pago», Pagos usa el día sugerido: las vencidas y las que vencen antes del próximo viernes
+-- caen en «Por pagar hoy». Las que tienen una fecha programada que ya pasó sin pagarse aparecen atrasadas.
+--
+-- CORRIDO el 18/12/2026 por Sebastián en producción. El bloque 1 dio 0 «aplicar» y 6 «decidir»: 5 programadas en fechas
+-- que ya pasaron (2, 4 y 11 de diciembre) y 1 con la fecha solo en la nota (Begoser 40 %, formato «25-dic», que este
+-- lector no reconoce). Con el bloque 2 se reprogramaron las 6 al 23/12, con 6 cambios en el historial y 3 notas; se
+-- verificó después con una consulta.
 --
 -- BLOQUE 1 (solo lectura): lista cada factura por pagar con el problema, la fecha que encontré en su nota y la propuesta.
 -- BLOQUE 2 (aplica): programa con la función de la app (programar_pago_detalle), así queda en el historial de cada
