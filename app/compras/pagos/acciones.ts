@@ -9,7 +9,7 @@ import { archivoYaSubido, nombreFactura } from "@/lib/compras/facturas";
 import { abonosDelPago, faltaParaBanco, formaParaResto, leerMonto, programacionTrasAbono, revisarPago } from "@/lib/compras/pagos";
 import { hoyCalendarioMX } from "@/lib/formato";
 import { puedeEditarCompras, SOLO_CONSULTA } from "@/lib/roles";
-import { textoDia } from "@/lib/compras/diasPago";
+import { avisoFeriado, textoDia } from "@/lib/compras/diasPago";
 import { clienteAdmin, volver } from "../servidor";
 
 const BUCKET = "facturas";
@@ -66,6 +66,8 @@ export async function registrarPago(fd: FormData) {
   if (problema) volver(ruta, "error", problema);
   const resto = String(fd.get("liquidar_resto") ?? "");
   if (resto && !(/^\d{4}-\d{2}-\d{2}$/.test(resto) && resto >= hoyCalendarioMX())) volver(ruta, "error", "La fecha para liquidar el resto debe ser hoy o después.");
+  const feriadoResto = resto ? avisoFeriado(resto, hoyCalendarioMX()) : null;
+  if (feriadoResto) volver(ruta, "error", `Para liquidar el resto: ${feriadoResto}`);
 
   const archivo = fd.get("comprobante");
   const comprobante = archivo instanceof File && archivo.size > 0 ? archivo : null;
@@ -146,6 +148,8 @@ export async function programarPagos(fd: FormData) {
   const facturas = fd.getAll("factura").map(String);
   const dia = String(fd.get("dia") ?? "");
   if (!facturas.length) volver(ruta, "error", "Marca al menos una factura.");
+  const feriado = avisoFeriado(dia, hoyCalendarioMX());
+  if (feriado) volver(ruta, "error", feriado);
   const { data: n, error } = await supabase.rpc("programar_pagos_detalle", { p_facturas: facturas, p_fecha: dia, p_forma: String(fd.get("forma_programada")??"") });
   if (error) volver(ruta, "error", error.message);
   revalidatePath("/compras", "layout");

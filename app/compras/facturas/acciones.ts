@@ -6,7 +6,7 @@ import { leerCfdi } from "@/lib/compras/cfdi";
 import { archivoYaSubido, avisoGastosSinCfdi, baseArchivo, rutaArchivoFactura } from "@/lib/compras/facturas";
 import { hoyCalendarioMX, pesos } from "@/lib/formato";
 import { leerGastoManual, type GastoManual } from "@/lib/compras/gastoManual";
-import { leerDiasPago } from "@/lib/compras/diasPago";
+import { avisoFeriado, leerDiasPago } from "@/lib/compras/diasPago";
 import { CUENTAS_GASTO, CUENTAS_MEMO } from "@/lib/finanzas/cuentas";
 import { leerPeriodoMeses } from "@/lib/finanzas/cubre";
 import { REGIMENES } from "@/lib/compras/proveedores";
@@ -160,6 +160,8 @@ export async function cancelarFacturaAccion(fd: FormData) {
 }
 
 export async function programarPagoFactura(fd: FormData) {
+  const feriado = texto(fd, "pago_programado_el") ? avisoFeriado(texto(fd, "pago_programado_el"), hoyCalendarioMX()) : null;
+  if (feriado) volver(rutaFactura(texto(fd, "id")), "error", feriado);
   await llamarFactura(fd, "programar_pago_detalle", { p_factura: texto(fd, "id"), p_fecha: texto(fd, "pago_programado_el") || null, p_forma: texto(fd,"pago_programado_forma") || null },
     texto(fd, "pago_programado_el") ? "Pago programado." : "Se quitó la fecha programada.");
 }

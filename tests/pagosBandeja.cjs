@@ -45,3 +45,11 @@ test('bandeja: lo menos frecuente vive en el menú Más',()=>{
  for(const t of ['Registrar otro pago','Programar pagos','Compromisos fijos','Reservas de bóveda','Calendario y Excel','Complementos de pago'])assert.match(html,new RegExp(t));
  assert.match(html,/href="\?empresa=HCM260306B93&amp;pestana=calendario"/);
 });
+
+test('bandeja: una factura programada en fecha pasada o feriado lleva a reprogramar',()=>{
+ const fila={id:'f1',nombre:'BB-22158',vence_el:'2026-12-31',pago_programado_el:'2026-12-04',saldo:266.8,vencida:false,abonada:false,faltaComplemento:false,monedaOriginal:null,sucursal:'Oficina',documentos:[],revisarProgramacion:'Programada el 4/12, ya pasó'};
+ const grupo={clave:'p1',proveedor:'GRUPO BEGOSER',facturas:[fila,{...fila,id:'f2',nombre:'BB-2',revisarProgramacion:undefined}],total:533.6,primeraFecha:'2026-12-04'};
+ const html=renderToStaticMarkup(React.createElement(TarjetaProveedor,{grupo,empresa:'HCM260306B93',hoy:'2026-12-18',edita:true}));
+ assert.equal((html.match(/href="\/compras\/pagos\/programar#revisar"/g)??[]).length,1);
+ assert.match(html,/Programada el 4\/12, ya pasó · reprogramar/);
+});

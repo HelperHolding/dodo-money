@@ -6,6 +6,8 @@ export type FilaPago = {
   id: string; nombre: string; vence_el: string; pago_programado_el: string | null; formaPrevista?: string; saldo: number;
   vencida: boolean; abonada: boolean; faltaComplemento: boolean; monedaOriginal: string | null; sucursal: string;
   documentos: { href: string; texto: string }[];
+  /** Programada en una fecha que ya pasó o en feriado bancario: hay que reprogramarla. */
+  revisarProgramacion?: string;
 };
 
 /** Un proveedor, sus facturas de esta razón social y un solo botón: Pagar. */
@@ -28,6 +30,7 @@ export function TarjetaProveedor({ grupo, empresa, edita, conPagar = true }: { g
             </span>
             <span className="pagos-renglon-estados">
               {f.vencida && <span className="insignia" data-tono="peligro">Vencida</span>}
+              {f.revisarProgramacion && <Link className="insignia" data-tono="aviso" href="/compras/pagos/programar#revisar">{f.revisarProgramacion} · reprogramar</Link>}
               {f.abonada && <span className="insignia" data-tono="info">Abonada</span>}
               {f.faltaComplemento && <span className="insignia" data-tono="aviso">Falta complemento</span>}
               {f.monedaOriginal && <span className="insignia" data-tono="info">{f.monedaOriginal}</span>}
