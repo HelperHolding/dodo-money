@@ -6,8 +6,7 @@
 --
 -- BLOQUE 1 (solo lectura): lista cada factura por pagar con el problema, la fecha que encontré en su nota y la propuesta.
 -- BLOQUE 2 (aplica): programa con la función de la app (programar_pago_detalle), así queda en el historial de cada
--- factura a nombre de Sebastián. Solo toca las filas con acción «aplicar»; las de «decidir» se capturan a mano en el
--- values del bloque 2 (opcional) o en la app.
+-- factura a nombre de Sebastián. Toca las filas «aplicar» y las «decidir» capturadas en reprogramar_manual.
 --
 -- Fechas en la nota: 20/12/2026, 20-12-26, 20/12, «20 de diciembre (de 2026)». Día/mes al estilo México. Sin año, toma el
 -- de la nota (o el siguiente si quedaría más de 31 días antes de escribirla). Solo cuentan notas que hablan de pago o
@@ -83,17 +82,23 @@ from revision where accion is not null
 order by accion, coalesce(fecha_propuesta, programada, vence_el), proveedor;
 
 
--- ============ BLOQUE 2: APLICACIÓN. Cambia v_esperado por filas_aplicar del bloque 1 y corre todo junto. ============
--- Opcional: en manual(...) agrega las facturas «decidir» que quieras reprogramar, con su id (columna id del bloque 1),
--- la fecha (desde hoy) y la forma prevista. Si no capturas ninguna, deja la fila de ejemplo comentada.
+-- ============ BLOQUE 2: APLICACIÓN. v_esperado = filas_aplicar del bloque 1. Corre todo junto. ============
+-- reprogramar_manual: las facturas «decidir» que se reprograman, con su id (columna id del bloque 1), la fecha (desde
+-- hoy), la forma prevista y, opcional, una nota interna que se agrega a la factura.
+-- Valores del 18/12/2026: el bloque 1 dio 0 filas «aplicar» y 6 «decidir»; Sebastián eligió el miércoles 23/12 para todas.
 begin;
-create temp table reprogramar_manual(id uuid primary key, fecha date not null, forma text not null) on commit drop;
--- insert into reprogramar_manual values
---  ('00000000-0000-0000-0000-000000000000', '2026-12-26', 'transferencia');
+create temp table reprogramar_manual(id uuid primary key, fecha date not null, forma text not null, nota text) on commit drop;
+insert into reprogramar_manual values
+ ('d157ddc9-2086-4c36-a23e-4b9be57bf744', '2026-12-23', 'transferencia', null), -- Hobart lavaloza (era 02/12)
+ ('88c63a10-f4ef-44d5-80ba-26f5ab538f9c', '2026-12-23', 'tarjeta', '18-dic: aún no se compra; se compra con tarjeta. Reprogramado al 23-dic.'), -- Mercado Libre (era 02/12)
+ ('ad55581e-a80a-4f34-b893-be6c2b0d30df', '2026-12-23', 'transferencia', null), -- Begoser BB-22158 (era 04/12)
+ ('bff8ae9a-402b-47ce-a278-5e506dbc93e8', '2026-12-23', 'transferencia', '18-dic: se paga con Master Sitru (PayWise). Reprogramado al 23-dic.'), -- Meta Ads (era 04/12)
+ ('1a606da4-477f-4757-a95c-54abf419ef7f', '2026-12-23', 'transferencia', null), -- Juan Pablo Coronado (era 11/12)
+ ('3e322722-1e95-45bc-a2e4-193f9b98f2ff', '2026-12-23', 'transferencia', '18-dic: programado al miércoles 23-dic (el 25 es feriado). Confirmar que llegó la factura del 40 % antes de pagar.'); -- Begoser 40 % cámaras OC-0117
 
 do $$
 declare
- v_esperado integer := -1; -- ← número de filas «aplicar» del bloque 1
+ v_esperado integer := 0; -- ← número de filas «aplicar» del bloque 1
  autor uuid; fila record; n integer := 0; m integer := 0;
 begin
  -- SQL Editor atribuye la operación al administrador que la pidió.
@@ -147,6 +152,9 @@ begin
 
  for fila in select id, fecha, forma from reprogramar_auto union all select id, fecha, forma from reprogramar_manual order by 1 loop
   perform public.programar_pago_detalle(fila.id, fila.fecha, fila.forma);
+ end loop;
+ for fila in select id, nota from reprogramar_manual where nota is not null order by 1 loop
+  perform public.agregar_compra_nota(gen_random_uuid(), 'factura', fila.id, fila.nota);
  end loop;
  select count(*) into m from reprogramar_manual;
  raise notice 'Reprogramadas: % desde la nota y % a mano.', n, m;

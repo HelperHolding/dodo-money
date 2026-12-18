@@ -12,6 +12,9 @@ const tramo=(t,desde,hasta)=>{const i=t.indexOf(desde);assert.ok(i>=0&&t.indexOf
 const programarPago=tramo(m45,'create or replace function programar_pago(','end $$;');
 const historial=tramo(m46,'create table public.factura_programacion_historial','creado_en timestamptz not null default now()\n);');
 const detalle=tramo(m46,'create function public.programar_pago_detalle(','end $$;');
+// Notas internas reales (0053): la tabla con sus checks y agregar_compra_nota.
+const m53=load('supabase/migrations/0053_notas_compras.sql');
+const notas=tramo(m53,'create table public.compra_notas','check(num_nonnulls(factura_id,orden_id)=1)\n);')+tramo(m53,'create function public.agregar_compra_nota(','end $$;');
 
 const A='00000000-0000-0000-0000-0000000000a1';
 const BASE=`create role anon;create role authenticated;create schema auth;
@@ -33,7 +36,7 @@ const BASE=`create role anon;create role authenticated;create schema auth;
   revision_nota text,revisada_en timestamptz,creado_en timestamptz not null default '2026-12-01');
  -- Como neto_factura() real: sin usuario que vea Compras (SQL Editor) el saldo sale null.
  create view facturas_saldo as select f.*, case when public.ve_compras() then f.saldo_base end as saldo from facturas f;
- create table compra_notas(id uuid primary key default gen_random_uuid(),factura_id uuid,texto text not null,usuario_id uuid,creado_en timestamptz not null);`;
+ create table ordenes_compra(id uuid primary key);`;
 const f=n=>`00000000-0000-0000-0000-0000000000f${n}`;
 const DATOS=`insert into proveedores(razon_social) values('Proveedor Uno');
  insert into facturas(id,folio,pago_programado_el,pago_programado_forma,estado,revision_nota,revisada_en) values
@@ -47,25 +50,27 @@ const DATOS=`insert into proveedores(razon_social) values('Proveedor Uno');
   ('${f(8)}','F8',null,null,'pagada',null,null),
   ('${f(9)}','F9',null,null,'por_pagar','Autorizado, se programa pago 23-12-26','2026-12-11'),
   ('${f(0)}','F0',null,null,'por_pagar',null,null);
- insert into compra_notas(factura_id,texto,creado_en) values
-  ('${f(1)}','Pago 19/12 acordado','2026-12-05'),('${f(1)}','Se programa el pago para el 22/12/2026','2026-12-10'),
-  ('${f(2)}','Pago 5/01 por transferencia','2026-12-15'),
-  ('${f(3)}','Programado para el 30 de diciembre en efectivo','2026-12-12'),
-  ('${f(5)}','pago el 15/12','2026-12-08'),
-  ('${f(6)}','Se paga cuando llegue el material','2026-12-08'),
-  ('${f(7)}','pago 22/12','2026-12-08'),
-  ('${f(8)}','pago 22/12','2026-12-08'),
-  ('${f(0)}','El material llega el 20/12','2026-12-08');`;
+ insert into compra_notas(factura_id,texto,creado_en,usuario_id) values
+  ('${f(1)}','Pago 19/12 acordado','2026-12-05','${A}'),('${f(1)}','Se programa el pago para el 22/12/2026','2026-12-10','${A}'),
+  ('${f(2)}','Pago 5/01 por transferencia','2026-12-15','${A}'),
+  ('${f(3)}','Programado para el 30 de diciembre en efectivo','2026-12-12','${A}'),
+  ('${f(5)}','pago el 15/12','2026-12-08','${A}'),
+  ('${f(6)}','Se paga cuando llegue el material','2026-12-08','${A}'),
+  ('${f(7)}','pago 22/12','2026-12-08','${A}'),
+  ('${f(8)}','pago 22/12','2026-12-08','${A}'),
+  ('${f(0)}','El material llega el 20/12','2026-12-08','${A}');`;
 
 async function preparar(){
  const db=new PGlite();
- await db.exec(BASE);await db.exec(programarPago);await db.exec(historial);await db.exec(detalle);await db.exec(DATOS);
+ await db.exec(BASE);await db.exec(programarPago);await db.exec(historial);await db.exec(detalle);await db.exec(notas);await db.exec(DATOS);
  return db;
 }
 // Como el SQL Editor: corre el bloque completo y muestra el resultado de la última consulta.
 const revisar=async db=>(await db.exec(bloque1)).at(-1).rows.map(r=>({folio:r.factura,accion:r.accion,propuesta:r.fecha_propuesta?.toISOString().slice(0,10)??null,forma:r.forma_propuesta,aplicar:Number(r.filas_aplicar)}));
 // Si falla, el SQL Editor revierte la transacción; aquí se hace a mano para seguir usando la base.
-const aplicar=(db,esperado,manual='')=>db.exec(bloque2.replace('v_esperado integer := -1','v_esperado integer := '+esperado).replace('-- insert into reprogramar_manual values',manual?`insert into reprogramar_manual values ${manual};\n--`:'--'))
+// Sustituye los valores del 18/12 por los de cada caso de prueba.
+const aplicar=(db,esperado,manual='')=>db.exec(bloque2.replace('v_esperado integer := 0','v_esperado integer := '+esperado)
+ .replace(/insert into reprogramar_manual values[\s\S]*?\n\ndo \$\$/,()=>(manual?`insert into reprogramar_manual values ${manual};`:'')+'\n\ndo $$'))
  .catch(async e=>{await db.exec('rollback');throw e;});
 
 test('reprogramar pagos: el bloque 1 encuentra la fecha de la nota y separa lo que hay que decidir',async()=>{
@@ -87,7 +92,7 @@ test('reprogramar pagos: el bloque 2 exige el conteo, programa con la función d
  try{
   await assert.rejects(aplicar(db,3),/Hay 4 facturas para reprogramar desde la nota y esperabas 3/);
   assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial`)).rows[0].n,0);
-  await aplicar(db,4,`('${f(4)}','2026-12-26','transferencia')`);
+  await aplicar(db,4,`('${f(4)}','2026-12-26','transferencia',null)`);
   const r=(await db.query(`select folio,pago_programado_el::text fecha,pago_programado_forma::text forma from facturas where folio in ('F1','F2','F3','F4','F9') order by folio`)).rows;
   assert.deepEqual(r,[{folio:'F1',fecha:'2026-12-22',forma:'transferencia'},{folio:'F2',fecha:'2027-01-05',forma:'transferencia'},
    {folio:'F3',fecha:'2026-12-30',forma:'cheque'},{folio:'F4',fecha:'2026-12-26',forma:'transferencia'},{folio:'F9',fecha:'2026-12-23',forma:'transferencia'}]);
@@ -102,7 +107,23 @@ test('reprogramar pagos: el bloque 2 exige el conteo, programa con la función d
 test('reprogramar pagos: una fecha de manual que ya pasó la rechaza la función de la app',async()=>{
  const db=await preparar();
  try{
-  await assert.rejects(aplicar(db,4,`('${f(5)}','2026-12-15','transferencia')`),/fecha que ya pasó/);
+  await assert.rejects(aplicar(db,4,`('${f(5)}','2026-12-15','transferencia',null)`),/fecha que ya pasó/);
   assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial`)).rows[0].n,0);
+ }finally{await db.close();}
+});
+
+test('reprogramar pagos: los valores del 18/12 tal cual reprograman las 6 facturas al 23/12 con sus notas',async()=>{
+ const db=await preparar();
+ try{
+  const ids=[...correccion.matchAll(/^ \('([0-9a-f-]{36})', '2026-12-23'/gm)].map(m=>m[1]);
+  assert.equal(ids.length,6);
+  await db.exec(`insert into facturas(id,folio,pago_programado_el,pago_programado_forma) values ${ids.map((id,i)=>`('${id}','R${i}','2026-12-0${i%2?2:4}','transferencia')`).join(',')}`);
+  await db.exec(`delete from compra_notas;update facturas set revision_nota=null;`); // sin otras notas: el bloque 1 da 0 «aplicar», como en producción
+  await db.exec(bloque2);
+  const r=(await db.query(`select pago_programado_el::text fecha,pago_programado_forma::text forma,count(*)::int n from facturas where id = any($1) group by 1,2 order by 2`,[ids])).rows;
+  assert.deepEqual(r,[{fecha:'2026-12-23',forma:'tarjeta',n:1},{fecha:'2026-12-23',forma:'transferencia',n:5}]);
+  const notas=(await db.query(`select texto from compra_notas where factura_id = any($1) and usuario_id='${A}' order by texto`,[ids])).rows.map(x=>x.texto);
+  assert.equal(notas.length,3);assert.match(notas.join('|'),/PayWise/);assert.match(notas.join('|'),/factura del 40 %/);
+  assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial where factura_id = any($1)`,[ids])).rows[0].n,6);
  }finally{await db.close();}
 });
