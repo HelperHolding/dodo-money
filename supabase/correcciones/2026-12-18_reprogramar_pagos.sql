@@ -14,6 +14,11 @@
 -- programación; se usa la más reciente.
 
 -- ============ BLOQUE 1: REVISIÓN (solo lectura). Corre esto primero y revisa la columna fecha_en_nota. ============
+-- El SQL Editor no tiene usuario y los saldos solo se calculan para quien ve Compras: sin esta línea todo sale vacío.
+select set_config('request.jwt.claims', jsonb_build_object('sub', p.id, 'role', 'authenticated')::text, false)
+  from public.perfiles p join auth.users u on u.id = p.id
+ where lower(u.email) = 'scervera@dodopizza.mx' and p.rol::text = 'admin' and p.activo;
+
 with hoy as (select public.hoy_mx() as d),
 notas as (
  select n.factura_id, n.texto, n.creado_en from public.compra_notas n where n.factura_id is not null

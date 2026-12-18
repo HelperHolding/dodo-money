@@ -21,6 +21,7 @@ const BASE=`create role anon;create role authenticated;create schema auth;
  create table perfiles(id uuid primary key,nombre text,rol rol_usuario,activo boolean);
  insert into auth.users values('${A}','SCervera@dodopizza.mx'),('00000000-0000-0000-0000-0000000000a2','otro@dodopizza.mx');
  insert into perfiles values('${A}','Sebastián','admin',true),('00000000-0000-0000-0000-0000000000a2','Otro','admin',true);
+ create function ve_compras() returns boolean language sql stable as $$select exists(select 1 from public.perfiles where id=auth.uid() and rol in ('admin','corporativo'))$$;
  create function edita_compras() returns boolean language sql stable as $$select exists(select 1 from public.perfiles where id=auth.uid() and rol='admin')$$;
  create function exigir_admin_compras() returns void language plpgsql as $$begin if not public.edita_compras() then raise exception 'Solo administración.';end if;end$$;
  create function hoy_mx() returns date language sql stable as $$select date '2026-12-18'$$;
@@ -28,9 +29,10 @@ const BASE=`create role anon;create role authenticated;create schema auth;
  create type estado_factura as enum('por_pagar','parcial','pagada','cancelada');
  create table proveedores(id uuid primary key default gen_random_uuid(),razon_social text not null,nombre_comercial text);
  create table facturas(id uuid primary key,tipo text not null default 'ingreso',estado estado_factura not null default 'por_pagar',serie text,folio text,uuid text,uuid_manual text,
-  saldo numeric not null default 100,vence_el date not null default '2026-12-10',pago_programado_el date,pago_programado_forma forma_pago,proveedor_id uuid,
+  saldo_base numeric not null default 100,vence_el date not null default '2026-12-10',pago_programado_el date,pago_programado_forma forma_pago,proveedor_id uuid,
   revision_nota text,revisada_en timestamptz,creado_en timestamptz not null default '2026-12-01');
- create view facturas_saldo as select * from facturas;
+ -- Como neto_factura() real: sin usuario que vea Compras (SQL Editor) el saldo sale null.
+ create view facturas_saldo as select f.*, case when public.ve_compras() then f.saldo_base end as saldo from facturas f;
  create table compra_notas(id uuid primary key default gen_random_uuid(),factura_id uuid,texto text not null,usuario_id uuid,creado_en timestamptz not null);`;
 const f=n=>`00000000-0000-0000-0000-0000000000f${n}`;
 const DATOS=`insert into proveedores(razon_social) values('Proveedor Uno');
@@ -60,7 +62,8 @@ async function preparar(){
  await db.exec(BASE);await db.exec(programarPago);await db.exec(historial);await db.exec(detalle);await db.exec(DATOS);
  return db;
 }
-const revisar=async db=>(await db.query(bloque1)).rows.map(r=>({folio:r.factura,accion:r.accion,propuesta:r.fecha_propuesta?.toISOString().slice(0,10)??null,forma:r.forma_propuesta,aplicar:Number(r.filas_aplicar)}));
+// Como el SQL Editor: corre el bloque completo y muestra el resultado de la última consulta.
+const revisar=async db=>(await db.exec(bloque1)).at(-1).rows.map(r=>({folio:r.factura,accion:r.accion,propuesta:r.fecha_propuesta?.toISOString().slice(0,10)??null,forma:r.forma_propuesta,aplicar:Number(r.filas_aplicar)}));
 // Si falla, el SQL Editor revierte la transacción; aquí se hace a mano para seguir usando la base.
 const aplicar=(db,esperado,manual='')=>db.exec(bloque2.replace('v_esperado integer := -1','v_esperado integer := '+esperado).replace('-- insert into reprogramar_manual values',manual?`insert into reprogramar_manual values ${manual};\n--`:'--'))
  .catch(async e=>{await db.exec('rollback');throw e;});
