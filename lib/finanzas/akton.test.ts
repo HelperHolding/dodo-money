@@ -90,8 +90,9 @@ test("renglones: orden Akton, sub-renglones POS/Rappi, descuentos por canal y Ra
   assert.equal(r.find((x) => x.clave === "marketing")!.favorable, false);
   assert.equal(r.find((x) => x.clave === "renta")!.favorable, null);
   assert.equal(claves.at(-1), "ebitda");
+  assert.equal(claves.some((c) => c.endsWith("_uber")), false, "sin venta de Uber Eats no aparecen sus renglones");
   // Ningún renglón del P&L se pierde: cada fila no oculta aparece una vez.
-  for (const f of filas) if (!(/^nomina_(cocina|gerencia)_/.test(f.clave) && !f.monto) && f.clave !== "rappi_fuera_base") assert.equal(claves.filter((c) => c === f.clave).length, 1, f.clave);
+  for (const f of filas) if (!(/^nomina_(cocina|gerencia)_/.test(f.clave) && !f.monto) && f.clave !== "rappi_fuera_base" && !(f.clave.endsWith("_uber") && !f.monto)) assert.equal(claves.filter((c) => c === f.clave).length, 1, f.clave);
 });
 
 test("sin movimientos de Rappi no aparece el grupo", () => {
@@ -117,4 +118,17 @@ test("notas: cada aviso va a su renglón y lo demás queda general", () => {
   assert.equal(porRenglon.get("alimento")!.length, 1);
   assert.equal(porRenglon.get("renta")!.length, 1);
   assert.deepEqual(generales, ["Conciliación manual 2026-10-03: motivo."]);
+});
+
+test("renglones: con venta de Uber Eats aparecen su venta, su alimento y su descuento por canal", () => {
+  const e = entrada();
+  e.canales.uber = { bruta: 1160, brutaSinIva: 1000, neta: 1000, alimento: 0, pedidos: 8 };
+  e.ventaNeta += 1000;
+  const r = renglonesAkton(calcularPL(e, metas, { ...ctx, ventaNeta: ctx.ventaNeta + 1000 }), (f) => /^nomina_(cocina|gerencia)_/.test(f.clave) && !f.monto);
+  const claves = r.map((x) => x.clave);
+  for (const c of ["venta_bruta_uber", "venta_neta_uber"]) assert.ok(claves.includes(c), c);
+  assert.equal(claves.includes("descuentos_uber"), false, "Uber Eats no tiene descuento: la venta es el subtotal");
+  assert.equal(r.find((x) => x.clave === "venta_neta_uber")!.nombre, "Uber Eats");
+  const s = indicadoresAkton(e, calcularPL(e, metas, ctx), 30);
+  assert.equal(s.pedidos, (e.canales.dodo.pedidos ?? 0) + (e.canales.rappi.pedidos ?? 0) + 8);
 });

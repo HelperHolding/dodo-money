@@ -25,6 +25,8 @@ import { primerError } from "@/lib/corporativo";
 import { fechaMX, fechaTexto, hoyMX, pesos } from "@/lib/formato";
 import { capturasTardias, esMesDeEmision, fraccionCubre, textoCubre } from "@/lib/finanzas/cubre";
 import {cargarRappi} from "@/app/ventas/rappi/datos";
+import {cargarUberMontos} from "@/app/ventas/uber/datos";
+import {diasUber,gastosUberPL,resumenUber} from "@/lib/ventas/uber";
 import {claveDia,diasConAgregador,ventasRappi} from "@/lib/ventas/rappi";
 import {leerFinancierosRappi} from '@/app/banca/rappi/datos';
 import {efectoPLRappi,esPedidoRappi} from '@/lib/banca/rappi';
@@ -91,7 +93,7 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     uuid:string|null;uuid_manual:string|null;rfc_receptor:string;total:number;tipo: "ingreso" | "egreso"; estado: string; subtotal: number; descuento: number; cuenta_pl: string | null; serie: string | null; folio: string | null;
     nombre_emisor: string; fecha_emision: string; cubre_desde: string; cubre_hasta: string; creado_en: string; origen: "cfdi" | "manual"; factura_conceptos: { id: number; descripcion: string; importe: number; cuenta_pl: string | null }[];
   };
-  const [facturasLeidas, cajaChica, cierres, arqueos, dias, desglose, ventasLeidas, catalogo, costos, datosRappi, pedidosEnCero] = await Promise.all([
+  const [facturasLeidas, cajaChica, cierres, arqueos, dias, desglose, ventasLeidas, catalogo, costos, datosRappi, pedidosEnCero, ordenesUber] = await Promise.all([
     desde > hasta ? Promise.resolve([] as FacturaPL[]) : leerTodo<FacturaPL>((d, h) => supabase.from("facturas")
       .select("id, sucursal_id, proveedor_id, uuid, uuid_manual, rfc_receptor, total, tipo, estado, subtotal, descuento, cuenta_pl, serie, folio, nombre_emisor, fecha_emision, cubre_desde, cubre_hasta, creado_en, origen, factura_conceptos(id, descripcion, importe, cuenta_pl)")
       .lte("cubre_desde", hasta).gte("cubre_hasta", desde).order("id").range(d, h).returns<FacturaPL[]>()),
@@ -118,6 +120,7 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     cargarRappi(supabase,null,desde,hasta),
     leerTodo<PedidoVenta>((d, h) => supabase.from("pedidos").select("dodo_id, sucursal_id, fecha, hora, total, total_sin_descuento, promocion")
       .eq("total", 0).gt("total_sin_descuento", 0).gte("fecha", desde).lte("fecha", hasta).order("dodo_id").range(d, h).returns<PedidoVenta[]>()),
+    cargarUberMontos(supabase,null,desde,hasta),
   ]);
   // Pedidos regalados (cobrados en $0 con precio de lista): no son venta; el costo de sus piezas va a Marketing.
   const piezasEnCero: PiezaPedido[] = [];
@@ -181,6 +184,11 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
         agregador: { total: Number(ag?.total ?? 0), tarjeta: Number(ag?.tarjeta ?? 0), en_linea: Number(ag?.en_linea ?? 0) },
       };
     }),...rappi.dias.filter(d=>d.sucursal_id===s.id).map(d=>({...d,agregador:{total:d.total,tarjeta:0,en_linea:d.total}}))];
+    // Uber Eats: venta del portal (subtotal con IVA). Sin tarjeta ni en línea (no pasa por dLocal ni NetPay) y sin agregador
+    // (de ahí sale la comisión de Rappi); su comisión va aparte, del portal.
+    const uberSuc=ordenesUber.filter(o=>o.sucursal_id===s.id),diasUberSuc=diasUber(uberSuc);
+    const diasVentaUber:DiaVenta[]=diasUberSuc.map(d=>({fecha:d.fecha,total:d.total,iva:d.iva,tarjeta:0,en_linea:0,agregador:{total:0,tarjeta:0,en_linea:0}}));
+    diasVenta.push(...diasVentaUber);
     const fin=finAplicables.filter(f=>f.sucursal_id===s.id),efecto=efectoPLRappi(fin.map(f=>f.reporte),desde,hasta);
     // Días en que Dodo IS ya trae la venta de agregador: la venta sale de Dodo IS y del reporte financiero solo se usan
     // comisión, excedente DAR, ingresos fuera de base y ajustes. En los demás días la base del reporte sustituye al portal.
@@ -199,6 +207,8 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     const canales = {
       dodo: resumenCanalPL(diasSuc, productosDodo, costeo(renglonesDodo).total.costo),
       rappi: resumenCanalPL(diasRappi, productosRappi, costeo(renglonesRappi).total.costo),
+      // La venta es el subtotal (precio de menú, sin descuento): bruta = neta. Sin costeo hasta ligar sus productos.
+      ...(uberSuc.length ? { uber: { ...resumenCanalPL(diasUberSuc, [], 0), bruta: centavos(diasUberSuc.reduce((t, d) => t + d.total, 0)), brutaSinIva: centavos(diasUberSuc.reduce((t, d) => t + d.total - d.iva, 0)), pedidos: resumenUber(uberSuc).pedidos } } : {}),
     };
     canales.rappi.neta=centavos(canales.rappi.neta-historicoCubierto.reduce((t,d)=>t+d.total-d.iva,0)+baseFin);
     // Pedidos para el ticket promedio: los del día en Dodo IS y las órdenes Rappi finalizadas que suman como canal propio.
@@ -218,8 +228,9 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     const marketingRegalos = centavos(regalos.reduce((t, x) => t + x.c.total.costo, 0));
     const regalosSinCosto = regalos.reduce((t, x) => t + x.c.sinCosto.reduce((u, y) => u + y.piezas, 0), 0);
 
-    for (const [canal, nombre] of [["dodo", "Dodo IS / POS"], ["rappi", "Rappi"]] as const) {
+    for (const [canal, nombre] of [["dodo", "Dodo IS / POS"], ["rappi", "Rappi"], ["uber", "Uber Eats"]] as const) {
       const c = canales[canal];
+      if (!c) continue;
       anotar(s.id, `venta_neta_${canal}`, canal==='rappi'&&fin.length?`${nombre} · base del reporte financiero + días sin reporte, sin IVA`:`${nombre} · después de descuentos, sin IVA`, c.neta,canal==='rappi'&&fin.length?{href:'/banca?vista=rappi'}:{});
       anotar(s.id, `alimento_${canal}`, `${nombre} · costo teórico de las piezas vendidas`, c.alimento);
     }
@@ -285,14 +296,19 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     }
     for (const r of ["cocina", "gerencia"] as const) for (const c of Object.keys(nominaDesglose[r]) as ConceptoNominaPL[]) nominaDesglose[r][c] = centavos(nominaDesglose[r][c] ?? 0);
 
-    const agregadores = centavos(comisionRappi(diasVenta.filter(d=>!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)), vigente)+efecto.comision);
-    anotar(s.id, "agregadores", 'Comisión Rappi: reportes financieros por lote + estimación de días sin reporte', agregadores);
+    const uberPL = gastosUberPL(uberSuc), promoUber = centavos(uberPL.promo / 1.16);
+    const comisionRappiSuc = centavos(comisionRappi(diasVenta.filter(d=>!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)), vigente)+efecto.comision);
+    const agregadores = centavos(comisionRappiSuc + uberPL.comision);
+    anotar(s.id, "agregadores", 'Comisión Rappi: reportes financieros por lote + estimación de días sin reporte', comisionRappiSuc);
+    anotar(s.id, "agregadores", "Comisión Uber Eats del portal: 15 % + cargo por oferta − ajuste de marketing", uberPL.comision, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
+    anotar(s.id, "marketing_agregadores", "Promociones de Uber Eats pagadas por el restaurante, sin IVA", promoUber, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
+    anotar(s.id, "otros", "Uber Eats · otros conceptos del portal", uberPL.otros, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
     anotar(s.id,'rappi_fuera_base','Reporte Rappi: ingresos fuera de base de retención',efecto.fueraBase);
     anotar(s.id,'rappi_excedente','Excedente DAR del lote completo, sin IVA',efecto.excedente);
     anotar(s.id,'rappi_ajustes','Compensaciones y costo de canceladas del reporte',efecto.ajustes);
     const basesFin=new Map<string,number>();for(const m of movsFinVenta)basesFin.set(m.fecha,(basesFin.get(m.fecha)??0)-m.retencionIva/.08);
     // Días con venta neta para regalías y Shared Services (con reporte financiero de Rappi, su base sustituye esos días).
-    const diasRegalias = [...diasVenta.filter((d,i)=>i<diasSuc.length||!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)),...[...basesFin].map(([fecha,base])=>({fecha,total:base,iva:0,tarjeta:0,en_linea:0,agregador:{total:0,tarjeta:0,en_linea:0}}))];
+    const diasRegalias = [...diasVenta.filter((d,i)=>i<diasSuc.length||i>=diasVenta.length-diasVentaUber.length||!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)),...[...basesFin].map(([fecha,base])=>({fecha,total:base,iva:0,tarjeta:0,en_linea:0,agregador:{total:0,tarjeta:0,en_linea:0}}))];
     const regaliasPeriodo = regalias(diasRegalias, vigente);
     anotar(s.id, "regalias", `Venta neta ${pesos(ventaNeta)} × regalías vigentes`, regaliasPeriodo);
     // Shared Services (Master Sitru): mismos días y misma base que las regalías, con su propio % (desde noviembre 2026).
@@ -330,8 +346,8 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
       alimento: c.total.costo, merma: merma.monto===null&&merma.insumosMonto===null?null:centavos((merma.monto??0)+(merma.insumosMonto??0)), mermaPendiente: merma.parcial||merma.insumosParcial,
       mermaProductos:merma.monto,mermaInsumos:merma.insumosMonto,mermaProductosPendiente:merma.parcial,mermaInsumosPendiente:merma.insumosParcial,
       nomina: { cocina: nomina.cocina, gerencia: nomina.gerencia }, nominaDesglose,
-      gastos: sumarGastos(f.gastos, caja.gastos, merma.marketing ? { marketing: merma.marketing } : {}, marketingRegalos ? { marketing: marketingRegalos } : {}), sinCuenta: centavos(f.sinCuenta + caja.sinCuenta),
-      agregadores, comisionesCobro: cobro.total, faltantes, regalias: regaliasPeriodo, sharedServices: sharedPeriodo, memos: sumarMemos(f.memos, caja.memos),
+      gastos: sumarGastos(f.gastos, caja.gastos, merma.marketing ? { marketing: merma.marketing } : {}, marketingRegalos ? { marketing: marketingRegalos } : {}, promoUber ? { marketing_agregadores: promoUber } : {}, uberPL.otros ? { otros: uberPL.otros } : {}), sinCuenta: centavos(f.sinCuenta + caja.sinCuenta),
+      agregadores, uberComision: uberPL.comision, uberPromo: promoUber, comisionesCobro: cobro.total, faltantes, regalias: regaliasPeriodo, sharedServices: sharedPeriodo, memos: sumarMemos(f.memos, caja.memos),
     };
 
     const avisos: string[] = [];
@@ -353,6 +369,7 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     if(historicoSinFin)avisos.push("Días Rappi sin reporte financiero: se conserva el subtotal restaurante y la comisión estimada; resultado provisional.");
     if(diasVenta.some(d=>d.agregador.total>0)&&rappi.dias.some(r=>r.sucursal_id===s.id&&diasSuc.some(d=>d.fecha===r.fecha&&Number(agregadorDe.get(d.id)?.total??0)>0)))avisos.push("Hay ventas de agregador en Dodo IS y órdenes Rappi importadas para los mismos días. Revisa su fuente en Ventas → Rappi para evitar duplicados.");
     if (diasSuc.length < diasRango) avisos.push(`Faltan ${diasRango - diasSuc.length} días de ventas por importar; los % son sobre lo importado.`);
+    if (uberSuc.length) avisos.push(`Uber Eats: ${resumenUber(uberSuc).pedidos} pedidos suman a la venta con el subtotal del portal. Su alimento aún no se costea (falta ligar sus productos al catálogo), así que el margen de esos pedidos sale alto. La comisión se toma como la reporta el portal; si capturas en Compras la factura de comisiones de Uber Eats, no la cargues a «Comisión de agregadores» para no duplicarla.`);
     if (c.sinCosto.length) avisos.push(`${c.sinCosto.length} productos vendidos sin costo quedan fuera del alimento.`);
     if (regalosSinCosto) avisos.push(`Marketing: ${regalosSinCosto} ${regalosSinCosto === 1 ? "pieza regalada" : "piezas regaladas"} (pedidos en $0 de Dodo IS) sin costo conocido quedan fuera del renglón.`);
     const sinCuenta = facturasSuc.filter((x) => partesFactura(x).some((p) => !p.cuenta)).length;

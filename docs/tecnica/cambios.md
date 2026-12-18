@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## 2026-12-18 · Ventas Uber Eats desde el portal · migración `20261218120000_uber_eats.sql`
+
+Desde el 17 dic 2026 La Calma vende por Uber Eats. Operación captura esos pedidos en Dodo IS como call center y la sincronización
+los ignora, así que la venta sale del portal Uber Eats Manager. Extractor `uber-extractor` en el servidor de n8n
+(`scripts/uber`), flujo `Uber_Ventas_Diarias` (cada 15 min y cierre 6:35 con repaso de 7 días), `POST /api/uber/importar`,
+tablas `uber_*` con el RPC `importar_uber` y la página Ventas → Uber Eats. La venta es el subtotal del portal; promoción,
+comisiones, retenciones y neto quedan aparte. Uber suma en el calendario y los totales de Ventas (tarjeta propia por canal) y en el
+P&L (venta por canal, comisión en agregadores, promoción en marketing de agregadores, regalías y Shared Services). Pendiente:
+costeo de sus productos, cierre semanal, reportes PDF/Excel y `ventas_bi`. Detalle en `docs/importar-uber.md`.
+
 ## 2026-12-17 · Extractor Rappi: el cierre no se cae si algo tapa «siguiente» · sin migración
 
 El cierre de las 6:30 del 16 dic 2026 falló con `locator.click: Timeout 30000ms exceeded` en el botón «siguiente» del historial, aunque el botón estaba habilitado. El portal tiene dos chats flotantes abajo a la derecha («Chat con mis Clientes» e «Issy», z-index 10000, 380 px de ancho) que, abiertos, quedan encima de ese botón con la ventana de 1366×900 del extractor. Ahora `clicSiguiente` (`scripts/rappi/api.mjs`) intenta el clic normal 10 s y, si no entra, manda el evento `click` directo al botón; se usa en `servidor.mjs` y `sincronizar.mjs`. Se probó en el portal que el evento sí cambia de página. Prueba en `scripts/rappi/api.test.mjs`. Después de integrar hay que copiar `api.mjs` y `servidor.mjs` al servidor y reconstruir `rappi-extractor`.

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { pesos, porcentaje } from "@/lib/formato";
-import { esDetalleNomina, type EntradaPL, type FilaPL } from "@/lib/finanzas/pl";
+import { ocultaEnCero, type EntradaPL, type FilaPL } from "@/lib/finanzas/pl";
 import type { AjustePL } from "@/lib/finanzas/ajustes";
 import { PRIME_COST_MERCADO, indicadoresAkton, lecturaEbitda, notasPorRenglon, renglonesAkton, type RenglonAkton } from "@/lib/finanzas/akton";
 import { referenciaHelper } from "@/lib/finanzas/catalogoHelper";
@@ -94,7 +94,7 @@ export function TablaAkton({ r, ajustado, ajustes, avisos, conSucursal = false, 
   captura?: (f: FilaPL) => ReactNode;
 }) {
   const aj = ajustado ? new Map(ajustado.map((f) => [f.clave, f])) : null;
-  const renglones = renglonesAkton(r.filas, (f) => esDetalleNomina(f.clave) && !f.monto && !aj?.get(f.clave)?.monto);
+  const renglones = renglonesAkton(r.filas, (f) => ocultaEnCero(f.clave) && !f.monto && !aj?.get(f.clave)?.monto);
   const pie = new Map(PIE.map((p, i) => [p.clave, i + 1]));
   const notasDe = (clave: string) => [
     ...(clave === "alimento" ? ["Costo teórico de receta, no compras."] : []),

@@ -10,11 +10,11 @@ const centavos=(n:number)=>Math.round(n*100)/100;
 
 /** Totales del estado: solo hojas, sin repetir venta, merma ni subtotales. */
 export function detalleTotal(clave:string,filas:readonly {clave:string;tipo:string;monto:number|null}[],detalle:(clave:string)=>readonly AportacionPL[]):AportacionPL[]{
-  const ingresos=['venta_neta_dodo','venta_neta_rappi','rappi_fuera_base','rappi_excedente'];
+  const ventas=['venta_neta_dodo','venta_neta_rappi','venta_neta_uber'],ingresos=[...ventas,'rappi_fuera_base','rappi_excedente'];
   const costos=['alimento','merma_productos','merma_insumos'];
   const operacion=filas.filter(f=>f.tipo==='gasto'&&!['alimento','merma','oficina'].includes(f.clave)).map(f=>f.clave);
-  const claves=clave==='venta_neta'?['venta_neta_dodo','venta_neta_rappi']:clave==='merma'?['merma_productos','merma_insumos']:
-    clave==='margen_bruto'?[...ingresos.slice(0,2),...costos]:clave==='ebitda_tienda'?[...ingresos,...costos,...operacion]:clave==='ebitda'?[...ingresos,...costos,...operacion,'oficina']:[];
+  const claves=clave==='venta_neta'?ventas:clave==='merma'?['merma_productos','merma_insumos']:
+    clave==='margen_bruto'?[...ventas,...costos]:clave==='ebitda_tienda'?[...ingresos,...costos,...operacion]:clave==='ebitda'?[...ingresos,...costos,...operacion,'oficina']:[];
   const signos=new Set(clave==='venta_neta'||clave==='merma'?[]:ingresos);
   return claves.flatMap(k=>detalle(k).map(item=>({...item,monto:item.monto*(clave==='venta_neta'||clave==='merma'||signos.has(k)?1:-1)})));
 }

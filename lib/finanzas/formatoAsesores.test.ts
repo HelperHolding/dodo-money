@@ -158,3 +158,17 @@ test("si no cuadra con calcularPL, lanza error", () => {
   const filas = calcularPL(E, [], ctx(E.ventaNeta)).map((x) => (x.clave === "ebitda_tienda" ? { ...x, monto: x.monto! + 1 } : x));
   assert.throws(() => formatoAsesores(E, filas), /no cuadra/);
 });
+
+test("Uber Eats: venta propia y comisión y marketing separados de Rappi; el EBITDA sigue cuadrando con el P&L", () => {
+  const e: EntradaPL = { ...E, canales: { ...E.canales, uber: { bruta: 11600, brutaSinIva: 10000, neta: 10000, alimento: 0, pedidos: 60 } },
+    ventaNeta: 110000, agregadores: 3000 + 1800, uberComision: 1800, uberPromo: 400, gastos: { ...E.gastos, marketing_agregadores: 600 + 400 } };
+  const f = formato(e);
+  assert.equal(de(f, "ventas_uber").monto, 10000);
+  assert.equal(de(f, "ventas_brutas").monto, 120000);
+  assert.equal(de(f, "comision_rappi").monto, 3000);
+  assert.equal(de(f, "comision_uber").monto, 1800);
+  assert.equal(de(f, "marketing_rappi").monto, 600);
+  assert.equal(de(f, "marketing_uber").monto, 400);
+  assert.equal(f.renglones.some((x) => x.clave === "descuentos_uber"), false);
+  assert.equal(formato(E).renglones.some((x) => x.clave.endsWith("_uber")), false, "sin Uber Eats el formato no cambia");
+});

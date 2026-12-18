@@ -7,6 +7,7 @@ const memosVacios = (): Memos => ({ insumos: 0, inversiones: 0, regalias: 0 });
 
 export type ClaveRenglon =
   | "venta_bruta" | "venta_bruta_dodo" | "venta_bruta_rappi" | "descuentos_venta" | "venta_neta_dodo" | "venta_neta_rappi" | "alimento_dodo" | "alimento_rappi"
+  | "venta_bruta_uber" | "venta_neta_uber" | "alimento_uber"
   | "venta_neta" | "rappi_fuera_base" | "rappi_excedente" | "rappi_ajustes" | "alimento" | "merma" | "merma_productos" | "merma_insumos" | "nomina_cocina" | "nomina_gerencia" | "repartidores" | "agregadores"
   | "marketing_agregadores" | "marketing" | "renta" | "servicios" | "mantenimiento" | "consumibles_equipo"
   | "regalias" | "shared_services" | "otros" | "ebitda_tienda" | "oficina" | "ebitda" | "margen_bruto"
@@ -25,21 +26,26 @@ const detallesNomina = (renglon: "cocina" | "gerencia") =>
   CONCEPTOS_NOMINA_PL.map(([c, nombre]) => ({ clave: `nomina_${renglon}_${c}` as ClaveRenglon, nombre, tipo: "detalle" as const }));
 /** Los renglones del desglose de nómina en cero no se muestran (casi siempre faltan percepciones extra o ajustes). */
 export const esDetalleNomina = (clave: string) => /^nomina_(cocina|gerencia)_/.test(clave);
+/** Renglones que no se muestran en cero: el desglose de nómina y el canal Uber Eats (solo una sucursal lo tiene). */
+export const ocultaEnCero = (clave: string) => esDetalleNomina(clave) || /_uber$/.test(clave);
 
 export const RENGLONES: readonly { clave: ClaveRenglon; nombre: string; tipo: "venta" | "gasto" | "total" | "detalle" }[] = [
   // Informativos: sin IVA, como la venta neta; no entran a márgenes ni a EBITDA.
   { clave: "venta_bruta", nombre: "Venta bruta (sin IVA)", tipo: "venta" },
   { clave: "venta_bruta_dodo", nombre: "Dodo IS / POS · venta bruta", tipo: "detalle" },
   { clave: "venta_bruta_rappi", nombre: "Rappi · venta bruta", tipo: "detalle" },
+  { clave: "venta_bruta_uber", nombre: "Uber Eats · venta bruta", tipo: "detalle" },
   { clave: "descuentos_venta", nombre: "Descuentos (sin IVA)", tipo: "detalle" },
   { clave: "venta_neta", nombre: "Venta neta", tipo: "venta" },
   { clave: "venta_neta_dodo", nombre: "Dodo IS / POS · venta neta", tipo: "detalle" },
   { clave: "venta_neta_rappi", nombre: "Rappi · venta neta", tipo: "detalle" },
+  { clave: "venta_neta_uber", nombre: "Uber Eats · venta neta", tipo: "detalle" },
   { clave: "rappi_fuera_base", nombre: "Rappi · ingresos fuera de base de retención", tipo: "venta" },
   { clave: "rappi_excedente", nombre: "Rappi · excedente DAR sin IVA", tipo: "venta" },
   { clave: "alimento", nombre: "Alimento y empaque", tipo: "gasto" },
   { clave: "alimento_dodo", nombre: "Dodo IS / POS · alimento y empaque", tipo: "detalle" },
   { clave: "alimento_rappi", nombre: "Rappi · alimento y empaque", tipo: "detalle" },
+  { clave: "alimento_uber", nombre: "Uber Eats · alimento y empaque", tipo: "detalle" },
   { clave: "merma", nombre: "Merma", tipo: "gasto" },
   { clave: "merma_productos", nombre: "Merma de productos terminados", tipo: "detalle" },
   { clave: "merma_insumos", nombre: "Merma de insumos", tipo: "detalle" },
@@ -94,7 +100,10 @@ export function resumenCanalPL(
 
 export type EntradaPL = {
   rappiFueraBase?:number; rappiExcedente?:number; rappiAjustes?:number; rappiPendiente?:boolean;
-  canales: { dodo: CanalPL; rappi: CanalPL };
+  /** uber: solo desde diciembre 2026 y en las sucursales que venden por Uber Eats. */
+  canales: { dodo: CanalPL; rappi: CanalPL; uber?: CanalPL };
+  /** Parte de `agregadores` y de Marketing de agregadores que es de Uber Eats (para separarla de Rappi en los formatos). */
+  uberComision?: number; uberPromo?: number;
   ventaNeta: number; descuentos: number; alimento: number; merma: number | null; mermaPendiente: boolean;
   mermaProductos: number | null; mermaInsumos: number | null;
   mermaProductosPendiente: boolean; mermaInsumosPendiente: boolean;
@@ -135,6 +144,15 @@ export function sumarEntradas(entradas: readonly EntradaPL[]): EntradaPL {
       a.neta = centavos(a.neta + b.neta); a.alimento = centavos(a.alimento + b.alimento);
       if (b.pedidos !== undefined) a.pedidos = (a.pedidos ?? 0) + b.pedidos;
     }
+    if (e.canales.uber) {
+      const a = (s.canales.uber ??= { bruta: 0, brutaSinIva: 0, neta: 0, alimento: 0 }), b = e.canales.uber;
+      a.bruta = a.bruta === null || b.bruta === null ? null : centavos(a.bruta + b.bruta);
+      a.brutaSinIva = a.brutaSinIva === null || b.brutaSinIva === null ? null : centavos(a.brutaSinIva + b.brutaSinIva);
+      a.neta = centavos(a.neta + b.neta); a.alimento = centavos(a.alimento + b.alimento);
+      if (b.pedidos !== undefined) a.pedidos = (a.pedidos ?? 0) + b.pedidos;
+    }
+    if (e.uberComision) s.uberComision = centavos((s.uberComision ?? 0) + e.uberComision);
+    if (e.uberPromo) s.uberPromo = centavos((s.uberPromo ?? 0) + e.uberPromo);
     s.ventaNeta += e.ventaNeta; s.descuentos += e.descuentos; s.alimento += e.alimento;
     s.mermaPendiente ||= e.mermaPendiente;
     s.mermaProductosPendiente ||= e.mermaProductosPendiente;
@@ -186,14 +204,16 @@ export type FilaPL = {
 
 export function calcularPL(e: EntradaPL, metas: readonly Meta[], ctx: ContextoMeta): FilaPL[] {
   const g = (k: CuentaGasto) => e.gastos[k] ?? 0;
-  /** Venta bruta sin IVA de ambos canales; sin dato si a alguno le falta. */
-  const bruta = e.canales.dodo.brutaSinIva === null || e.canales.rappi.brutaSinIva === null ? null : centavos(e.canales.dodo.brutaSinIva + e.canales.rappi.brutaSinIva);
+  /** Venta bruta sin IVA de todos los canales; sin dato si a alguno le falta. */
+  const uber = e.canales.uber ?? { bruta: 0, brutaSinIva: 0, neta: 0, alimento: 0 };
+  const bruta = e.canales.dodo.brutaSinIva === null || e.canales.rappi.brutaSinIva === null || uber.brutaSinIva === null ? null : centavos(e.canales.dodo.brutaSinIva + e.canales.rappi.brutaSinIva + uber.brutaSinIva);
   const montos: Partial<Record<ClaveRenglon, number | null>> = {
     rappi_fuera_base:e.rappiFueraBase??0,rappi_excedente:e.rappiExcedente??0,rappi_ajustes:e.rappiAjustes??0,
     venta_bruta: bruta, venta_bruta_dodo: e.canales.dodo.brutaSinIva, venta_bruta_rappi: e.canales.rappi.brutaSinIva,
-    descuentos_venta: bruta === null ? null : centavos(bruta - e.canales.dodo.neta - e.canales.rappi.neta),
+    descuentos_venta: bruta === null ? null : centavos(bruta - e.canales.dodo.neta - e.canales.rappi.neta - uber.neta),
     venta_neta_dodo: e.canales.dodo.neta, venta_neta_rappi: e.canales.rappi.neta,
     alimento_dodo: e.canales.dodo.alimento, alimento_rappi: e.canales.rappi.alimento,
+    venta_bruta_uber: uber.brutaSinIva, venta_neta_uber: uber.neta, alimento_uber: uber.alimento,
     venta_neta: e.ventaNeta, alimento: e.alimento, merma: e.merma,
     merma_productos:e.mermaProductos,merma_insumos:e.mermaInsumos,
     nomina_cocina: e.nomina.cocina, nomina_gerencia: e.nomina.gerencia,

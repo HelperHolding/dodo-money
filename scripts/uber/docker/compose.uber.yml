@@ -1,0 +1,21 @@
+# Agregar este servicio al docker-compose donde corre n8n (misma red, igual que rappi-extractor y gotenberg).
+# n8n lo llama en http://uber-extractor:3101/sincronizar; no se publica ningún puerto hacia afuera.
+# En el .env del compose: UBER_EXTRACTOR_KEY=<clave larga aleatoria>. No hay usuario ni contraseña: la sesión se sube
+# como archivo al volumen (ver docs/importar-uber.md).
+services:
+  uber-extractor:
+    build:
+      context: ./uber-extractor
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    # Recoge los procesos que deja Chromium al cerrar (sin esto se acumulan zombis, como pasó con el de Rappi).
+    init: true
+    environment:
+      EXTRACTOR_KEY: ${UBER_EXTRACTOR_KEY}
+      # restaurantUUID de «Dodo Pizza (La Calma)» en Uber Eats Manager.
+      UBER_TIENDA: ce69fca5-d59f-5b87-a1f1-6cede19be2e3
+    volumes:
+      - uber_sesion:/datos
+    shm_size: "1gb"
+volumes:
+  uber_sesion:

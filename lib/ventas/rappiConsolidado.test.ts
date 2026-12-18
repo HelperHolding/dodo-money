@@ -29,7 +29,8 @@ test("el tablero muestra la tarjeta Rappi consolidado con la suma de los % de Ra
   const v = readFileSync(new URL("../../components/VentasPorCanal.tsx", import.meta.url), "utf8");
   assert.match(v, /nombre="Rappi consolidado"/);
   assert.match(v, /data-columnas=\{canales\.length\+\(rappi\?1:0\)\}/);
-  assert.match(v, /c\.clave==="pos"\|\|participaciones\[i\]===null\?s:\(s\?\?0\)\+participaciones\[i\]!/);
+  // La suma de % es solo de Rappi y Turbo: ni POS ni Uber Eats entran a Rappi consolidado.
+  assert.match(v, /\(c\.clave!=="rappi"&&c\.clave!=="turbo"\)\|\|participaciones\[i\]===null\?s:\(s\?\?0\)\+participaciones\[i\]!/);
   const css = readFileSync(new URL("../../app/marca.css", import.meta.url), "utf8");
   assert.match(css, /\.tablero-pantalla \.indicadores\[data-columnas="4"\] \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}/);
 });
