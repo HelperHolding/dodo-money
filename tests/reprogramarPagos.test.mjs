@@ -127,3 +127,12 @@ test('reprogramar pagos: los valores del 18/12 tal cual reprograman las 6 factur
   assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial where factura_id = any($1)`,[ids])).rows[0].n,6);
  }finally{await db.close();}
 });
+
+test('reprogramar pagos: en otro proyecto (perfiles con user_id) el bloque 2 se detiene con un mensaje claro',async()=>{
+ const db=new PGlite();
+ try{
+  await db.exec(`create schema auth;create table auth.users(id uuid primary key,email text);create table perfiles(user_id uuid,nombre text,rol text,activo boolean);
+   create table facturas(id uuid primary key);create function hoy_mx() returns date language sql as $$select current_date$$;`);
+  await assert.rejects(db.exec(bloque2),/Este no es el proyecto de dodo-money/);
+ }finally{await db.close();}
+});

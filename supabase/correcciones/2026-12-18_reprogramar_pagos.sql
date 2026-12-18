@@ -102,6 +102,11 @@ declare
  v_esperado integer := 0; -- ← número de filas «aplicar» del bloque 1
  v_autor uuid; v_fila record; v_auto integer := 0; v_manual integer := 0;
 begin
+ -- Candado: otro proyecto de Supabase también tiene facturas y una tabla perfiles distinta (user_id, sin id).
+ if to_regclass('public.factura_programacion_historial') is null or to_regprocedure('public.programar_pago_detalle(uuid,date,text)') is null
+    or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'perfiles' and column_name = 'id') then
+  raise exception 'Este no es el proyecto de dodo-money. Cambia arriba al proyecto de producción de dodo-money (el de NEXT_PUBLIC_SUPABASE_URL en Vercel) y vuelve a correrlo.';
+ end if;
  -- SQL Editor atribuye la operación al administrador que la pidió.
  select u.id into strict v_autor from auth.users u
   where lower(u.email) = 'scervera@dodopizza.mx'
