@@ -27,8 +27,8 @@ export function indicadoresAkton(entrada: EntradaPL, filas: readonly FilaPL[], d
   const monto = (c: ClaveRenglon) => de.get(c)?.monto ?? null;
   const venta = entrada.ventaNeta;
   const bruta = monto("venta_bruta");
-  const pDodo = entrada.canales.dodo.pedidos, pRappi = entrada.canales.rappi.pedidos;
-  const pedidos = pDodo === undefined && pRappi === undefined ? null : (pDodo ?? 0) + (pRappi ?? 0);
+  const pDodo = entrada.canales.dodo.pedidos, pRappi = entrada.canales.rappi.pedidos, pUber = entrada.canales.uber?.pedidos;
+  const pedidos = pDodo === undefined && pRappi === undefined && pUber === undefined ? null : (pDodo ?? 0) + (pRappi ?? 0) + (pUber ?? 0);
   const ticket = (neta: number, n: number | undefined) => (n ? centavos(neta / n) : null);
   const alimento = monto("alimento") ?? 0, merma = monto("merma") ?? 0;
   const metaAM = (de.get("alimento")?.meta ?? null) === null && (de.get("merma")?.meta ?? null) === null ? null
@@ -38,7 +38,7 @@ export function indicadoresAkton(entrada: EntradaPL, filas: readonly FilaPL[], d
   return {
     ventaNeta: venta, ventaBruta: bruta, descuentoPct: bruta === null || bruta <= 0 ? null : fraccion(bruta - venta, bruta),
     pedidos, pedidosDia: pedidos === null || dias <= 0 ? null : Math.round((pedidos / dias) * 10) / 10,
-    ticket: pedidos ? ticket(entrada.canales.dodo.neta + entrada.canales.rappi.neta, pedidos) : null,
+    ticket: pedidos ? ticket(entrada.canales.dodo.neta + entrada.canales.rappi.neta + (entrada.canales.uber?.neta ?? 0), pedidos) : null,
     ticketPos: ticket(entrada.canales.dodo.neta, pDodo), ticketRappi: ticket(entrada.canales.rappi.neta, pRappi),
     alimentoMermaPct: fraccion(alimento + merma, venta), alimentoMermaMetaPct: metaAM === null ? null : fraccion(metaAM, venta),
     primeCostPct: fraccion(alimento + merma + nomina, venta),
@@ -92,7 +92,8 @@ export function renglonesAkton(filas: readonly FilaPL[], ocultar: (f: FilaPL) =>
   const seccion = (clave: string, nombre: string) => out.push({ clave, nombre, nivel: "seccion", monto: null, pct: null, meta: null, metaPct: null, diferencia: null, favorable: null });
   const poner = (c: ClaveRenglon, nivel: Nivel, extra: Partial<RenglonAkton> = {}) => {
     const f = de.get(c);
-    if (!f || ocultar(f)) return;
+    // Uber Eats solo se muestra donde hay venta de Uber Eats.
+    if (!f || ocultar(f) || (/_uber$/.test(c) && !f.monto)) return;
     out.push({ clave: f.clave, nombre: f.nombre, nivel, monto: f.monto, pct: f.pct, meta: f.meta, metaPct: f.metaPct, diferencia: f.diferencia, favorable: favorable(f), fila: f, ...extra });
   };
   const subtotal = (c: ClaveRenglon, nivel: Nivel = "subtotal") => poner(c, nivel, { favorable: favorable(de.get(c) ?? { tipo: "total", diferencia: null, sinCapturar: false }, false) });
@@ -103,19 +104,23 @@ export function renglonesAkton(filas: readonly FilaPL[], ocultar: (f: FilaPL) =>
   poner("venta_bruta", "fila", { favorable: null });
   poner("venta_bruta_dodo", "sub", { nombre: "POS (Dodo IS)" });
   poner("venta_bruta_rappi", "sub", { nombre: "Rappi" });
+  poner("venta_bruta_uber", "sub", { nombre: "Uber Eats" });
   poner("descuentos_venta", "fila", { favorable: null, nombre: "Descuentos" });
-  for (const [canal, nombre] of [["dodo", "POS (Dodo IS)"], ["rappi", "Rappi"]] as const) {
+  for (const [canal, nombre] of [["dodo", "POS (Dodo IS)"], ["rappi", "Rappi"], ["uber", "Uber Eats"]] as const) {
+    if (canal === "uber" && !de.get("venta_neta_uber")?.monto) continue;
     const m = restar(de.get(`venta_bruta_${canal}`)?.monto, de.get(`venta_neta_${canal}`)?.monto);
-    if (m !== null && de.has("descuentos_venta")) out.push({ clave: `descuentos_${canal}`, nombre, nivel: "sub", monto: m, pct: pctVenta(m), meta: null, metaPct: null, diferencia: null, favorable: null });
+    if (m !== null && de.has("descuentos_venta") && (canal !== "uber" || m)) out.push({ clave: `descuentos_${canal}`, nombre, nivel: "sub", monto: m, pct: pctVenta(m), meta: null, metaPct: null, diferencia: null, favorable: null });
   }
   subtotal("venta_neta");
   poner("venta_neta_dodo", "sub", { nombre: "POS (Dodo IS)", favorable: null });
   poner("venta_neta_rappi", "sub", { nombre: "Rappi", favorable: null });
+  poner("venta_neta_uber", "sub", { nombre: "Uber Eats", favorable: null });
 
   seccion("s-costo", "Costo de venta");
   poner("alimento", "fila");
   poner("alimento_dodo", "sub", { nombre: "POS (Dodo IS)" });
   poner("alimento_rappi", "sub", { nombre: "Rappi" });
+  poner("alimento_uber", "sub", { nombre: "Uber Eats" });
   poner("merma", "fila");
   poner("merma_productos", "sub", { nombre: "Productos terminados" });
   poner("merma_insumos", "sub", { nombre: "Insumos" });

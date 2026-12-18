@@ -40,7 +40,7 @@ export function totalesDias(filas: readonly FilaDia[]): Omit<FilaDia, "fecha"> {
 }
 
 export type ResumenReporte = { total: number; neta: number; iva: number; pedidos: number; ticket: number | null; costoPct: number | null };
-export type CanalReporte={clave:"pos"|"rappi"|"turbo";nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;dias:FilaDia[]};
+export type CanalReporte={clave:"pos"|"rappi"|"turbo"|"uber";nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;dias:FilaDia[]};
 /** Rappi consolidado: Rappi más Rappi Turbo (venta, neta, IVA y pedidos sumados; ticket recalculado). Sin costo: cada canal
  * lo calcula con su propia base. El anterior solo si los dos lo tienen. null si no hay ni Rappi ni Turbo en la lista. */
 export function rappiConsolidado(canales:readonly CanalReporte[]):{actual:ResumenReporte;anterior:ResumenReporte|null}|null{

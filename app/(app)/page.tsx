@@ -44,6 +44,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     ...(puedeVerVentas(perfil.rol) ? [
       { titulo: "Ventas", nota: "Venta diaria, pedidos y productos", href: `/ventas?sucursal=${sucursal.id}` },
       { titulo: "Rappi", nota: "Órdenes, descuentos y productos", href: `/ventas/rappi?sucursal=${sucursal.id}` },
+      { titulo: "Uber Eats", nota: "Pedidos, comisiones y depósito", href: `/ventas/uber?sucursal=${sucursal.id}` },
     ] : []),
     ...(puedeVerCompras(perfil.rol) ? [{ titulo: "Compras y pagos", nota: "Facturas, gastos sin CFDI y proveedores", href: "/compras/facturas" }] : []),
     ...(puedeVerFinanzas(perfil.rol) ? [

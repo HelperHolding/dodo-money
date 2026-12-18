@@ -10,6 +10,7 @@ export const CATALOGO_HELPER: readonly CuentaHelper[] = datos.cuentas;
 export const MAPEO_HELPER: Record<string, { rubro:string; cuentas:readonly string[]; nota?:string }> = {
   venta_neta_dodo:{rubro:'R101',cuentas:['401-01-101']},
   venta_neta_rappi:{rubro:'R102',cuentas:['401-01-102'],nota:'Referencia de catálogo; conserva el desglose financiero conciliado de Rappi.'},
+  venta_neta_uber:{rubro:'R102',cuentas:['401-01-102'],nota:'Provisional: misma cuenta de venta por agregadores que Rappi; confirmar con contabilidad si Uber Eats lleva cuenta propia.'},
   alimento:{rubro:'R201',cuentas:['501-01-101']},
   merma_productos:{rubro:'R202',cuentas:['501-01-102']},
   merma_insumos:{rubro:'R203',cuentas:['501-01-103']},

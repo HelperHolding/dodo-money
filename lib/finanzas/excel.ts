@@ -7,6 +7,8 @@ export type ColumnaPL = { etiqueta: string; filas: FilaPL[]; entrada: EntradaPL 
 
 /** Igual que esDetalleNomina de ./pl (aquí solo se importan tipos). En Excel el desglose no lleva sangría: se marca con «·». */
 const detalleNomina = (clave: string) => /^nomina_(cocina|gerencia)_/.test(clave);
+/** Igual que ocultaEnCero de ./pl: el desglose de nómina y el canal Uber Eats no salen en cero. */
+const ocultaEnCero = (clave: string) => detalleNomina(clave) || /_uber$/.test(clave);
 const nombreExcel = (clave: string, nombre: string) => (detalleNomina(clave) ? `   · ${nombre}` : nombre);
 const contable = (n: number | null): Celda => (n === null ? null : { valor: n, formato: "contable" });
 const pct = (n: number | null | undefined): Celda => (n === null || n === undefined ? null : { valor: n, formato: "porcentaje" });
@@ -47,7 +49,7 @@ export function hojaPL(r: {
     const f = de.get(clave);
     if (!f) return null;
     const a = aj?.get(clave);
-    if (detalleNomina(clave) && !f.monto && !a?.monto) return null;
+    if (ocultaEnCero(clave) && !f.monto && !a?.monto) return null;
     const ajuste = a && a.monto !== null && f.monto !== null ? Math.round((a.monto - f.monto) * 100) / 100 : null;
     return [
       nombreExcel(clave, f.nombre), f.monto === null ? "Sin dato" : contable(f.monto), pct(f.pct),
@@ -80,7 +82,7 @@ export function hojaComparativo(r: { titulo: string; periodo: string; generado: 
   const arriba = encabezado(`P&L comparativo · ${r.titulo}`, r.periodo, r.generado, ["Renglón", ...todas.flatMap((c) => [c.etiqueta, "%"])]);
   const cuerpo = porSecciones(pre, (clave) => {
     const fs = todas.map((c) => c.filas.find((f) => f.clave === clave));
-    if (detalleNomina(clave) && !fs.some((f) => f?.monto)) return null;
+    if (ocultaEnCero(clave) && !fs.some((f) => f?.monto)) return null;
     return fs[0] ? [nombreExcel(clave, r.total.filas.find(f=>f.clave===clave)?.nombre ?? fs[0].nombre), ...fs.flatMap((f) => [contable(f?.monto ?? null), pct(f?.pct)])] : null;
   }, {
     venta: [],

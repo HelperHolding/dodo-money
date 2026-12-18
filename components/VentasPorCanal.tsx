@@ -36,12 +36,12 @@ function TarjetaCanal({nombre,actual,anterior,parte,consolidado=false}:{nombre:s
 export function TarjetasCanales({canales}:{canales:CanalReporte[]}){
  const participaciones=participacionCanales(canales.map(c=>c.actual.total));
  const rappi=rappiConsolidado(canales);
- const parteRappi=canales.reduce<number|null>((s,c,i)=>c.clave==="pos"||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
+ const parteRappi=canales.reduce<number|null>((s,c,i)=>(c.clave!=="rappi"&&c.clave!=="turbo")||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
  return <section className="canales-resumen indicadores-marco" aria-labelledby="t-canales"><h2 id="t-canales">Por canal</h2>
  <div className="indicadores" data-columnas={canales.length+(rappi?1:0)}>
   {canales.map((c,i)=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={participaciones[i]}/>)}
   {rappi&&<TarjetaCanal nombre="Rappi consolidado" actual={rappi.actual} anterior={rappi.anterior} parte={parteRappi} consolidado/>}
  </div>
- <ConInfo titulo="Por canal" etiqueta="Cómo leer esto">POS / Dodo IS no incluye la venta de agregador: es Rappi capturado en Dodo IS y va en Rappi. Rappi usa el subtotal del restaurante del portal y, en los días capturados en Dodo IS, lo capturado (lo que paga el cliente). Dodo IS no distingue Turbo: en esos días Turbo se estima con la proporción del portal. Rappi consolidado es Rappi más Rappi Turbo, y su % es la suma de los dos. No es el depósito recibido ni la liquidación después de comisiones.</ConInfo>
+ <ConInfo titulo="Por canal" etiqueta="Cómo leer esto">POS / Dodo IS no incluye la venta de agregador: es Rappi capturado en Dodo IS y va en Rappi. Rappi usa el subtotal del restaurante del portal y, en los días capturados en Dodo IS, lo capturado (lo que paga el cliente). Dodo IS no distingue Turbo: en esos días Turbo se estima con la proporción del portal. Uber Eats es el subtotal de los pedidos del portal (antes de la promoción del restaurante); lo capturado en Dodo IS por call center no se suma. Rappi consolidado es Rappi más Rappi Turbo, y su % es la suma de los dos. No es el depósito recibido ni la liquidación después de comisiones.</ConInfo>
  </section>;
 }

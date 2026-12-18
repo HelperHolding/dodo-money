@@ -13,11 +13,11 @@ export type ReporteVentas = {
   canales:CanalReporte[];
   graficas:Awaited<ReturnType<typeof datosGraficasReporte>>;
 };
-/** POS / Dodo IS sin agregador, Rappi y Rappi Turbo (este solo si hubo ventas de Turbo en alguno de los dos periodos). */
+/** POS / Dodo IS sin agregador, Rappi, Rappi Turbo y Uber Eats (Turbo y Uber solo si hubo ventas en alguno de los dos periodos). */
 export function reporteCanales(actual:CanalesTablero,anterior:CanalesTablero):CanalReporte[]{
   const resumen=(c:CanalesTablero["pos"])=>{const s=resumenVentas(c.dias);return{total:s.total,neta:s.neta,iva:s.iva,pedidos:s.pedidos,ticket:s.ticket,costoPct:c.renglones.length?costeo(c.renglones).total.costoPct:null};};
-  const nombres={pos:"POS / Dodo IS",rappi:"Rappi",turbo:"Rappi Turbo"} as const;
-  return (["pos","rappi","turbo"] as const).filter(clave=>clave!=="turbo"||actual.turbo.dias.length>0||anterior.turbo.dias.length>0)
+  const nombres={pos:"POS / Dodo IS",rappi:"Rappi",turbo:"Rappi Turbo",uber:"Uber Eats"} as const;
+  return (["pos","rappi","turbo","uber"] as const).filter(clave=>clave==="pos"||clave==="rappi"||actual[clave].dias.length>0||anterior[clave].dias.length>0)
     .map(clave=>({clave,nombre:nombres[clave],actual:resumen(actual[clave]),anterior:anterior[clave].dias.length?resumen(anterior[clave]):null,dias:filasPorDia(actual[clave].dias)}));
 }
 
