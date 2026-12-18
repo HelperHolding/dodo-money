@@ -278,6 +278,8 @@ html[data-luz="noche"]:has(.marco) .esqueleto { background-color: #242424; }
 .tablero-pantalla .canales-resumen > .con-info { align-self: flex-end; }
 /* Rappi consolidado: misma tarjeta con un borde del color de Rappi para leerla como suma */
 .indicador-consolidado { border-color: color-mix(in srgb, var(--dato-rappi, var(--dato-2)) 45%, var(--linea)); }
+/* Agregadores consolidado (Rappi + Turbo + Uber): mismo trato con el color de agregador */
+.indicador-agregadores { border-color: color-mix(in srgb, var(--dato-4) 45%, var(--linea)); }
 @container pantalla (min-width: 1180px) {
   .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); grid-template-rows: auto auto; gap: 8px 12px; }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child { grid-row: 1; }
@@ -287,6 +289,8 @@ html[data-luz="noche"]:has(.marco) .esqueleto { background-color: #242424; }
   .tablero-pantalla .indicadores[data-columnas="3"] > :first-child { grid-column: auto; }
   .tablero-pantalla .indicadores[data-columnas="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tablero-pantalla .indicadores[data-columnas="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  /* Con Uber: POS, Rappi, Turbo, Uber y los dos consolidados en dos renglones de tres */
+  .tablero-pantalla .indicadores[data-columnas="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child .indicadores { height: 100%; }
   .tablero-pantalla .indicador { height: 100%; }
 }
