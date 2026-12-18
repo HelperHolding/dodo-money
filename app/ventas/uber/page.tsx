@@ -46,7 +46,7 @@ export default async function UberEats({searchParams}:{searchParams:Promise<{mes
     <CalendarioVentas key={`${desde}|${hasta}|${sucursal??""}`} venta={diario.venta} periodo={periodo} hoy={hoy}
       maxDias={MAX_DIAS} sucursal={sucursal} sucursales={veVentasDeTodas(perfil.rol)?sucursales??[]:null} ruta="/ventas/uber"/>
     <div className="rappi-titulo"><h2>Pedidos del portal</h2>
-      <ConInfo titulo="Pedidos del portal" etiqueta="Qué suma de Uber Eats">Pedidos que llegan del portal Uber Eats Manager cada 15 minutos, con un repaso del día anterior a las 6:35. La venta es el subtotal (precio del menú de Uber, con IVA) de los pedidos finalizados. Los pedidos de Uber Eats que operación captura en Dodo IS por el call center no se suman, para no contarlos dos veces.</ConInfo></div>
+      <ConInfo titulo="Pedidos del portal" etiqueta="Qué suma de Uber Eats">Pedidos que llegan del portal Uber Eats Manager cada 15 minutos, con un repaso del día anterior a las 6:45. La venta es el subtotal (precio del menú de Uber, con IVA) de los pedidos finalizados. Los pedidos de Uber Eats que operación captura en Dodo IS por el call center no se suman, para no contarlos dos veces.</ConInfo></div>
     <section className="tablero-pantalla rappi-pantalla" aria-label="Resumen del periodo">
       <div className="indicadores-marco"><div className="indicadores">
         <div className="indicador"><span className="indicador-etiqueta">Venta (subtotal)</span><strong className="indicador-valor">{pesosRedondos(r.subtotal)}</strong><span className="indicador-detalle">Precio del menú de Uber · con IVA · antes de la promoción del restaurante.</span></div>

@@ -1,8 +1,8 @@
 // Genera el flujo "Uber_Ventas_Diarias" de n8n y lo sube (crea o actualiza).
 //   node --env-file=scripts/n8n/.env scripts/n8n/flujo-uber.mjs            # sube a N8N_URL
 //   node scripts/n8n/flujo-uber.mjs --archivo flujo.json                   # solo escribe el JSON
-// Igual que Rappi_Ventas_Diarias: en vivo cada 15 min de 10:00 a 23:45 importa los pedidos de hoy (con caché en el
-// extractor) y el cierre de las 6:35 relee todo ayer sin caché y repasa los 7 días anteriores (cancelaciones tardías).
+// Como Rappi_Ventas_Diarias: en vivo cada 15 min de 10:07 a 23:52 importa los pedidos de hoy (con caché en el
+// extractor) y el cierre de las 6:45 relee todo ayer sin caché y repasa los 7 días anteriores (cancelaciones tardías).
 // Pide los pedidos al contenedor uber-extractor (scripts/uber/servidor.mjs) y los manda a /api/uber/importar.
 // Se crea inactivo: en n8n hay que elegir las credenciales Header Auth (x-api-key) de "Leer Uber" (UBER_EXTRACTOR_KEY),
 // "Enviar a Dodo" (UBER_API_KEY de Vercel) y "Probar", y activarlo.
@@ -50,12 +50,13 @@ const id = () => randomUUID();
 const nodo = (name, type, typeVersion, position, parameters, extra = {}) => ({ id: id(), name, type, typeVersion, position, parameters, ...extra });
 const headerAuth = { authentication: "genericCredentialType", genericAuthType: "httpHeaderAuth" };
 const nodes = [
-  nodo("Cada 15 min (hoy)", "n8n-nodes-base.scheduleTrigger", 1.2, [0, -100], { rule: { interval: [{ field: "cronExpression", expression: "*/15 10-23 * * *" }] } }),
+  // Minutos 7, 22, 37 y 52: los dos lectores de Rappi corren en 0, 15, 30 y 45 y el servidor (2 GB) no aguanta tres Chromium a la vez.
+  nodo("Cada 15 min (hoy)", "n8n-nodes-base.scheduleTrigger", 1.2, [0, -100], { rule: { interval: [{ field: "cronExpression", expression: "7-59/15 10-23 * * *" }] } }),
   nodo("Hoy en vivo", "n8n-nodes-base.set", 3.4, [200, -100], { assignments: { assignments: [
     { id: id(), name: "fecha", value: "hoy", type: "string" }, { id: id(), name: "cache", value: true, type: "boolean" },
   ] }, options: {} }),
-  // 6:35, después del cierre de Rappi (6:30) y antes del Reporte_Diario de las 7:00: no se empalman dos navegadores.
-  nodo("Cierre 6:35am (ayer)", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 50], { rule: { interval: [{ field: "cronExpression", expression: "35 6 * * *" }] } }),
+  // 6:45: el cierre de Rappi (6:30) repasa 7 días y tarda varios minutos; antes del Reporte_Diario de las 7:00.
+  nodo("Cierre 6:45am (ayer)", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 50], { rule: { interval: [{ field: "cronExpression", expression: "45 6 * * *" }] } }),
   nodo("Ayer completo", "n8n-nodes-base.set", 3.4, [200, 50], { assignments: { assignments: [
     { id: id(), name: "fecha", value: "", type: "string" }, { id: id(), name: "cache", value: false, type: "boolean" },
     { id: id(), name: "repasar", value: 7, type: "number" },
@@ -96,7 +97,7 @@ const conecta = (de, ...a) => ({ [de]: { main: a.map((rama) => (Array.isArray(ra
 const connections = {
   ...conecta("Cada 15 min (hoy)", "Hoy en vivo"),
   ...conecta("Hoy en vivo", "Pedido"),
-  ...conecta("Cierre 6:35am (ayer)", "Ayer completo"),
+  ...conecta("Cierre 6:45am (ayer)", "Ayer completo"),
   ...conecta("Ayer completo", "Pedido"),
   ...conecta("Probar (webhook)", "Pedido"),
   ...conecta("Pedido", "Leer Uber"),

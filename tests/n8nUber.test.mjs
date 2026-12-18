@@ -13,7 +13,9 @@ test("n8n Uber: disparadores, extractor y envío a /api/uber/importar", () => {
   assert.deepEqual(entrantes("Leer Uber"), ["Pedido"]);
   assert.equal(nodo("Leer Uber").parameters.url, "http://uber-extractor:3101/sincronizar");
   assert.match(nodo("Enviar a Dodo").parameters.url, /\/api\/uber\/importar/);
-  assert.equal(nodo("Cierre 6:35am (ayer)").parameters.rule.interval[0].expression, "35 6 * * *");
+  assert.equal(nodo("Cierre 6:45am (ayer)").parameters.rule.interval[0].expression, "45 6 * * *");
+  // Desfasado de los lectores de Rappi (0, 15, 30, 45) para no correr tres Chromium a la vez.
+  assert.equal(nodo("Cada 15 min (hoy)").parameters.rule.interval[0].expression, "7-59/15 10-23 * * *");
   const nombres = flujo.nodes.map((n) => n.name);
   for (const [origen, destinos] of Object.entries(flujo.connections))
     for (const salida of destinos.main) for (const d of salida) assert.ok(nombres.includes(d.node), `${origen} → ${d.node}`);
