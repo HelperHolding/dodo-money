@@ -276,10 +276,14 @@ html[data-luz="noche"]:has(.marco) .esqueleto { background-color: #242424; }
 /* «Por canal» lo dicen ya las tarjetas (POS · %, Rappi · %); el título queda para lectores de pantalla y en el pop-up */
 .tablero-pantalla .canales-resumen > h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tablero-pantalla .canales-resumen > .con-info { align-self: flex-end; }
-/* Rappi consolidado: misma tarjeta con un borde del color de Rappi para leerla como suma */
-.indicador-consolidado { border-color: color-mix(in srgb, var(--dato-rappi, var(--dato-2)) 45%, var(--linea)); }
-/* Agregadores consolidado (Rappi + Turbo + Uber): mismo trato con el color de agregador */
-.indicador-agregadores { border-color: color-mix(in srgb, var(--dato-4) 45%, var(--linea)); }
+/* Delivery (Rappi + Turbo + Uber): misma tarjeta con un borde del color de agregador para leerla como suma */
+.indicador-consolidado { border-color: color-mix(in srgb, var(--dato-4) 45%, var(--linea)); }
+.indicador-delivery { background: color-mix(in srgb, var(--dato-4) 6%, var(--superficie-solida)); }
+/* POS y Delivery arriba; justo debajo, cada agregador en tarjetas más chicas */
+.canales-filas { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.indicadores-agregadores .indicador { padding: 10px 14px; gap: 2px; }
+.indicadores-agregadores .indicador-valor { font-size: clamp(1rem, 13cqi, 1.35rem); }
+.indicadores-agregadores .indicador-etiqueta, .indicadores-agregadores .indicador-detalle { font-size: .76rem; }
 @container pantalla (min-width: 1180px) {
   .tablero-pantalla-rejilla { grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); grid-template-rows: auto auto; gap: 8px 12px; }
   .tablero-pantalla-rejilla > .indicadores-marco:first-child { grid-row: 1; }

@@ -41,16 +41,13 @@ export function totalesDias(filas: readonly FilaDia[]): Omit<FilaDia, "fecha"> {
 
 export type ResumenReporte = { total: number; neta: number; iva: number; pedidos: number; ticket: number | null; costoPct: number | null };
 export type CanalReporte={clave:"pos"|"rappi"|"turbo"|"uber";nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;dias:FilaDia[]};
-/** Rappi consolidado: Rappi más Rappi Turbo (venta, neta, IVA y pedidos sumados; ticket recalculado). Sin costo: cada canal
- * lo calcula con su propia base. El anterior solo si los dos lo tienen. null si no hay ni Rappi ni Turbo en la lista. */
-export function rappiConsolidado(canales:readonly CanalReporte[]):{actual:ResumenReporte;anterior:ResumenReporte|null}|null{
- return consolidado(canales,["rappi","turbo"]);
-}
+/** Canales de delivery (agregadores): las dos tiendas de Rappi y Uber Eats. Todo lo que no es POS / Dodo IS. */
+export const CANALES_DELIVERY:readonly CanalReporte["clave"][]=["rappi","turbo","uber"];
 
-/** Agregadores consolidado: Rappi + Rappi Turbo + Uber Eats. Solo cuando el periodo (o el anterior) tiene Uber Eats; sin
- * Uber sería igual a Rappi consolidado. */
-export function agregadoresConsolidado(canales:readonly CanalReporte[]):{actual:ResumenReporte;anterior:ResumenReporte|null}|null{
- return canales.some(c=>c.clave==="uber")?consolidado(canales,["rappi","turbo","uber"]):null;
+/** Delivery: Rappi + Rappi Turbo + Uber Eats (venta, neta, IVA y pedidos sumados; ticket recalculado). Sin costo: cada canal
+ * lo calcula con su propia base. El anterior solo si todos lo tienen. null si no hay ningún agregador en la lista. */
+export function deliveryConsolidado(canales:readonly CanalReporte[]):{actual:ResumenReporte;anterior:ResumenReporte|null}|null{
+ return consolidado(canales,CANALES_DELIVERY);
 }
 
 /** Suma de canales: ticket recalculado, costo vacío; compara solo si todas las partes tienen periodo anterior. */
