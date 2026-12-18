@@ -87,6 +87,7 @@ export function ProductosRappi({resumen:r,children}:{resumen:Resumen;children?:R
       <span className="rp-valor"><strong>{numero(p.unidades)} uds.</strong><small>{r.unidades?(p.unidades/r.unidades*100).toFixed(1):'0.0'} %</small></span>
       <span className="rp-barra" aria-hidden="true"><span style={{width:`${p.unidades/mayor*100}%`}}/></span>
      </summary>
+     {p.elegidas.length>0&&<div className="rp-elegidas"><p className="saldo-nota">Opciones que eligieron los clientes:</p><p className="pedido-opciones">{p.elegidas.map((o,j)=><span key={o.nombre} data-serie={(j%4)+1}>{o.nombre} · {numero(o.unidades)}</span>)}</p></div>}
      <ul className="rp-variantes">{p.variantes.map(v=><li key={v.nombre}><span>{v.nombre}</span><strong>{numero(v.unidades)} uds.</strong></li>)}</ul>
     </details></li>)}</ol>
    </section>;})}

@@ -54,6 +54,15 @@ export async function cargarRappi(supabase:SupabaseClient,sucursal:string|null,d
   return {ordenes:aplicarFuenteDodo(ordenes,diasConAgregador(agregador)),catalogo,agregador};
 }
 
+/** Cuándo llegó por última vez una orden del portal (para «Hoy en vivo»); null si nunca. */
+export async function ultimaLecturaRappi(supabase:SupabaseClient,sucursal:string|null):Promise<string|null>{
+  let c=supabase.from("rappi_ordenes").select("registrado_en").like("archivo",EN_VIVO);
+  if(sucursal)c=c.eq("sucursal_id",sucursal);
+  const {data,error}=await c.order("registrado_en",{ascending:false}).limit(1);
+  if(error)throw Error(error.message);
+  return (data?.[0]?.registrado_en as string|undefined)??null;
+}
+
 /** Solo importes y órdenes por día: navegar el calendario no carga conceptos fuera del periodo elegido. Las órdenes
  * por día dan el ticket del periodo anterior para comparar. Los días que Dodo IS ya cubre toman la venta de agregador
  * de Dodo IS en lugar del portal. */
