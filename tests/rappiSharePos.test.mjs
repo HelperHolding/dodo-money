@@ -16,7 +16,9 @@ test('la página carga la venta de Dodo IS del periodo y calcula el share con el
 });
 
 test('el share va justo debajo del resumen del periodo, antes de las gráficas', () => {
-  const p = leer('app/ventas/rappi/PanelRappi.tsx');
+  assert.match(leer('app/ventas/rappi/PanelRappi.tsx'), /share\?: ReactNode/);
+  // Rappi usa el tablero común de agregadores (también lo usa Uber Eats).
+  const p = leer('components/agregadores/PanelAgregador.tsx');
   assert.match(p, /share\?: ReactNode/);
   assert.match(p, /<\/section>\s*\{share\}\s*<div className="tablero-graficas">/);
 });

@@ -493,7 +493,7 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .detalle-tarjeta .rappi-perdidas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rappi-perdidas dd:not(.mini-nota) { font-size: 1.1rem; }
 /* Venta por hora: siete renglones, celdas un poco más altas para llenar la tarjeta junto a Descuentos */
-[aria-labelledby="r-hora"] .mapa-calor-celda { height: 26px; }
+[aria-labelledby="ag-hora"] .mapa-calor-celda { height: 26px; }
 /* La dona por categoría dentro de Unidades: dona y leyenda lado a lado, la leyenda en dos columnas si cabe */
 .rappi-categorias { padding-top: 14px; border-top: 1px solid var(--linea); }
 .rappi-categorias .dona-leyenda { flex: 1 1 260px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 6px 20px; }
@@ -578,6 +578,34 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .pedido-archivo { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
 .pedido-totales dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pedido-totales .pedido-total :is(dt, dd) { padding: 4px 0; font: 700 1rem var(--display); color: var(--tinta); }
+/* Agregadores (Rappi y Uber Eats, components/agregadores): vistas, barra «Hoy en vivo», más pedidos y productos con opciones */
+.vistas-agregador { margin: 4px 0 14px; }
+.rappi-pedidos > .rappi-filtros, .productos-agregador > .rappi-filtros { margin: 6px 0 12px; }
+.pedidos-mas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px 4px 0; font-size: .86rem; color: var(--tinta-2); }
+.en-vivo-barra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 18px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--linea); border-radius: 14px; background: var(--accion-tinte); }
+.en-vivo-barra > .campo { flex: 0 1 260px; margin: 0; }
+.en-vivo-estado { margin: 0; flex: 1 1 280px; font-size: .88rem; color: var(--tinta-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.en-vivo-estado strong { color: var(--alerta); }
+.en-vivo-punto { flex: none; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--cuadra); box-shadow: 0 0 0 4px color-mix(in srgb, var(--cuadra) 18%, transparent); }
+.en-vivo-punto[data-atrasada] { background: var(--alerta); box-shadow: 0 0 0 4px color-mix(in srgb, var(--alerta) 18%, transparent); }
+.lectura-numerada { margin: 6px 0 0; padding-left: 1.4em; display: grid; gap: 6px; line-height: 1.45; }
+.variacion[data-favorable="si"] { color: var(--cuadra); }
+.variacion[data-favorable="no"] { color: var(--alerta); }
+.tabla-productos-agregador td { vertical-align: top; }
+.producto-abrir { all: unset; cursor: pointer; font-weight: 600; display: inline-flex; gap: 6px; align-items: baseline; }
+.producto-abrir:hover { text-decoration: underline; }
+.producto-abrir:focus-visible { outline: 2px solid var(--accion); outline-offset: 2px; border-radius: 4px; }
+.producto-sin-opciones { font-weight: 600; padding-left: 1.1em; }
+.producto-pedidos { display: block; padding-left: 1.1em; color: var(--tinta-2); font-size: .76rem; }
+.producto-venta { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; }
+.producto-venta small { color: var(--tinta-2); }
+.producto-barra { width: 80px; height: 8px; border-radius: 99px; background: var(--linea); overflow: hidden; }
+.producto-barra > span { display: block; height: 100%; border-radius: inherit; background: var(--dato-rappi, var(--accion)); }
+.producto-opciones td { background: var(--accion-tinte); }
+.producto-opciones .pedido-opciones { padding-left: 0; margin: 4px 0 2px; }
+.rp-elegidas { padding: 8px 0 4px; }
+.rp-elegidas .saldo-nota { margin: 0 0 4px; }
+.rp-elegidas .pedido-opciones { padding-left: 0; margin: 0; }
 /* Celular: cada orden como tarjeta (orden arriba, luego el detalle y los importes) */
 @media (max-width: 720px) {
   .rappi-pedidos .tabla-contenedor { max-height: 70vh; padding: 0 14px; }

@@ -18,6 +18,15 @@ export async function cargarUber(supabase:SupabaseClient,sucursal:string|null,de
   return ordenes;
 }
 
+/** Cuándo llegó por última vez un pedido del portal (para «Hoy en vivo»); null si nunca. */
+export async function ultimaLecturaUber(supabase:SupabaseClient,sucursal:string|null):Promise<string|null>{
+  let c=supabase.from("uber_ordenes").select("registrado_en");
+  if(sucursal)c=c.eq("sucursal_id",sucursal);
+  const {data,error}=await c.order("registrado_en",{ascending:false}).limit(1);
+  if(error)throw Error(error.message);
+  return (data?.[0]?.registrado_en as string|undefined)??null;
+}
+
 /** Subtotal y pedidos por día (solo los que suman), para el calendario y la comparación con el periodo anterior. */
 export async function ventaDiariaUber(supabase:SupabaseClient,sucursal:string|null,desde:string,hasta:string){
   const filas=await leerTodo<{uber_id:string;fecha:string;subtotal:number|string}>((a,b)=>{
