@@ -98,10 +98,15 @@ export function nombreDodo(nombre: string): string {
   if (!p) return ALIAS[n] ?? n;
   return `${ALIAS[p[1]] ?? p[1]} ${{25:"pequeno",30:"mediano",35:"grande"}[p[2] as "25"|"30"|"35"]}${p[3] ? " t" : ""}`;
 }
+/** Dodo IS escribe la Thin como "X Grande T" o "X T Grande", y "champiñonas" o "champiñones": son el mismo producto. */
+export const claveProducto = (nombre: string) => normalizar(nombre)
+  .replace(/ t (pequeno|mediano|grande)$/, " $1 t")
+  .replace(/^crema champinonas /, "crema champinones ");
+
 export function emparejarBOM(recetas: readonly Receta[], catalogo: readonly {dodo_id:number;nombre:string}[], manuales: ReadonlyMap<string,number>) {
   return recetas.map(r => {
     const id = manuales.get(r.clave);
-    const candidatos = id === undefined ? catalogo.filter(p => normalizar(p.nombre) === nombreDodo(r.nombre)) : catalogo.filter(p => p.dodo_id === id);
+    const candidatos = id === undefined ? catalogo.filter(p => claveProducto(p.nombre) === claveProducto(nombreDodo(r.nombre))) : catalogo.filter(p => p.dodo_id === id);
     return { ...r, dodo_id: candidatos.length === 1 ? candidatos[0].dodo_id : null, producto: candidatos.length === 1 ? candidatos[0].nombre : null };
   });
 }

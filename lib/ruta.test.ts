@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error Node strip-types requiere extensión explícita.
 import { BASE, publica } from './ruta.ts';
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import { destinoRegreso } from './regreso.ts';
 
 test('ruta: prefija rutas internas de la app', () => {
   assert.equal(publica('/compras/adjuntos/1?ver=si'), `${BASE}/compras/adjuntos/1?ver=si`);
@@ -18,4 +20,8 @@ test('ruta: deja pasar vacíos', () => {
   assert.equal(publica(''), '');
   assert.equal(publica(undefined), undefined);
   assert.equal(publica(null), null);
+});
+test('regreso tras guardar: el router de Next agrega el prefijo; el envío normal del formulario, no', () => {
+  assert.equal(destinoRegreso('/ventas/costos?ok=1#p-2', true), '/ventas/costos?ok=1#p-2');
+  assert.equal(destinoRegreso('/ventas/costos?ok=1#p-2', false), `${BASE}/ventas/costos?ok=1#p-2`);
 });
