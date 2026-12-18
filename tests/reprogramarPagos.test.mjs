@@ -1,0 +1,105 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^﻿/,'').replace(/\r\n/g,'\n');
+const correccion=load('supabase/correcciones/2026-12-18_reprogramar_pagos.sql');
+const corte=correccion.indexOf('-- ============ BLOQUE 2');
+const bloque1=correccion.slice(0,corte), bloque2=correccion.slice(corte);
+// Las funciones reales de la app: programar_pago (0045) y programar_pago_detalle + historial (0046).
+const m45=load('supabase/migrations/0045_programar_cualquier_dia.sql'), m46=load('supabase/migrations/0046_programacion_facturas.sql');
+const tramo=(t,desde,hasta)=>{const i=t.indexOf(desde);assert.ok(i>=0&&t.indexOf(hasta,i)>i,desde);return t.slice(i,t.indexOf(hasta,i)+hasta.length);};
+const programarPago=tramo(m45,'create or replace function programar_pago(','end $$;');
+const historial=tramo(m46,'create table public.factura_programacion_historial','creado_en timestamptz not null default now()\n);');
+const detalle=tramo(m46,'create function public.programar_pago_detalle(','end $$;');
+
+const A='00000000-0000-0000-0000-0000000000a1';
+const BASE=`create role anon;create role authenticated;create schema auth;
+ create table auth.users(id uuid primary key,email text);
+ create function auth.uid() returns uuid language sql stable as $$select (nullif(current_setting('request.jwt.claims',true),'')::json->>'sub')::uuid$$;
+ create type rol_usuario as enum('admin','corporativo','cajero');
+ create table perfiles(id uuid primary key,nombre text,rol rol_usuario,activo boolean);
+ insert into auth.users values('${A}','SCervera@dodopizza.mx'),('00000000-0000-0000-0000-0000000000a2','otro@dodopizza.mx');
+ insert into perfiles values('${A}','Sebastián','admin',true),('00000000-0000-0000-0000-0000000000a2','Otro','admin',true);
+ create function edita_compras() returns boolean language sql stable as $$select exists(select 1 from public.perfiles where id=auth.uid() and rol='admin')$$;
+ create function exigir_admin_compras() returns void language plpgsql as $$begin if not public.edita_compras() then raise exception 'Solo administración.';end if;end$$;
+ create function hoy_mx() returns date language sql stable as $$select date '2026-12-18'$$;
+ create type forma_pago as enum('transferencia','efectivo','tarjeta','cheque');
+ create type estado_factura as enum('por_pagar','parcial','pagada','cancelada');
+ create table proveedores(id uuid primary key default gen_random_uuid(),razon_social text not null,nombre_comercial text);
+ create table facturas(id uuid primary key,tipo text not null default 'ingreso',estado estado_factura not null default 'por_pagar',serie text,folio text,uuid text,uuid_manual text,
+  saldo numeric not null default 100,vence_el date not null default '2026-12-10',pago_programado_el date,pago_programado_forma forma_pago,proveedor_id uuid,
+  revision_nota text,revisada_en timestamptz,creado_en timestamptz not null default '2026-12-01');
+ create view facturas_saldo as select * from facturas;
+ create table compra_notas(id uuid primary key default gen_random_uuid(),factura_id uuid,texto text not null,usuario_id uuid,creado_en timestamptz not null);`;
+const f=n=>`00000000-0000-0000-0000-0000000000f${n}`;
+const DATOS=`insert into proveedores(razon_social) values('Proveedor Uno');
+ insert into facturas(id,folio,pago_programado_el,pago_programado_forma,estado,revision_nota,revisada_en) values
+  ('${f(1)}','F1',null,null,'por_pagar',null,null),
+  ('${f(2)}','F2',null,null,'parcial',null,null),
+  ('${f(3)}','F3','2026-12-18','cheque','por_pagar',null,null),
+  ('${f(4)}','F4','2026-12-12','transferencia','por_pagar',null,null),
+  ('${f(5)}','F5',null,null,'por_pagar',null,null),
+  ('${f(6)}','F6',null,null,'por_pagar',null,null),
+  ('${f(7)}','F7','2026-12-22','transferencia','por_pagar',null,null),
+  ('${f(8)}','F8',null,null,'pagada',null,null),
+  ('${f(9)}','F9',null,null,'por_pagar','Autorizado, se programa pago 23-12-26','2026-12-11'),
+  ('${f(0)}','F0',null,null,'por_pagar',null,null);
+ insert into compra_notas(factura_id,texto,creado_en) values
+  ('${f(1)}','Pago 19/12 acordado','2026-12-05'),('${f(1)}','Se programa el pago para el 22/12/2026','2026-12-10'),
+  ('${f(2)}','Pago 5/01 por transferencia','2026-12-15'),
+  ('${f(3)}','Programado para el 30 de diciembre en efectivo','2026-12-12'),
+  ('${f(5)}','pago el 15/12','2026-12-08'),
+  ('${f(6)}','Se paga cuando llegue el material','2026-12-08'),
+  ('${f(7)}','pago 22/12','2026-12-08'),
+  ('${f(8)}','pago 22/12','2026-12-08'),
+  ('${f(0)}','El material llega el 20/12','2026-12-08');`;
+
+async function preparar(){
+ const db=new PGlite();
+ await db.exec(BASE);await db.exec(programarPago);await db.exec(historial);await db.exec(detalle);await db.exec(DATOS);
+ return db;
+}
+const revisar=async db=>(await db.query(bloque1)).rows.map(r=>({folio:r.factura,accion:r.accion,propuesta:r.fecha_propuesta?.toISOString().slice(0,10)??null,forma:r.forma_propuesta,aplicar:Number(r.filas_aplicar)}));
+// Si falla, el SQL Editor revierte la transacción; aquí se hace a mano para seguir usando la base.
+const aplicar=(db,esperado,manual='')=>db.exec(bloque2.replace('v_esperado integer := -1','v_esperado integer := '+esperado).replace('-- insert into reprogramar_manual values',manual?`insert into reprogramar_manual values ${manual};\n--`:'--'))
+ .catch(async e=>{await db.exec('rollback');throw e;});
+
+test('reprogramar pagos: el bloque 1 encuentra la fecha de la nota y separa lo que hay que decidir',async()=>{
+ const db=await preparar();
+ try{
+  const filas=await revisar(db);
+  const por=Object.fromEntries(filas.map(r=>[r.folio,r]));
+  assert.deepEqual(Object.keys(por).sort(),['F1','F2','F3','F4','F5','F6','F9']);
+  assert.deepEqual(por.F1,{folio:'F1',accion:'aplicar',propuesta:'2026-12-22',forma:'transferencia',aplicar:4}); // la nota más reciente manda
+  assert.equal(por.F2.propuesta,'2027-01-05'); // sin año: el siguiente si quedaría en el pasado
+  assert.deepEqual([por.F3.propuesta,por.F3.forma],['2026-12-30','cheque']); // conserva la forma ya programada
+  assert.equal(por.F9.propuesta,'2026-12-23'); // también la nota de revisión
+  for(const x of ['F4','F5','F6'])assert.deepEqual([por[x].accion,por[x].propuesta],['decidir',null]);
+ }finally{await db.close();}
+});
+
+test('reprogramar pagos: el bloque 2 exige el conteo, programa con la función de la app y deja historial',async()=>{
+ const db=await preparar();
+ try{
+  await assert.rejects(aplicar(db,3),/Hay 4 facturas para reprogramar desde la nota y esperabas 3/);
+  assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial`)).rows[0].n,0);
+  await aplicar(db,4,`('${f(4)}','2026-12-26','transferencia')`);
+  const r=(await db.query(`select folio,pago_programado_el::text fecha,pago_programado_forma::text forma from facturas where folio in ('F1','F2','F3','F4','F9') order by folio`)).rows;
+  assert.deepEqual(r,[{folio:'F1',fecha:'2026-12-22',forma:'transferencia'},{folio:'F2',fecha:'2027-01-05',forma:'transferencia'},
+   {folio:'F3',fecha:'2026-12-30',forma:'cheque'},{folio:'F4',fecha:'2026-12-26',forma:'transferencia'},{folio:'F9',fecha:'2026-12-23',forma:'transferencia'}]);
+  const h=(await db.query(`select count(*)::int n,count(*) filter(where usuario_id='${A}')::int de_sebastian from factura_programacion_historial`)).rows[0];
+  assert.deepEqual(h,{n:5,de_sebastian:5});
+  assert.deepEqual((await revisar(db)).map(x=>x.folio).sort(),['F5','F6']); // solo queda lo que hay que decidir
+  await aplicar(db,0); // idempotente: una segunda corrida no cambia nada
+  assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial`)).rows[0].n,5);
+ }finally{await db.close();}
+});
+
+test('reprogramar pagos: una fecha de manual que ya pasó la rechaza la función de la app',async()=>{
+ const db=await preparar();
+ try{
+  await assert.rejects(aplicar(db,4,`('${f(5)}','2026-12-15','transferencia')`),/fecha que ya pasó/);
+  assert.equal((await db.query(`select count(*)::int n from factura_programacion_historial`)).rows[0].n,0);
+ }finally{await db.close();}
+});

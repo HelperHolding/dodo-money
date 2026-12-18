@@ -1,0 +1,149 @@
+-- Reprogramación de pagos (18/12/2026). Correr en el SQL Editor del proyecto de PRODUCCIÓN.
+-- Problema: muchas facturas dicen en su nota interna (o en la nota de revisión) «se programa el pago para el …», pero esa
+-- fecha nunca se guardó en «Día de pago». Sin fecha programada, Pagos usa el día sugerido: las vencidas y las que vencen
+-- antes del próximo viernes caen en «Por pagar hoy». Las que tienen una fecha programada que ya pasó sin pagarse
+-- aparecen atrasadas.
+--
+-- BLOQUE 1 (solo lectura): lista cada factura por pagar con el problema, la fecha que encontré en su nota y la propuesta.
+-- BLOQUE 2 (aplica): programa con la función de la app (programar_pago_detalle), así queda en el historial de cada
+-- factura a nombre de Sebastián. Solo toca las filas con acción «aplicar»; las de «decidir» se capturan a mano en el
+-- values del bloque 2 (opcional) o en la app.
+--
+-- Fechas en la nota: 20/12/2026, 20-12-26, 20/12, «20 de diciembre (de 2026)». Día/mes al estilo México. Sin año, toma el
+-- de la nota (o el siguiente si quedaría más de 31 días antes de escribirla). Solo cuentan notas que hablan de pago o
+-- programación; se usa la más reciente.
+
+-- ============ BLOQUE 1: REVISIÓN (solo lectura). Corre esto primero y revisa la columna fecha_en_nota. ============
+with hoy as (select public.hoy_mx() as d),
+notas as (
+ select n.factura_id, n.texto, n.creado_en from public.compra_notas n where n.factura_id is not null
+ union all
+ select f.id, f.revision_nota, coalesce(f.revisada_en, f.creado_en) from public.facturas f where coalesce(f.revision_nota, '') <> ''
+),
+relevantes as (
+ select distinct on (factura_id) factura_id, texto, creado_en,
+  regexp_match(texto, '(?<![0-9])([0-9]{1,2})[/.-]([0-9]{1,2})(?:[/.-]([0-9]{2,4}))?(?![0-9])') as num,
+  regexp_match(lower(texto), '(?<![0-9])([0-9]{1,2})\s+de\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*(?:\s+(?:de|del)\s+([0-9]{4}))?') as txt
+ from notas where texto ~* '(program|pag[oaá]|transfer|dep[oó]sit)'
+ order by factura_id, creado_en desc
+),
+partes as (
+ select r.*, (r.creado_en at time zone 'America/Mexico_City')::date as nota_el,
+  coalesce(r.num[1], r.txt[1])::int as dia,
+  coalesce(r.num[2]::int, array_position(array['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], r.txt[2])) as mes,
+  nullif(coalesce(r.num[3], r.txt[3]), '')::int as anio
+ from relevantes r
+),
+fechas as (
+ select p.factura_id, p.texto, p.nota_el,
+  case when p.dia between 1 and 31 and p.mes between 1 and 12 then (
+   select case when p.anio is null and f0 < p.nota_el - 31 then (f0 + interval '1 year')::date else f0 end
+   from (select make_date(a, p.mes, least(p.dia, extract(day from (make_date(a, p.mes, 1) + interval '1 month - 1 day'))::int)) as f0
+         from (select case when p.anio is null then extract(year from p.nota_el)::int when p.anio < 100 then 2000 + p.anio else p.anio end as a) y) x
+  ) end as fecha_nota
+ from partes p
+),
+base as (
+ select f.id, coalesce(pr.nombre_comercial, pr.razon_social) as proveedor,
+  coalesce(nullif(concat_ws('-', f.serie, f.folio), ''), left(coalesce(f.uuid, f.uuid_manual, f.id::text), 8)) as factura,
+  f.saldo, f.vence_el, f.pago_programado_el as programada, f.pago_programado_forma::text as forma,
+  fe.fecha_nota, fe.texto as nota, h.d as hoy
+ from public.facturas_saldo f
+ cross join hoy h
+ left join public.proveedores pr on pr.id = f.proveedor_id
+ left join fechas fe on fe.factura_id = f.id
+ where f.tipo = 'ingreso' and f.estado in ('por_pagar', 'parcial') and f.saldo > 0
+),
+revision as (
+ select b.*,
+  case
+   when b.fecha_nota >= b.hoy and b.programada is distinct from b.fecha_nota then 'aplicar'
+   when b.programada < b.hoy then 'decidir'
+   when b.programada is null and b.nota is not null and (b.fecha_nota is null or b.fecha_nota < b.hoy) then 'decidir'
+  end as accion,
+  case
+   when b.fecha_nota >= b.hoy and b.programada is null then 'La nota dice ' || to_char(b.fecha_nota, 'DD/MM/YYYY') || ' pero no tiene día de pago programado'
+   when b.fecha_nota >= b.hoy then 'La nota dice ' || to_char(b.fecha_nota, 'DD/MM/YYYY') || ' pero está programada el ' || to_char(b.programada, 'DD/MM/YYYY')
+   when b.programada < b.hoy then 'Programada el ' || to_char(b.programada, 'DD/MM/YYYY') || ', ya pasó y sigue sin pagarse'
+   when b.fecha_nota is not null then 'La nota dice ' || to_char(b.fecha_nota, 'DD/MM/YYYY') || ' (ya pasó) y no tiene día de pago'
+   else 'Habla de pago en la nota pero no encontré una fecha'
+  end as motivo,
+  case when b.fecha_nota >= b.hoy then b.fecha_nota end as fecha_propuesta,
+  coalesce(b.forma, case when b.nota ~* 'efectivo' then 'efectivo' when b.nota ~* 'cheque' then 'cheque' when b.nota ~* 'tarjeta' then 'tarjeta' else 'transferencia' end) as forma_propuesta
+ from base b
+)
+select accion, count(*) filter (where accion = 'aplicar') over () as filas_aplicar,
+ proveedor, factura, saldo, vence_el, programada, fecha_propuesta, forma_propuesta, motivo, nota, id
+from revision where accion is not null
+order by accion, coalesce(fecha_propuesta, programada, vence_el), proveedor;
+
+
+-- ============ BLOQUE 2: APLICACIÓN. Cambia v_esperado por filas_aplicar del bloque 1 y corre todo junto. ============
+-- Opcional: en manual(...) agrega las facturas «decidir» que quieras reprogramar, con su id (columna id del bloque 1),
+-- la fecha (desde hoy) y la forma prevista. Si no capturas ninguna, deja la fila de ejemplo comentada.
+begin;
+create temp table reprogramar_manual(id uuid primary key, fecha date not null, forma text not null) on commit drop;
+-- insert into reprogramar_manual values
+--  ('00000000-0000-0000-0000-000000000000', '2026-12-26', 'transferencia');
+
+do $$
+declare
+ v_esperado integer := -1; -- ← número de filas «aplicar» del bloque 1
+ autor uuid; fila record; n integer := 0; m integer := 0;
+begin
+ -- SQL Editor atribuye la operación al administrador que la pidió.
+ select p.id into strict autor from public.perfiles p join auth.users u on u.id = p.id
+ where lower(u.email) = 'scervera@dodopizza.mx' and p.rol::text = 'admin' and p.activo;
+ perform set_config('request.jwt.claims', jsonb_build_object('sub', autor, 'role', 'authenticated')::text, true);
+
+ create temp table reprogramar_auto on commit drop as
+ with hoy as (select public.hoy_mx() as d),
+ notas as (
+  select n.factura_id, n.texto, n.creado_en from public.compra_notas n where n.factura_id is not null
+  union all
+  select f.id, f.revision_nota, coalesce(f.revisada_en, f.creado_en) from public.facturas f where coalesce(f.revision_nota, '') <> ''
+ ),
+ relevantes as (
+  select distinct on (factura_id) factura_id, texto, creado_en,
+   regexp_match(texto, '(?<![0-9])([0-9]{1,2})[/.-]([0-9]{1,2})(?:[/.-]([0-9]{2,4}))?(?![0-9])') as num,
+   regexp_match(lower(texto), '(?<![0-9])([0-9]{1,2})\s+de\s+(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-z]*(?:\s+(?:de|del)\s+([0-9]{4}))?') as txt
+  from notas where texto ~* '(program|pag[oaá]|transfer|dep[oó]sit)'
+  order by factura_id, creado_en desc
+ ),
+ partes as (
+  select r.*, (r.creado_en at time zone 'America/Mexico_City')::date as nota_el,
+   coalesce(r.num[1], r.txt[1])::int as dia,
+   coalesce(r.num[2]::int, array_position(array['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], r.txt[2])) as mes,
+   nullif(coalesce(r.num[3], r.txt[3]), '')::int as anio
+  from relevantes r
+ ),
+ fechas as (
+  select p.factura_id, p.texto, p.nota_el,
+   case when p.dia between 1 and 31 and p.mes between 1 and 12 then (
+    select case when p.anio is null and f0 < p.nota_el - 31 then (f0 + interval '1 year')::date else f0 end
+    from (select make_date(a, p.mes, least(p.dia, extract(day from (make_date(a, p.mes, 1) + interval '1 month - 1 day'))::int)) as f0
+          from (select case when p.anio is null then extract(year from p.nota_el)::int when p.anio < 100 then 2000 + p.anio else p.anio end as a) y) x
+   ) end as fecha_nota
+  from partes p
+ )
+ select f.id, fe.fecha_nota as fecha,
+  coalesce(f.pago_programado_forma::text, case when fe.texto ~* 'efectivo' then 'efectivo' when fe.texto ~* 'cheque' then 'cheque' when fe.texto ~* 'tarjeta' then 'tarjeta' else 'transferencia' end) as forma
+ from public.facturas_saldo f cross join hoy h join fechas fe on fe.factura_id = f.id
+ where f.tipo = 'ingreso' and f.estado in ('por_pagar', 'parcial') and f.saldo > 0
+  and fe.fecha_nota >= h.d and f.pago_programado_el is distinct from fe.fecha_nota;
+
+ select count(*) into n from reprogramar_auto;
+ if n <> v_esperado then
+  raise exception 'Hay % facturas para reprogramar desde la nota y esperabas %. Revisa el bloque 1 y corrige v_esperado.', n, v_esperado;
+ end if;
+ if exists (select 1 from reprogramar_manual m join reprogramar_auto a using (id)) then
+  raise exception 'Una factura de manual(...) ya se reprograma desde su nota. Quítala de manual.';
+ end if;
+
+ for fila in select id, fecha, forma from reprogramar_auto union all select id, fecha, forma from reprogramar_manual order by 1 loop
+  perform public.programar_pago_detalle(fila.id, fila.fecha, fila.forma);
+ end loop;
+ select count(*) into m from reprogramar_manual;
+ raise notice 'Reprogramadas: % desde la nota y % a mano.', n, m;
+end $$;
+commit;
