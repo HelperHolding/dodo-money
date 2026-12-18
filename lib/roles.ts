@@ -166,6 +166,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
     ...area("Nómina", "cartera", "Finanzas", finanzas ? [
       { href: "/finanzas/nomina", texto: "Nómina" },
       { href: "/finanzas/personal", texto: "Personal" },
+      { href: "/finanzas/aguinaldo", texto: "Aguinaldo" },
       { href: "/finanzas/retenciones", texto: "Retenciones" },
     ] : []),
     ...area("Catálogos", "libro", "Finanzas", compras ? [
