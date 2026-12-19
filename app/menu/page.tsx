@@ -6,11 +6,10 @@ import {margenCanal} from "@/lib/menu/margen";
 import {diferencias} from "@/lib/menu/diferencias";
 import {normalizarNombre} from "@/lib/menu/cobros";
 import {sumarDias} from "@/lib/finanzas/periodo";
-import {contextoMenu,leerCatalogoMenu,costoArticulo,leerCobros} from "./datos";
+import {contextoMenu,leerCatalogoMenu,costoArticulo,leerCobros,SECCIONES} from "./datos";
 import {Tarjeta} from "./Tarjeta";
 import {FiltrosMenu} from "./FiltrosMenu";
 import s from "./menu.module.css";
-const SECCIONES:[string,string][]=[["pizzas","Pizzas"],["combos","Combos"],["snacks","Snacks"],["postres","Postres"],["dips","Dips"],["bebidas","Bebidas"],["otros","Otros"]];
 export default async function PaginaMenu({searchParams}:{searchParams:Promise<{sucursal?:string;canal?:string;q?:string;ok?:string;error?:string}>}){
  const p=await searchParams;
  const ctx=await contextoMenu(p.sucursal);

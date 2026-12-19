@@ -128,6 +128,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
       { href: "/menu/diferencias", texto: "Diferencias" },
       ...(veVentasDeTodas(rol) ? [{ href: "/menu/combos", texto: "Combos" }] : []),
       ...(puedeImportarVentas(rol) ? [{ href: "/menu/cargar", texto: "Carga inicial" }] : []),
+      ...(veVentasDeTodas(rol) ? [{ href: "/menu/uber", texto: "Ligar Uber" }] : []),
     ] : []),
     ...area("Operación diaria", "tienda", "Operación", [
       ENLACE_ARQUEO,
