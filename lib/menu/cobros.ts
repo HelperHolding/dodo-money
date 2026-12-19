@@ -6,6 +6,8 @@ export type LineaDodo={pedido_id:string;dodo_id:number;nombre:string;precio_sin_
  pedidos:{sucursal_id:string;fecha:string;hora:string;tipo:string;estado:string;agregador:string|null;origen?:string}};
 export type LineaRappi={rappi_id:string;producto_id:number;nombre:string;cantidad:number;importe:number;
  rappi_ordenes:{sucursal_id:string;fecha:string;hora:string;estado:string;tienda_id:string}};
+export type LineaUber={uber_id:string;producto_id:number;nombre:string;cantidad:number;importe:number;
+ uber_ordenes:{sucursal_id:string;fecha:string;hora:string;estado:string}};
 export const normalizarNombre=(s:string)=>s.trim().toLowerCase().replace(/\s+/g," ").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const centavos=(n:number)=>Math.round(n*100)/100;
 /** Dodo IS: tienda/entrega por tipo de pedido, sin agregador, personal ni cancelados. Un combo = la suma de sus renglones;
@@ -40,6 +42,16 @@ export function cobrosRappi(lineas:readonly LineaRappi[],canalPorTienda:Readonly
   if(o.estado!=="Finalizado"||!canal||!(Number(l.cantidad)>0)||!(Number(l.importe)>0))continue;
   const pr=productos.get(Number(l.producto_id)),articulo=pr?.menu_articulo_id??(pr?.dodo_id!=null?articuloPorDodo.get(pr.dodo_id)??null:null);
   out.push({articulo_id:articulo,nombre:l.nombre,sucursal_id:o.sucursal_id,canal,fecha:o.fecha,hora:o.hora,precio:centavos(Number(l.importe)/Number(l.cantidad)),dodo_id:pr?.dodo_id??null});
+ }
+ return out;
+}
+/** Uber Eats: pedidos Finalizado, precio unitario = importe ÷ cantidad (con IVA, antes de la promoción del restaurante); artículo = el que se ligó al producto en «Ligar Uber». */
+export function cobrosUber(lineas:readonly LineaUber[],productos:ReadonlyMap<number,{menu_articulo_id:string|null}>):Cobro[]{
+ const out:Cobro[]=[];
+ for(const l of lineas){
+  const o=l.uber_ordenes;
+  if(o.estado!=="Finalizado"||!(Number(l.cantidad)>0)||!(Number(l.importe)>0))continue;
+  out.push({articulo_id:productos.get(Number(l.producto_id))?.menu_articulo_id??null,nombre:l.nombre,sucursal_id:o.sucursal_id,canal:"uber",fecha:o.fecha,hora:o.hora,precio:centavos(Number(l.importe)/Number(l.cantidad)),dodo_id:null});
  }
  return out;
 }

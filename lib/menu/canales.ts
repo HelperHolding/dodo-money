@@ -5,7 +5,7 @@ export const CANALES=[
  {clave:"rappi",nombre:"Rappi Full Service",comision:"rappi_pct",conVentas:true},
  {clave:"rappi_turbo",nombre:"Rappi Turbo",comision:"rappi_pct",conVentas:true},
  {clave:"didi",nombre:"DiDi",comision:"didi_pct",conVentas:false},
- {clave:"uber",nombre:"Uber Eats",comision:"uber_pct",conVentas:false},
+ {clave:"uber",nombre:"Uber Eats",comision:"uber_pct",conVentas:true},
 ] as const;
 export type Canal=typeof CANALES[number]["clave"];
 export type FuenteComision=typeof CANALES[number]["comision"];
