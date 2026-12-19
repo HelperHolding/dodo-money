@@ -1,29 +1,30 @@
 import {redirect} from "next/navigation";
 import {Aviso} from "@/components/Aviso";
 import {BotonEnviar} from "@/components/BotonEnviar";
-import {pesos} from "@/lib/formato";
+import {pesos,fechaTexto} from "@/lib/formato";
 import {leerTodo} from "@/lib/ventas/paginar";
 import {sugerirArticulo} from "@/lib/menu/uber";
 import {contextoMenu,leerCatalogoMenu,SECCIONES} from "../datos";
 import {guardarLigasUber} from "../acciones";
 import s from "../menu.module.css";
 type ProductoUber={id:number;nombre:string;menu_articulo_id:string|null};
-type LineaVenta={producto_id:number;cantidad:number;importe:number;uber_ordenes:{fecha:string;hora:string}};
+type LineaVenta={producto_id:number;cantidad:number;importe:number;uber_ordenes:{fecha:string;hora:string;sucursal_id:string}};
 export default async function PaginaLigarUber({searchParams}:{searchParams:Promise<{ok?:string;error?:string}>}){
  const p=await searchParams;
  const ctx=await contextoMenu();
  if(!ctx.verCostos)redirect("/menu");
  const [{articulos},productos,lineas]=await Promise.all([leerCatalogoMenu(ctx.supabase,ctx.hoy),
   leerTodo<ProductoUber>((a,b)=>ctx.supabase.from("uber_productos").select("id,nombre,menu_articulo_id").order("id").range(a,b)),
-  leerTodo<LineaVenta>((a,b)=>ctx.supabase.from("uber_lineas").select("producto_id,cantidad,importe,uber_ordenes!inner(fecha,hora,estado)").eq("uber_ordenes.estado","Finalizado").order("uber_id").order("linea").range(a,b).returns<LineaVenta[]>())]);
+  leerTodo<LineaVenta>((a,b)=>ctx.supabase.from("uber_lineas").select("producto_id,cantidad,importe,uber_ordenes!inner(fecha,hora,sucursal_id,estado)").eq("uber_ordenes.estado","Finalizado").order("uber_id").order("linea").range(a,b).returns<LineaVenta[]>())]);
  // Unidades vendidas y último precio unitario cobrado por producto de Uber.
- const ventas=new Map<number,{unidades:number;fecha:string;hora:string;precio:number|null}>();
+ const ventas=new Map<number,{unidades:number;fecha:string;hora:string;sucursal_id:string;precio:number|null}>();
  for(const l of lineas){
-  const v=ventas.get(Number(l.producto_id))??{unidades:0,fecha:"",hora:"",precio:null},o=l.uber_ordenes,cantidad=Number(l.cantidad),importe=Number(l.importe);
+  const v=ventas.get(Number(l.producto_id))??{unidades:0,fecha:"",hora:"",sucursal_id:"",precio:null},o=l.uber_ordenes,cantidad=Number(l.cantidad),importe=Number(l.importe);
   v.unidades+=cantidad;
-  if(cantidad>0&&importe>0&&`${o.fecha} ${o.hora}`>=`${v.fecha} ${v.hora}`){v.fecha=o.fecha;v.hora=o.hora;v.precio=Math.round(importe/cantidad*100)/100;}
+  if(cantidad>0&&importe>0&&`${o.fecha} ${o.hora}`>=`${v.fecha} ${v.hora}`){v.fecha=o.fecha;v.hora=o.hora;v.sucursal_id=o.sucursal_id;v.precio=Math.round(importe/cantidad*100)/100;}
   ventas.set(Number(l.producto_id),v);
  }
+ const sucursales=new Map(ctx.sucursales.map(x=>[x.id,x.nombre]));
  const nombreArticulo=new Map(articulos.map(a=>[a.id,a.nombre]));
  const tarjetas=productos.map(x=>{
   const sugerido=x.menu_articulo_id?null:sugerirArticulo(x.nombre,articulos);
@@ -39,7 +40,7 @@ export default async function PaginaLigarUber({searchParams}:{searchParams:Promi
     <div className={s.rejilla}>{tarjetas.map(t=><div key={t.id} className={s.tarjeta}>
      <p className={s.nombre}>{t.nombre}</p>
      <p className={s.datos}><span className={s.chip}>{t.v?.unidades??0} vendidas</span>
-      <span className={s.chip}>{t.v?.precio==null?"Sin precio cobrado":`Último ${pesos(t.v.precio)} · ${t.v.fecha}`}</span>
+      <span className={s.chip}>{t.v?.precio==null?"Sin precio cobrado":`Último ${pesos(t.v.precio)} · ${fechaTexto(t.v.fecha)}${sucursales.size>1?` · ${sucursales.get(t.v.sucursal_id)??""}`:""}`}</span>
       {!t.menu_articulo_id&&<span className={`${s.chip} ${s.bajo}`}>Sin ligar</span>}</p>
      {ctx.edita?<>
       <input type="hidden" name={`antes_${t.id}`} value={t.menu_articulo_id??""}/>

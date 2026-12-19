@@ -23,10 +23,11 @@ export default async function PaginaDiferencias({searchParams}:{searchParams:Pro
     {c.clave==="rappi"&&!turbo&&<p><small>Incluye pedidos de Rappi Turbo hasta que se marque su tienda.</small></p>}
     {!c.conVentas?<p>Sin ventas para comparar.</p>:!d.length?<p>Todo cuadra.</p>:
      <div className={s.rejilla}>{d.map(x=>{
-      const href=x.articulo_id?`/menu/articulo/${x.articulo_id}?sucursal=${ctx.sucursalId}`:ctx.verCostos?"/menu/combos":null;
+      const sinLigar=!x.articulo_id&&x.canal==="uber";
+      const href=x.articulo_id?`/menu/articulo/${x.articulo_id}?sucursal=${ctx.sucursalId}`:ctx.verCostos?(sinLigar?"/menu/uber":"/menu/combos"):null;
       const cuerpo=<>
        <p className={s.nombre}>{x.nombre}</p>
-       <span className={`${s.chip} ${s.aviso}`}>{TITULO[x.tipo]}</span>
+       <span className={`${s.chip} ${s.aviso}`}>{sinLigar&&ctx.verCostos?"Sin ligar a un artículo":TITULO[x.tipo]}</span>
        <p>Lista {x.lista===null?"—":pesos(x.lista)} · cobrado {pesos(x.cobrado)}</p>
        <p>{x.pedidos} {x.pedidos===1?"vez":"veces"} · último {fechaTexto(x.fecha)}</p></>;
       const k=`${x.articulo_id??x.nombre}${x.tipo}`;

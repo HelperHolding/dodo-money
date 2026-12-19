@@ -35,6 +35,13 @@ begin
  if ok or m<>'Liga inválida.' then raise exception 'FALLÓ: id como texto (%)',m;end if;
  begin perform public.ligar_productos_uber('[]'::jsonb);ok:=true;exception when others then ok:=false;m:=sqlerrm;end;
  if ok or m<>'Liga inválida.' then raise exception 'FALLÓ: arreglo vacío (%)',m;end if;
+ begin perform public.ligar_productos_uber(jsonb_build_array(jsonb_build_object('id',0,'articulo_id',art)));ok:=true;exception when others then ok:=false;m:=sqlerrm;end;
+ if ok or m<>'Liga inválida.' then raise exception 'FALLÓ: id cero (%)',m;end if;
+ -- Objeto sin la llave articulo_id: se rechaza (hay que mandar null para desligar).
+ begin perform public.ligar_productos_uber(jsonb_build_array(jsonb_build_object('id',u1)));ok:=true;exception when others then ok:=false;m:=sqlerrm;end;
+ if ok or m<>'Liga inválida.' then raise exception 'FALLÓ: sin articulo_id (%)',m;end if;
+ begin perform public.ligar_productos_uber((select jsonb_agg(jsonb_build_object('id',i,'articulo_id',art)) from generate_series(1,2001) i));ok:=true;exception when others then ok:=false;m:=sqlerrm;end;
+ if ok or m<>'Liga inválida.' then raise exception 'FALLÓ: más de 2000 (%)',m;end if;
  if (select menu_articulo_id from public.uber_productos where id=u1) is not null then raise exception 'FALLÓ: un rechazo dejó cambios';end if;
 
  -- 4. Sin ser admin: rechazado.

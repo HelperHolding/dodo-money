@@ -18,7 +18,7 @@ begin
  -- case evita convertir a número o a uuid un valor que no lo es (Postgres no garantiza el orden de los OR).
  if exists(select 1 from jsonb_array_elements(p_ligas) l where case
    when jsonb_typeof(l)<>'object' or jsonb_typeof(l->'id') is distinct from 'number' then true
-   when (l->>'id')::numeric<>trunc((l->>'id')::numeric) or (l->>'id')::numeric not between 1 and 9223372036854775807 then true
+   when (l->>'id') !~ '^[0-9]{1,18}$' or (l->>'id')::bigint<1 then true
    when jsonb_typeof(l->'articulo_id')='null' then false
    when jsonb_typeof(l->'articulo_id') is distinct from 'string' then true
    else (l->>'articulo_id') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' end) then
