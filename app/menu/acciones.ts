@@ -90,3 +90,23 @@ export async function guardarCarga(fd:FormData){
  if(error)fallo(error.message);
  revalidatePath("/menu");redirect(`/menu?sucursal=${encodeURIComponent(sucursal)}&ok=${encodeURIComponent(`${renglones.length} precios guardados.`)}`);
 }
+
+/** Liga los productos de Uber Eats con artículos del menú. Un campo `liga_<id>` por producto; vacío = sin ligar. Solo se envían los que cambiaron respecto de `antes_<id>`. */
+export async function guardarLigasUber(fd:FormData){
+ const {supabase}=await soloAdmin();
+ const volver=(k:"ok"|"error",t:string):never=>redirect(`/menu/uber?${k}=${encodeURIComponent(t)}`);
+ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+ const ligas:{id:number;articulo_id:string|null}[]=[];
+ for(const [k,v] of fd.entries()){
+  const m=/^liga_(\d+)$/.exec(k);
+  if(!m)continue;
+  const id=Number(m[1]),valor=String(v).trim(),antes=texto(fd,`antes_${m[1]}`);
+  if(!Number.isSafeInteger(id)||id<1||(valor!==""&&!UUID.test(valor)))volver("error","Una liga no es válida. Recarga la página.");
+  if(valor!==antes)ligas.push({id,articulo_id:valor===""?null:valor});
+ }
+ if(!ligas.length)volver("error","No hay cambios que guardar.");
+ if(ligas.length>2000)volver("error","Demasiados cambios (máximo 2000). Recarga la página.");
+ const {error}=await supabase.rpc("ligar_productos_uber",{p_ligas:ligas});
+ if(error)volver("error",error.message);
+ revalidatePath("/menu");revalidatePath("/menu/uber");volver("ok",`${ligas.length} productos de Uber actualizados.`);
+}

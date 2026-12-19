@@ -4,7 +4,7 @@ Fuente única de precios oficiales por artículo, sucursal y canal, con costeo, 
 
 ## Canales y vigencia
 
-Canales: Tienda, Entrega propia, Didi, Uber Eats, Rappi Full Service y Rappi Turbo. Cobros de comparación: Dodo IS (`pedido_productos`) para tienda y propia; Rappi desde `rappi_lineas`. DiDi y Uber tienen precio de lista y comisión, pero aún no cobros para comparar (Diferencias muestra «Sin ventas para comparar»). Un cobro con precio faltante, no finito o ≤ 0 se ignora. Vigencia: el renglón más reciente con `vigente_desde` hasta hoy; si está apagado, no se vende. Costeo (`app/ventas/costos`) lee de aquí el canal `rappi`.
+Canales: Tienda, Entrega propia, Didi, Uber Eats, Rappi Full Service y Rappi Turbo. Cobros de comparación: Dodo IS (`pedido_productos`) para tienda y propia; Rappi desde `rappi_lineas`; Uber Eats desde `uber_lineas` (importe ÷ cantidad, con IVA y antes de la promoción del restaurante), una vez que sus productos se ligan a un artículo en Menú Dodo → «Ligar Uber» (`/menu/uber`, columna `uber_productos.menu_articulo_id`; propone la liga por nombre y guarda con `ligar_productos_uber`, solo admin); un producto sin ligar no se compara. DiDi tiene precio de lista y comisión, pero aún no cobros para comparar (Diferencias muestra «Sin ventas para comparar»). Un cobro con precio faltante, no finito o ≤ 0 se ignora. Vigencia: el renglón más reciente con `vigente_desde` hasta hoy; si está apagado, no se vende. Costeo (`app/ventas/costos`) lee de aquí el canal `rappi`.
 
 `rappi_lineas.importe` es ANTES del descuento del restaurante (`scripts/rappi/parsear.mjs:76,87`; `lib/ventas/rappi.ts:131,141,168,173`); Diferencias usa importe ÷ cantidad como precio de lista. Ventana de 7 días; tolerancia de un centavo (centavos enteros).
 
@@ -24,4 +24,4 @@ Rappi Turbo: `rappi_tiendas.canal` vale `rappi` por omisión; mientras la tienda
 
 ## Aplicación
 
-Orden para Sebastián: 1) migración; 2) `supabase/pruebas/20261217120000_menu_dodo.sql`, que termina con el error intencional «PRUEBAS OK»; 3) corrección Turbo cuando esté disponible; 4) capturar `didi_pct` y `uber_pct` en Finanzas → Parámetros.
+Orden para Sebastián: 1) migración; 2) `supabase/pruebas/20261217120000_menu_dodo.sql`, que termina con el error intencional «PRUEBAS OK»; 3) `supabase/migrations/20261218150000_menu_uber.sql` (requiere la migración de Uber Eats `20261218120000_uber_eats.sql`) y `supabase/pruebas/20261218150000_menu_uber.sql`, que también termina en «PRUEBAS OK»; después ligar los productos en «Ligar Uber»; 4) corrección Turbo cuando esté disponible; 5) capturar `didi_pct` y `uber_pct` en Finanzas → Parámetros.

@@ -15,3 +15,4 @@
 .apagado{background:var(--neutro-fondo);color:var(--neutro-texto)}
 .aviso{background:var(--alerta-fondo);color:var(--alerta-texto)}
 .fila{display:grid;grid-template-columns:1fr auto;gap:.25rem .75rem;padding:.6rem 0;border-bottom:1px solid var(--linea)}
+.tarjeta select{width:100%;min-width:0;max-width:100%}
