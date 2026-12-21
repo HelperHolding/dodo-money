@@ -114,8 +114,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
     ...ayuda(rol),
     ...area("Ventas", "grafica", "General", puedeVerVentas(rol) ? [
       { href: "/ventas", texto: "Tablero" },
-      { href: "/ventas/rappi", texto: "Rappi" },
-      { href: "/ventas/uber", texto: "Uber Eats" },
+      { href: "/ventas/delivery", texto: "Delivery", aliases: ["/ventas/rappi", "/ventas/uber"] },
       { href: "/ventas/conciliacion", texto: "Conciliación" },
       ...(finanzas ? [{ href: "/ventas/cierre-semanal", texto: "Cierre semanal" }] : []),
       ...(veVentasDeTodas(rol) ? [{ href: "/ventas/bi", texto: "BI" }] : []),

@@ -878,3 +878,13 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 @media print { .marco-mostrar-menu, .lateral-plegar { display: none !important; } html[data-menu="plegado"] .marco-contenido { padding-top: 0; } }
 /* El buscador (Ctrl K) vive dentro del menú: con el menú plegado u oculto tiene que verse igual. */
 .lateral .buscador { visibility: visible; }
+/* Ventas → Delivery: barras apiladas por agregador (Rappi, Turbo, Uber Eats) y su leyenda */
+.barras-v button span .barras-v-tramo { position: absolute; left: 0; right: 0; background: var(--serie-1); }
+.barras-v button span .barras-v-tramo[data-serie="2"] { background: var(--serie-2); }
+.barras-v button span .barras-v-tramo[data-serie="3"] { background: var(--serie-3); }
+.barras-v button span .barras-v-tramo[data-serie="4"] { background: var(--serie-4); }
+.barras-v button span:has(.barras-v-tramo) { background: transparent; }
+.serie-leyenda span[data-serie="1"]::before { background: var(--serie-1, var(--accion)); }
+.serie-leyenda span[data-serie="3"]::before { background: var(--serie-3, #1baf7a); }
+.filtro-agregador { margin-top: 8px; }
+.delivery-mezcla { display: grid; gap: 14px; }

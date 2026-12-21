@@ -10,8 +10,8 @@ const REFRESCO_MS = 120_000;
  * Barra de «Hoy en vivo» y «Semanas»: elige sucursal sin salir de la vista. En «Hoy en vivo» además dice cuándo se leyó el portal por última vez y vuelve a cargar la página cada
  * 2 minutos (como la pestaña de The Coffee). Si la última lectura tiene más de 45 minutos en horario de servicio, avisa.
  */
-export function EnVivoAgregador({ ruta, vista = "hoy", sucursal, sucursales, ultima, nombre }: {
-  ruta: string; vista?: "hoy" | "semanas"; sucursal: string | null; sucursales: { id: string; nombre: string }[] | null; ultima: string | null; nombre: string;
+export function EnVivoAgregador({ ruta, vista = "hoy", sucursal, sucursales, ultima, nombre, extra }: {
+  extra?: Record<string, string>; ruta: string; vista?: "hoy" | "semanas"; sucursal: string | null; sucursales: { id: string; nombre: string }[] | null; ultima: string | null; nombre: string;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -26,7 +26,7 @@ export function EnVivoAgregador({ ruta, vista = "hoy", sucursal, sucursales, ult
   const horaMX = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Mexico_City" }).format(ahora));
   const atrasada = segundos !== null && segundos > 45 * 60 && horaMX >= 11 && horaMX <= 23;
   const elegir = (s: string) => {
-    const q = new URLSearchParams({ vista });
+    const q = new URLSearchParams({ ...extra, vista });
     if (s) q.set("sucursal", s);
     iniciar(() => router.push(`${ruta}?${q}`));
   };

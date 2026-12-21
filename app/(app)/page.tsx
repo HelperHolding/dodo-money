@@ -43,8 +43,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const accesos = [
     ...(puedeVerVentas(perfil.rol) ? [
       { titulo: "Ventas", nota: "Venta diaria, pedidos y productos", href: `/ventas?sucursal=${sucursal.id}` },
-      { titulo: "Rappi", nota: "Órdenes, descuentos y productos", href: `/ventas/rappi?sucursal=${sucursal.id}` },
-      { titulo: "Uber Eats", nota: "Pedidos, comisiones y depósito", href: `/ventas/uber?sucursal=${sucursal.id}` },
+      { titulo: "Rappi", nota: "Órdenes, descuentos y productos", href: `/ventas/delivery?agregador=rappi&sucursal=${sucursal.id}` },
+      { titulo: "Uber Eats", nota: "Pedidos, comisiones y depósito", href: `/ventas/delivery?agregador=uber&sucursal=${sucursal.id}` },
     ] : []),
     ...(puedeVerCompras(perfil.rol) ? [{ titulo: "Compras y pagos", nota: "Facturas, gastos sin CFDI y proveedores", href: "/compras/facturas" }] : []),
     ...(puedeVerFinanzas(perfil.rol) ? [
@@ -58,7 +58,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const fuentes = [
     ...(puedeVerVentas(perfil.rol) ? [
       { tabla: "ventas_dia", nombre: "Ventas Dodo IS", href: `/ventas?sucursal=${sucursal.id}` },
-      { tabla: "rappi_ordenes", nombre: "Órdenes Rappi", href: `/ventas/rappi?sucursal=${sucursal.id}` },
+      { tabla: "rappi_ordenes", nombre: "Órdenes Rappi", href: `/ventas/delivery?agregador=rappi&sucursal=${sucursal.id}` },
     ] : []),
     ...(puedeVerFinanzas(perfil.rol) ? [{ tabla: "mermas_dodo_dias", nombre: "Mermas Dodo IS", href: `/finanzas/mermas?sucursal=${sucursal.id}` }] : []),
   ];

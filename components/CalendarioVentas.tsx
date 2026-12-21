@@ -22,7 +22,7 @@ const tituloMes = (anio: number, mes: number) => {
  * el segundo (otro día = rango; el mismo día = solo ese día) recarga todo el tablero con ese periodo.
  * Esc o "Limpiar" cancelan una selección a medias.
  */
-export function CalendarioVentas({ venta, periodo, hoy, maxDias, sucursal, sucursales, ruta = "/ventas" }: {
+export function CalendarioVentas({ venta, periodo, hoy, maxDias, sucursal, sucursales, ruta = "/ventas", extra }: {
   venta: Record<string, number>;
   periodo: Rango;
   hoy: string;
@@ -32,6 +32,8 @@ export function CalendarioVentas({ venta, periodo, hoy, maxDias, sucursal, sucur
   sucursales: { id: string; nombre: string }[] | null;
   /** Página que se recarga con ?desde&hasta (la demo local usa otra). */
   ruta?: string;
+  /** Parámetros que se conservan al elegir periodo o sucursal (p. ej. el agregador en Ventas → Delivery). */
+  extra?: Record<string, string>;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -51,7 +53,7 @@ export function CalendarioVentas({ venta, periodo, hoy, maxDias, sucursal, sucur
   // Solo presentación: el día bajo el cursor mientras se elige el segundo extremo (vista previa del rango)
   const [pasando, setPasando] = useState<string | null>(null);
   const urlDe = (r: Rango, suc: string | null) => {
-    const q = new URLSearchParams({ desde: r.desde, hasta: r.hasta });
+    const q = new URLSearchParams({ ...extra, desde: r.desde, hasta: r.hasta });
     if (suc) q.set("sucursal", suc);
     return `${ruta}?${q}`;
   };

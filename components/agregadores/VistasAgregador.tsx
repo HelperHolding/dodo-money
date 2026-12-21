@@ -7,9 +7,9 @@ export const vistaAgregador = (v: string | undefined): VistaAgregador => (v === 
  * Pastillas de vista de un agregador, como en la pestaña Rappi de The Coffee: «Periodo» (calendario y todo el tablero),
  * «Hoy en vivo» (se refresca sola) y «Semanas» (tendencia por semana completa). Conservan la sucursal elegida.
  */
-export function VistasAgregador({ ruta, vista, sucursal }: { ruta: string; vista: VistaAgregador; sucursal: string | null }) {
+export function VistasAgregador({ ruta, vista, sucursal, extra }: { ruta: string; vista: VistaAgregador; sucursal: string | null; extra?: Record<string, string> }) {
   const href = (v: VistaAgregador) => {
-    const q = new URLSearchParams();
+    const q = new URLSearchParams(extra);
     if (v !== "periodo") q.set("vista", v);
     if (sucursal) q.set("sucursal", sucursal);
     return q.size ? `${ruta}?${q}` : ruta;

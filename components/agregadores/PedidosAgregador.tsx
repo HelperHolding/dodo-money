@@ -20,13 +20,16 @@ export type AccionFuente = {
  * opción y, si hay varias tiendas (Rappi normal y Turbo), el filtro de tienda; se muestran de 50 en 50, el más reciente
  * primero. En celular cada pedido queda como tarjeta.
  */
-export function PedidosAgregador({ id, titulo, pedidos, nombres, fuente, info, edita = false, cambiar, archivo = false }: {
-  id: string; titulo: string; pedidos: readonly PedidoAgregador[]; nombres: Record<string, string>;
+export function PedidosAgregador({ id, titulo, pedidos, nombres, fuente, info, edita = false, cambiar, archivo = false, porAgregador }: {
+  id: string; titulo: string; pedidos: readonly (PedidoAgregador & { agregador?: string })[]; nombres: Record<string, string>;
+  /** Varios agregadores en una lista (Ventas → Delivery): nombre, insignia de fuente y acción de cada uno, por la clave del pedido. El filtro de agregador va en la página, así que no se muestra el de tienda. */
+  porAgregador?: Record<string, { nombre: string; fuente: string; cambiar?: AccionFuente }>;
   /** Insignia de un pedido que suma: «Fuente Rappi». */
   fuente: string; info?: string; edita?: boolean; cambiar?: AccionFuente; archivo?: boolean;
 }) {
   const [q, setQ] = useState(""), [tienda, setTienda] = useState(""), [visibles, setVisibles] = useState(PAGINA);
-  const tiendas = useMemo(() => [...new Set(pedidos.map((p) => p.tienda).filter((t): t is string => !!t))].sort(), [pedidos]);
+  const tiendas = useMemo(() => porAgregador ? [] : [...new Set(pedidos.map((p) => p.tienda).filter((t): t is string => !!t))].sort(), [pedidos, porAgregador]);
+  const de = (p: { agregador?: string }) => (p.agregador && porAgregador?.[p.agregador]) || null;
   const ordenados = useMemo(() => [...pedidos].sort((a, b) => b.fecha.localeCompare(a.fecha) || b.hora.localeCompare(a.hora)), [pedidos]);
   const lista = useMemo(() => filtrarPedidos(ordenados, { q, tienda }), [ordenados, q, tienda]);
   const sumados = lista.filter((p) => p.suma), venta = Math.round(sumados.reduce((n, p) => n + p.venta, 0) * 100) / 100;
@@ -58,23 +61,24 @@ export function PedidosAgregador({ id, titulo, pedidos, nombres, fuente, info, e
               <caption className="solo-lector">{titulo}, del más reciente al más antiguo</caption>
               <thead><tr><th scope="col">Pedido</th><th scope="col">Detalle</th><th scope="col">Importes</th></tr></thead>
               <tbody>
-                {lista.slice(0, visibles).map((p) => (
-                  <tr key={p.id}>
+                {lista.slice(0, visibles).map((p) => { const ag = de(p), accion = ag ? ag.cambiar : cambiar; return (
+                  <tr key={`${p.agregador ?? ""}:${p.id}`}>
                     <td>
                       <div className="pedido-orden">
                         <strong>{fechaTexto(p.fecha)} · {p.hora}</strong>
                         <small>#{p.folio} · {nombres[p.sucursal_id] ?? p.sucursal_id}</small>
                         <span className="pedido-insignias">
                           <span className="insignia insignia-punto" data-tono={TONO[p.estado]}>{p.estado}</span>
+                          {ag && <span className="insignia">{ag.nombre}</span>}
                           {tiendas.length > 1 && p.tienda && <span className="insignia">{p.tienda}</span>}
-                          {p.estado === "Finalizado" && <span className="insignia" data-tono={p.suma ? "marca" : undefined}>{p.suma ? fuente : "Incluido en Dodo IS"}</span>}
+                          {p.estado === "Finalizado" && <span className="insignia" data-tono={p.suma ? "marca" : undefined}>{p.suma ? ag?.fuente ?? fuente : "Incluido en Dodo IS"}</span>}
                         </span>
                         {p.pago && <small>{p.pago}</small>}
-                        {edita && cambiar && p.estado === "Finalizado" && (
-                          <form action={cambiar.accion}>
+                        {edita && accion && p.estado === "Finalizado" && (
+                          <form action={accion.accion}>
                             <input type="hidden" name="id" value={p.id} /><input type="hidden" name="sumar" value={p.suma ? "no" : "si"} />
                             {/* El texto es la acción, no el estado: el estado ya lo dice la insignia de arriba. */}
-                            <BotonEnviar className="boton boton-secundario boton-compacto" confirmar={p.suma ? cambiar.confirmarMarcar : cambiar.confirmarVolver}>{p.suma ? cambiar.marcar : cambiar.volver}</BotonEnviar>
+                            <BotonEnviar className="boton boton-secundario boton-compacto" confirmar={p.suma ? accion.confirmarMarcar : accion.confirmarVolver}>{p.suma ? accion.marcar : accion.volver}</BotonEnviar>
                           </form>
                         )}
                       </div>
@@ -101,7 +105,7 @@ export function PedidosAgregador({ id, titulo, pedidos, nombres, fuente, info, e
                       {archivo && p.archivo && <small className="pedido-archivo" title={p.archivo}>{p.archivo}</small>}
                     </td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
             </table>
           </div>

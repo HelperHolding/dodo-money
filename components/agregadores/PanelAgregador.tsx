@@ -52,10 +52,12 @@ export type TextosAgregador = {
  * de las cuatro cifras; `cuarto` es la cuarta cifra y `extra` las tarjetas propias de cada agregador (descuentos de Rappi,
  * del subtotal al depósito de Uber). Con `comparar` en falso (Hoy en vivo) no se compara contra el día anterior completo.
  */
-export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, share, textos: t, cuarto, extra, estados, comparar = true }: {
+export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, share, textos: t, cuarto, extra, estados, comparar = true, graficaDia }: {
   pedidos: readonly PedidoAgregador[]; turbo?: readonly DiaTienda[]; periodo: Periodo; hoy: string;
   diario: { venta: Record<string, number>; ordenes: Record<string, number> }; share?: ReactNode;
   textos: TextosAgregador; cuarto: ReactNode; extra?: ReactNode; estados: readonly EstadoAgregador[]; comparar?: boolean;
+  /** Reemplaza la gráfica por día (o por hora) y va después del estado (Delivery la parte por agregador). */
+  graficaDia?: ReactNode;
 }) {
   const cuantos = (n: number) => `${n.toLocaleString("es-MX")} ${n === 1 ? t.pedido[0] : t.pedido[1]}`;
   // Turbo por día (sumando sucursales); en días de Dodo IS es estimado con la proporción del portal.
@@ -182,7 +184,7 @@ export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, shar
           <ConInfo titulo={`Estado de ${t.pedido[1]} del portal`} etiqueta="Cómo leer esto">{t.notaEstado}</ConInfo>
         </TarjetaDetalle>
 
-        <section className="seccion tablero-ancha" aria-labelledby="ag-diaria">
+        {graficaDia ?? <section className="seccion tablero-ancha" aria-labelledby="ag-diaria">
           <div className="seccion-cabecera">
             <h2 id="ag-diaria">{unDia ? `${t.base} por hora` : `${t.base} por día`}</h2>
             <ConInfo titulo={unDia ? `${t.base} por hora` : `${t.base} por día`} etiqueta="Cómo leer esto">{t.notaPorDia}</ConInfo>
@@ -191,7 +193,7 @@ export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, shar
             <BarrasVerticales key={`${periodo.desde}|${periodo.hasta}`} titulo={unDia ? `${t.base} por hora` : `${t.base} por día`} dias={barras} />
           ) : <p className="vacio">Sin ventas sumadas en este periodo.</p>}
           {!unDia && turboTotal > 0 && <p className="serie-leyenda"><span>{t.nombre} normal</span><span data-serie="2">{t.nombre} Turbo{turboEstimado ? " (estimado en días de Dodo IS)" : ""}</span></p>}
-        </section>
+        </section>}
 
         <section className="seccion" aria-labelledby="ag-semana">
           <div className="seccion-cabecera">
