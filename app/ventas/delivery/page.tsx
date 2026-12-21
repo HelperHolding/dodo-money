@@ -64,7 +64,7 @@ export default async function Delivery({searchParams}:{searchParams:Promise<{mes
   const listaSucursales=veVentasDeTodas(perfil.rol)?sucursales??[]:null,nombreSucursal=sucursal?(sucursales??[]).find(s=>s.id===sucursal)?.nombre:"Todas las sucursales";
   const conFiltro:Record<string,string>=filtro==="todos"?{}:{agregador:filtro};
   const params:Record<string,string>={...(vista!=="periodo"?{vista}:{}),...(sucursal?{sucursal}:{}),...(vista==="periodo"&&(q.desde||q.mes)?{desde,hasta}:{})};
-  const filtros=<><VistasAgregador ruta="/ventas/delivery" vista={vista} sucursal={sucursal} extra={conFiltro}/><FiltroAgregador filtro={filtro} params={params}/></>;
+  const filtros=<div className="delivery-filtros"><VistasAgregador ruta="/ventas/delivery" vista={vista} sucursal={sucursal} extra={conFiltro}/><FiltroAgregador filtro={filtro} params={params}/></div>;
   const usaRappi=filtro!=="uber",usaUber=filtro==="todos"||filtro==="uber";
   // Venta por día de lo filtrado: calendario, comparación contra el periodo anterior y semanas.
   const diarioDe=async(d:string,h:string):Promise<Diario>=>{

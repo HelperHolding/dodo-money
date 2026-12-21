@@ -886,5 +886,6 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .barras-v button span:has(.barras-v-tramo) { background: transparent; }
 .serie-leyenda span[data-serie="1"]::before { background: var(--serie-1, var(--accion)); }
 .serie-leyenda span[data-serie="3"]::before { background: var(--serie-3, #1baf7a); }
-.filtro-agregador { margin-top: 8px; }
+.delivery-filtros { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.delivery-filtros > .segmentos { margin: 0; }
 .delivery-mezcla { display: grid; gap: 14px; }
