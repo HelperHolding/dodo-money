@@ -37,6 +37,8 @@ export type TextosAgregador = {
   pedido: [string, string];
   /** Lo que suma a la venta: «Subtotal restaurante» o «Subtotal». */
   base: string;
+  /** «Venta acumulada»; sin él, «<base> acumulado». */
+  acumulado?: string;
   venta: string;
   notaVenta: string;
   notaPedidos: string;
@@ -59,6 +61,7 @@ export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, shar
   /** Reemplaza la gráfica por día (o por hora) y va después del estado (Delivery la parte por agregador). */
   graficaDia?: ReactNode;
 }) {
+  const acum = t.acumulado ?? `${t.base} acumulado`;
   const cuantos = (n: number) => `${n.toLocaleString("es-MX")} ${n === 1 ? t.pedido[0] : t.pedido[1]}`;
   // Turbo por día (sumando sucursales); en días de Dodo IS es estimado con la proporción del portal.
   const turboDia = new Map<string, { total: number; pedidos: number; estimado: boolean }>();
@@ -152,14 +155,14 @@ export function PanelAgregador({ pedidos, turbo = [], periodo, hoy, diario, shar
         {pasos.length > 1 && r.pedidos > 0 && (
           <section className="seccion tablero-ancha" aria-labelledby="ag-acumulada">
             <div className="seccion-cabecera">
-              <h2 id="ag-acumulada">{t.base} acumulado</h2>
-              <ConInfo titulo={`${t.base} acumulado`} etiqueta="Cómo leer esto">{unDia
+              <h2 id="ag-acumulada">{acum}</h2>
+              <ConInfo titulo={acum} etiqueta="Cómo leer esto">{unDia
                 ? `Suma hora por hora del ${t.base.toLowerCase()} de ${t.pedido[1] === "órdenes" ? "las órdenes sumadas" : "los pedidos sumados"} del día.`
                 : hayAnterior
                   ? `Suma día por día del ${t.base.toLowerCase()} contra los mismos días justo antes del periodo. Los días que aún no llegan no se dibujan.`
                   : `Suma día por día del ${t.base.toLowerCase()}. Sin comparación: antes del periodo todavía no llegaban ${t.pedido[1]} del portal.`}</ConInfo>
             </div>
-            <CurvaAcumulada key={`${periodo.desde}|${periodo.hasta}`} titulo={unDia ? `${t.base} acumulado por hora` : `${t.base} acumulado por día`}
+            <CurvaAcumulada key={`${periodo.desde}|${periodo.hasta}`} titulo={unDia ? `${acum} por hora` : `${acum} por día`}
               pasos={pasos} actual={unDia ? "Este día" : "Este periodo"} anterior={unDia || !hayAnterior ? undefined : "Periodo anterior"} />
           </section>
         )}

@@ -113,7 +113,7 @@ export default async function Delivery({searchParams}:{searchParams:Promise<{mes
     :<div className="indicador"><span className="indicador-etiqueta">Share {nombre} vs POS</span><strong className="indicador-valor">{porcentaje(share!.share)}</strong><span className="indicador-detalle">{nombre} {pesosRedondos(share!.rappi)} · POS {pesosRedondos(share!.pos)}</span><span className="indicador-detalle">{nombre} entre {nombre} + POS, con IVA. POS es Dodo IS sin el agregador.</span></div>;
 
   const textos:TextosAgregador={
-    nombre,pedido:["pedido","pedidos"],base:"Venta",venta:`Venta ${nombre}`,
+    nombre,pedido:["pedido","pedidos"],base:"Venta",acumulado:"Venta acumulada",venta:`Venta ${nombre}`,
     notaVenta:filtro==="uber"?"Subtotal: precio del menú de Uber · con IVA · antes de la promoción del restaurante.":filtro==="todos"?"Rappi: subtotal restaurante (o lo capturado en Dodo IS); Uber Eats: subtotal · con IVA.":"Subtotal restaurante (o lo capturado en Dodo IS) · con IVA.",
     notaPedidos:`${r.enDodo} finalizados marcados como incluidos en Dodo IS no suman.`,
     notaTicket:"Venta entre pedidos que suman.",
