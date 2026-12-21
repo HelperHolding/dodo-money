@@ -1,5 +1,5 @@
 import { ConInfo } from "@/components/ConInfo";
-import {agregadoresConsolidado,participacionCanales,rappiConsolidado} from "@/lib/ventas/reporte";
+import {CANALES_DELIVERY,deliveryConsolidado,participacionCanales} from "@/lib/ventas/reporte";
 import { pesos,pesosRedondos,porcentaje,fechaTexto } from "@/lib/formato";
 import { Cambio } from "@/components/Indicadores";
 import { cambioRelativo,type Indicador } from "@/lib/ventas/tablero";
@@ -19,33 +19,37 @@ export function VentasPorCanal({canales,detalle=false}:{canales:CanalReporte[];d
 }
 
 /** Una tarjeta de canal: venta, % de la venta, cambio contra el periodo anterior, pedidos, ticket, neta y costo. */
-function TarjetaCanal({nombre,actual,anterior,parte,consolidado}:{nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;parte:number|null;consolidado?:{suma:string;clase?:string}}){
+function TarjetaCanal({nombre,actual,anterior,parte,consolidado,deDelivery}:{nombre:string;actual:ResumenReporte;anterior:ResumenReporte|null;parte:number|null;consolidado?:{suma:string;clase?:string};deDelivery?:number|null}){
  const cambio=cambioRelativo(actual.total,anterior?.total??null);
  const indicador:Indicador={clave:"venta",etiqueta:nombre,valor:actual.total,cambio,unidad:"fraccion",favorable:cambio===null||cambio===0?null:cambio>0};
  return <div className={consolidado?`indicador indicador-consolidado${consolidado.clase?` ${consolidado.clase}`:""}`:"indicador"}>
   <span className="indicador-etiqueta">{nombre} · {parte===null?"—":porcentaje(parte)} de la venta</span>
   <strong className="indicador-valor">{pesosRedondos(actual.total)}</strong>
   <span className="indicador-cambio" data-favorable={indicador.favorable===null?undefined:indicador.favorable?"si":"no"} title="Contra el periodo anterior del mismo largo"><Cambio i={indicador}/></span>
-  <span className="indicador-detalle">{actual.pedidos.toLocaleString("es-MX")} pedidos · ticket {actual.ticket===null?"—":pesos(actual.ticket)}</span>
+  <span className="indicador-detalle">{actual.pedidos.toLocaleString("es-MX")} pedidos · ticket {actual.ticket===null?"—":pesos(actual.ticket)}{deDelivery!==undefined&&<> · {deDelivery===null?"—":porcentaje(deDelivery)} del delivery</>}</span>
   <span className="indicador-detalle">{consolidado?`${consolidado.suma} · neta ${pesosRedondos(actual.neta)}`:<>Neta {pesosRedondos(actual.neta)} · costo {actual.costoPct===null?"—":porcentaje(actual.costoPct)}</>}</span>
  </div>;
 }
 
-/** Tarjetas de arriba del tablero: cuánto vendió cada canal en el periodo, con su cambio contra el periodo anterior, y al
- * final Rappi consolidado (Rappi + Turbo, su % es la suma de los dos) y, si hay Uber Eats, Agregadores consolidado
- * (Rappi + Turbo + Uber Eats, su % es la suma de los tres: todo lo que no es POS). */
+/** Tarjetas de arriba del tablero: POS / Dodo IS y Delivery (Rappi + Rappi Turbo + Uber Eats, su % es la suma de los
+ * tres: todo lo que no es POS) con su cambio contra el periodo anterior; justo debajo, una tarjeta más chica por agregador
+ * con su % de la venta y su parte del delivery. */
 export function TarjetasCanales({canales}:{canales:CanalReporte[]}){
  const participaciones=participacionCanales(canales.map(c=>c.actual.total));
- const rappi=rappiConsolidado(canales);
- const parteRappi=canales.reduce<number|null>((s,c,i)=>(c.clave!=="rappi"&&c.clave!=="turbo")||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
- const agregadores=agregadoresConsolidado(canales);
- const parteAgregadores=canales.reduce<number|null>((s,c,i)=>c.clave==="pos"||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
+ const delivery=deliveryConsolidado(canales);
+ const parteDelivery=canales.reduce<number|null>((s,c,i)=>!CANALES_DELIVERY.includes(c.clave)||participaciones[i]===null?s:(s??0)+participaciones[i]!,null);
+ const principales=canales.map((c,i)=>({c,parte:participaciones[i]})).filter(x=>!CANALES_DELIVERY.includes(x.c.clave));
+ const agregadores=canales.map((c,i)=>({c,parte:participaciones[i]})).filter(x=>CANALES_DELIVERY.includes(x.c.clave));
  return <section className="canales-resumen indicadores-marco" aria-labelledby="t-canales"><h2 id="t-canales">Por canal</h2>
- <div className="indicadores" data-columnas={canales.length+(rappi?1:0)+(agregadores?1:0)}>
-  {canales.map((c,i)=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={participaciones[i]}/>)}
-  {rappi&&<TarjetaCanal nombre="Rappi consolidado" actual={rappi.actual} anterior={rappi.anterior} parte={parteRappi} consolidado={{suma:"Rappi + Turbo"}}/>}
-  {agregadores&&<TarjetaCanal nombre="Agregadores consolidado" actual={agregadores.actual} anterior={agregadores.anterior} parte={parteAgregadores} consolidado={{suma:"Rappi + Turbo + Uber",clase:"indicador-agregadores"}}/>}
+ <div className="canales-filas">
+  <div className="indicadores" data-columnas={principales.length+(delivery?1:0)}>
+   {principales.map(({c,parte})=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={parte}/>)}
+   {delivery&&<TarjetaCanal nombre="Delivery" actual={delivery.actual} anterior={delivery.anterior} parte={parteDelivery} consolidado={{suma:agregadores.map(x=>x.c.nombre).join(" + "),clase:"indicador-delivery"}}/>}
+  </div>
+  {agregadores.length>0&&<div className="indicadores indicadores-agregadores" data-columnas={agregadores.length} aria-label="Delivery por agregador">
+   {agregadores.map(({c,parte})=><TarjetaCanal key={c.clave} nombre={c.nombre} actual={c.actual} anterior={c.anterior} parte={parte} deDelivery={delivery&&delivery.actual.total>0?c.actual.total/delivery.actual.total:null}/>)}
+  </div>}
  </div>
- <ConInfo titulo="Por canal" etiqueta="Cómo leer esto">POS / Dodo IS no incluye la venta de agregador: es Rappi capturado en Dodo IS y va en Rappi. Rappi usa el subtotal del restaurante del portal y, en los días capturados en Dodo IS, lo capturado (lo que paga el cliente). Dodo IS no distingue Turbo: en esos días Turbo se estima con la proporción del portal. Uber Eats es el subtotal de los pedidos del portal (antes de la promoción del restaurante); lo capturado en Dodo IS por call center no se suma. Rappi consolidado es Rappi más Rappi Turbo, y su % es la suma de los dos. Agregadores consolidado (aparece cuando hay Uber Eats) es Rappi, Rappi Turbo y Uber Eats: todo lo que no es POS, y su % es la suma de los tres. Los consolidados comparan contra el periodo anterior solo cuando todos sus canales tienen datos en ese periodo. No es el depósito recibido ni la liquidación después de comisiones.</ConInfo>
+ <ConInfo titulo="Por canal" etiqueta="Cómo leer esto">POS / Dodo IS no incluye la venta de agregador: es Rappi capturado en Dodo IS y va en Rappi. Delivery es Rappi, Rappi Turbo y Uber Eats: todo lo que no es POS, y su % es la suma de los tres; compara contra el periodo anterior solo cuando todos sus canales tienen datos en ese periodo. Debajo va cada agregador con su % de la venta y su parte del delivery. Rappi usa el subtotal del restaurante del portal y, en los días capturados en Dodo IS, lo capturado (lo que paga el cliente). Dodo IS no distingue Turbo: en esos días Turbo se estima con la proporción del portal. Uber Eats es el subtotal de los pedidos del portal (antes de la promoción del restaurante); lo capturado en Dodo IS por call center no se suma. No es el depósito recibido ni la liquidación después de comisiones.</ConInfo>
  </section>;
 }

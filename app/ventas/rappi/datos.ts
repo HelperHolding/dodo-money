@@ -1,5 +1,5 @@
 import type {SupabaseClient} from "@supabase/supabase-js";
-import {PREFIJO_EN_VIVO,aplicarFuenteDodo,claveDia,diasConAgregador,type AgregadorDodo,type PedidoAgregadorDodo,type RappiGuardada,type CatalogoRappi} from "@/lib/ventas/rappi";
+import {PREFIJO_EN_VIVO,aplicarFuenteDodo,claveDia,diasConAgregador,esTurbo,type AgregadorDodo,type PedidoAgregadorDodo,type RappiGuardada,type CatalogoRappi} from "@/lib/ventas/rappi";
 import {leerTodo} from "@/lib/ventas/paginar";
 import {resolverPiezasRappi} from "@/lib/ventas/rappiPiezas";
 import type {VentaDiaSucursal} from "@/lib/ventas/shareRappi";
@@ -54,21 +54,33 @@ export async function cargarRappi(supabase:SupabaseClient,sucursal:string|null,d
   return {ordenes:aplicarFuenteDodo(ordenes,diasConAgregador(agregador)),catalogo,agregador};
 }
 
+/** Cuándo llegó por última vez una orden del portal (para «Hoy en vivo»); null si nunca. */
+export async function ultimaLecturaRappi(supabase:SupabaseClient,sucursal:string|null):Promise<string|null>{
+  let c=supabase.from("rappi_ordenes").select("registrado_en").like("archivo",EN_VIVO);
+  if(sucursal)c=c.eq("sucursal_id",sucursal);
+  const {data,error}=await c.order("registrado_en",{ascending:false}).limit(1);
+  if(error)throw Error(error.message);
+  return (data?.[0]?.registrado_en as string|undefined)??null;
+}
+
 /** Solo importes y órdenes por día: navegar el calendario no carga conceptos fuera del periodo elegido. Las órdenes
  * por día dan el ticket del periodo anterior para comparar. Los días que Dodo IS ya cubre toman la venta de agregador
  * de Dodo IS en lugar del portal. */
 export async function ventaDiariaRappi(supabase:SupabaseClient,sucursal:string|null,desde:string,hasta:string){
   const [ordenes,agregador]=await Promise.all([
-    leerTodo<{sucursal_id:string;fecha:string;subtotal_restaurante:number|string}>((a,b)=>{
-      let c=supabase.from("rappi_ordenes").select("sucursal_id,fecha,subtotal_restaurante").eq("estado","Finalizado").eq("sumar",true).like("archivo",EN_VIVO).gte("fecha",desde).lte("fecha",hasta);
+    leerTodo<{sucursal_id:string;tienda_id:string;fecha:string;subtotal_restaurante:number|string}>((a,b)=>{
+      let c=supabase.from("rappi_ordenes").select("sucursal_id,tienda_id,fecha,subtotal_restaurante").eq("estado","Finalizado").eq("sumar",true).like("archivo",EN_VIVO).gte("fecha",desde).lte("fecha",hasta);
       if(sucursal)c=c.eq("sucursal_id",sucursal);
       return c.order("rappi_id").range(a,b);
     }),
     cargarAgregadorDodo(supabase,sucursal,desde,hasta),
   ]);
   const cubiertos=diasConAgregador(agregador);
-  const centavos:Record<string,number>={},cuantas:Record<string,number>={};
-  for(const o of ordenes){if(cubiertos.has(claveDia(o.sucursal_id,o.fecha)))continue;centavos[o.fecha]=(centavos[o.fecha]??0)+Math.round(Number(o.subtotal_restaurante)*100);cuantas[o.fecha]=(cuantas[o.fecha]??0)+1;}
-  for(const d of agregador){if(!(Number(d.total)>0))continue;centavos[d.fecha]=(centavos[d.fecha]??0)+Math.round(Number(d.total)*100);cuantas[d.fecha]=(cuantas[d.fecha]??0)+Number(d.pedidos);}
-  return {venta:Object.fromEntries(Object.entries(centavos).map(([dia,monto])=>[dia,monto/100])),ordenes:cuantas};
+  // También por tienda (filtro de Ventas → Delivery): en días de Dodo IS no se distingue Turbo y todo va a la normal.
+  const tiendas={todas:{centavos:{} as Record<string,number>,cuantas:{} as Record<string,number>},normal:{centavos:{} as Record<string,number>,cuantas:{} as Record<string,number>},turbo:{centavos:{} as Record<string,number>,cuantas:{} as Record<string,number>}};
+  const sumar=(t:keyof typeof tiendas,fecha:string,monto:number,n:number)=>{const x=tiendas[t];x.centavos[fecha]=(x.centavos[fecha]??0)+monto;x.cuantas[fecha]=(x.cuantas[fecha]??0)+n;};
+  for(const o of ordenes){if(cubiertos.has(claveDia(o.sucursal_id,o.fecha)))continue;const m=Math.round(Number(o.subtotal_restaurante)*100);sumar("todas",o.fecha,m,1);sumar(esTurbo(o)?"turbo":"normal",o.fecha,m,1);}
+  for(const d of agregador){if(!(Number(d.total)>0))continue;const m=Math.round(Number(d.total)*100);sumar("todas",d.fecha,m,Number(d.pedidos));sumar("normal",d.fecha,m,Number(d.pedidos));}
+  const diario=(t:keyof typeof tiendas)=>({venta:Object.fromEntries(Object.entries(tiendas[t].centavos).map(([dia,monto])=>[dia,monto/100])),ordenes:tiendas[t].cuantas});
+  return {...diario("todas"),normal:diario("normal"),turbo:diario("turbo")};
 }

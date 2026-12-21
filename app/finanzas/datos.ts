@@ -300,9 +300,9 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     const comisionRappiSuc = centavos(comisionRappi(diasVenta.filter(d=>!fin.some(f=>d.fecha>=f.desde&&d.fecha<=f.hasta)), vigente)+efecto.comision);
     const agregadores = centavos(comisionRappiSuc + uberPL.comision);
     anotar(s.id, "agregadores", 'Comisión Rappi: reportes financieros por lote + estimación de días sin reporte', comisionRappiSuc);
-    anotar(s.id, "agregadores", "Comisión Uber Eats del portal: 15 % + cargo por oferta − ajuste de marketing", uberPL.comision, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
-    anotar(s.id, "marketing_agregadores", "Promociones de Uber Eats pagadas por el restaurante, sin IVA", promoUber, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
-    anotar(s.id, "otros", "Uber Eats · otros conceptos del portal", uberPL.otros, { href: `/ventas/uber?desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
+    anotar(s.id, "agregadores", "Comisión Uber Eats del portal: 15 % + cargo por oferta − ajuste de marketing", uberPL.comision, { href: `/ventas/delivery?agregador=uber&desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
+    anotar(s.id, "marketing_agregadores", "Promociones de Uber Eats pagadas por el restaurante, sin IVA", promoUber, { href: `/ventas/delivery?agregador=uber&desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
+    anotar(s.id, "otros", "Uber Eats · otros conceptos del portal", uberPL.otros, { href: `/ventas/delivery?agregador=uber&desde=${desde}&hasta=${hasta}&sucursal=${s.id}` });
     anotar(s.id,'rappi_fuera_base','Reporte Rappi: ingresos fuera de base de retención',efecto.fueraBase);
     anotar(s.id,'rappi_excedente','Excedente DAR del lote completo, sin IVA',efecto.excedente);
     anotar(s.id,'rappi_ajustes','Compensaciones y costo de canceladas del reporte',efecto.ajustes);

@@ -31,7 +31,7 @@ Solo suman los pedidos **Finalizado** con `sumar = true`. Si un pedido también 
 
 - **Ventas → Uber Eats** (`/ventas/uber`): calendario, indicadores (venta, pedidos, ticket, neto), del subtotal al depósito,
   más vendidos y cada pedido con sus productos e importes.
-- **Ventas**: el calendario, los totales del tablero y la tarjeta «Uber Eats» por canal (no entra a «Rappi consolidado»).
+- **Ventas**: el calendario, los totales del tablero y la tarjeta «Uber Eats» por canal (suma a «Delivery» con Rappi y Rappi Turbo).
 - **P&L**: venta bruta y neta por canal «Uber Eats» (subtotal ÷ 1.16), regalías y Shared Services sobre esa venta; comisión
   neta (15 % + cargo por oferta − ajuste) en «Comisión de agregadores» y la promoción ÷ 1.16 en «Marketing de agregadores».
   Las retenciones de IVA e ISR son acreditables: no son gasto. Sin comisión dLocal/NetPay ni comisión Rappi.
