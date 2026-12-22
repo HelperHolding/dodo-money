@@ -16,7 +16,7 @@ import { bovedaDe } from "../movimientos/datos";
 import { salidaSugerida } from "@/lib/fondos";
 
 type Cierre = {
-  id: string; rappi: number; rappi_corte: number | null; rappi_corte_ruta: string | null;
+  id: string; rappi: number; uber: number; rappi_corte: number | null; rappi_corte_ruta: string | null;
   venta_total: number; venta_neta: number; ticket_promedio: number; transacciones: number;
   boveda_esperado: number; boveda_contado: number; boveda_diferencia: number; gastos_boveda_dia: number; gastos_ventas_dia:number;
   cambios_diferencia: number; diferencia_turnos: number; deposito_ficha: string | null;
@@ -36,7 +36,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
   const disponibilidad=await bovedaDe(supabase,sucursal.id,Number(sucursal.fondo_boveda));
 
   const { data: cierre } = await supabase.from("cierres_dia")
-    .select("id, rappi, rappi_corte, rappi_corte_ruta, venta_total, venta_neta, ticket_promedio, transacciones, boveda_esperado, boveda_contado, boveda_diferencia, gastos_boveda_dia, gastos_ventas_dia, cambios_diferencia, diferencia_turnos, deposito_ficha")
+    .select("id, rappi, uber, rappi_corte, rappi_corte_ruta, venta_total, venta_neta, ticket_promedio, transacciones, boveda_esperado, boveda_contado, boveda_diferencia, gastos_boveda_dia, gastos_ventas_dia, cambios_diferencia, diferencia_turnos, deposito_ficha")
     .eq("sucursal_id", sucursal.id).eq("fecha", fecha).maybeSingle<Cierre>();
 
   if (cierre) {
@@ -57,6 +57,7 @@ export default async function PaginaCierre({ searchParams }: { searchParams: Pro
         <section className="seccion">
           <table className="tabla"><tbody>
             <Fila texto="Venta total con IVA" valor={pesos(cierre.venta_total)} />
+            {Number(cierre.uber) > 0 && <Fila texto="Uber Eats" valor={pesos(cierre.uber)} />}
             <Fila texto="Venta neta sin IVA" valor={pesos(cierre.venta_neta)} fuerte />
             <Fila texto="Transacciones" valor={String(cierre.transacciones)} />
             <Fila texto="Ticket promedio sin IVA" valor={pesos(cierre.ticket_promedio)} />

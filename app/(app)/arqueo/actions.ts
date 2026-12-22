@@ -40,6 +40,8 @@ export async function registrarArqueo(formData: FormData) {
     app_sistema: numeroOpcional(formData.get("app_sistema")),
     rappi_real: numeroOpcional(formData.get("rappi_real")),
     rappi_sistema: numeroOpcional(formData.get("rappi_sistema")),
+    uber_real: numeroOpcional(formData.get("uber_real")),
+    uber_sistema: numeroOpcional(formData.get("uber_sistema")),
     transacciones: numeroOpcional(formData.get("transacciones")),
     ticket_promedio: numeroOpcional(formData.get("ticket_promedio")),
     explicacion: String(formData.get("explicacion") ?? "").trim() || null,

@@ -5,22 +5,26 @@ import { pesos } from "../formato.ts";
 export type ArqueoDia = {
   fecha: string; turno: "matutino" | "vespertino"; momento: "inicio" | "traspaso" | "cierre";
   ventas_efectivo: number; diferencia: number; tarjeta_real: number | null; rappi_real: number | null;
+  /** Uber Eats capturado aparte; en los arqueos anteriores venía dentro de `rappi_real` (Dodo IS lo registra como Rappi). */
+  uber_real?: number | null;
   /** Orden de captura (ISO). Si falta, la entrada debe venir ordenada ascendente y gana el último. */
   creado_en?: string;
   /** Arqueo anulado (`anulado_en`): se ignora. */
   anulado?: boolean;
 };
 export type OrdenRappi = { fecha: string; turbo: boolean; subtotal: number };
+/** Pedido finalizado del portal de Uber Eats. */
+export type OrdenUber = { fecha: string; subtotal: number };
 export type VentaDodoDia = { fecha: string; efectivo: number };
 export type MovNetPay = { fecha: string; tipo: "deposito" | "comision"; monto: number; conciliadoSemana: string | null };
 
 export type DiaCierre = {
-  fecha: string; efectivo: number; tarjeta: number; rappi: number; turbo: number; total: number;
+  fecha: string; efectivo: number; tarjeta: number; rappi: number; turbo: number; uber: number; total: number;
   sinArqueos: boolean; sinPortal: boolean; difEfectivo: number | null; difRappi: number | null;
 };
 export type CierreSemanal = {
   dias: DiaCierre[];
-  semana: { efectivo: number; tarjeta: number; rappi: number; turbo: number; total: number; difEfectivo: number; difRappi: number };
+  semana: { efectivo: number; tarjeta: number; rappi: number; turbo: number; uber: number; total: number; difEfectivo: number; difRappi: number };
   netpay: { tarjeta: number; depositado: number; comisiones: number; diferencia: number | null; pendiente: boolean; ultimoMovimiento: string | null };
 };
 
@@ -46,7 +50,7 @@ const hoyMexico = () => new Date().toLocaleDateString("en-CA", { timeZone: "Amer
 /**
  * `ventas_efectivo` de cada arqueo es la venta de ESE turno (el formulario dice «Ventas en efectivo del turno» y
  * el cuadre es fondo del turno + ventas − retiros), así que los dos turnos se suman sin restar nada.
- * `tarjeta_real` y `rappi_real` se capturan en el mismo arqueo y se toman igual, por turno.
+ * `tarjeta_real`, `rappi_real` y `uber_real` se capturan en el mismo arqueo y se toman igual, por turno.
  */
 function arqueoDeVenta(arqueos: ArqueoDia[], turno: ArqueoDia["turno"]): ArqueoDia | undefined {
   // En cualquier turno: el cierre (las ventas del turno son acumuladas hasta ese arqueo), si no el último traspaso.
@@ -64,7 +68,7 @@ function arqueoDeVenta(arqueos: ArqueoDia[], turno: ArqueoDia["turno"]): ArqueoD
 
 export function armarCierreSemanal(
   lunes: string,
-  d: { arqueos: ArqueoDia[]; rappi: OrdenRappi[]; dodo: VentaDodoDia[]; netpay: MovNetPay[]; ultimoMovimiento: string | null; hoy?: string;
+  d: { arqueos: ArqueoDia[]; rappi: OrdenRappi[]; uber?: OrdenUber[]; dodo: VentaDodoDia[]; netpay: MovNetPay[]; ultimoMovimiento: string | null; hoy?: string;
     /** Fechas con al menos una orden importada del portal, de cualquier estado. Si falta, se usan las fechas de `rappi`. */
     diasConPortal?: string[] },
 ): CierreSemanal {
@@ -79,22 +83,24 @@ export function armarCierreSemanal(
     const ordenes = d.rappi.filter((o) => o.fecha === fecha);
     const rappi = suma(ordenes.filter((o) => !o.turbo).map((o) => Number(o.subtotal)));
     const turbo = suma(ordenes.filter((o) => o.turbo).map((o) => Number(o.subtotal)));
+    const uber = suma((d.uber ?? []).filter((o) => o.fecha === fecha).map((o) => Number(o.subtotal)));
     const dodo = d.dodo.filter((v) => v.fecha === fecha);
-    const rappiReal = suma(usados.map((a) => Number(a.rappi_real ?? 0)));
+    // Dodo IS guarda Uber Eats como Rappi: se comparan juntos, se haya capturado Uber aparte o dentro de Rappi.
+    const agregadoresReal = suma(usados.map((a) => Number(a.rappi_real ?? 0) + Number(a.uber_real ?? 0)));
     const sinPortal = !conPortal.has(fecha) && fecha < hoy;
     return {
-      fecha, efectivo, tarjeta, rappi, turbo,
-      total: suma([efectivo, tarjeta, rappi, turbo]),
+      fecha, efectivo, tarjeta, rappi, turbo, uber,
+      total: suma([efectivo, tarjeta, rappi, turbo, uber]),
       sinArqueos,
       sinPortal,
       difEfectivo: sinArqueos || dodo.length === 0 ? null : centavos(efectivo - suma(dodo.map((v) => Number(v.efectivo)))),
-      difRappi: sinArqueos || sinPortal ? null : centavos(rappi + turbo - rappiReal),
+      difRappi: sinArqueos || sinPortal ? null : centavos(rappi + turbo + uber - agregadoresReal),
     };
   });
 
-  const col = (k: "efectivo" | "tarjeta" | "rappi" | "turbo" | "total") => suma(dias.map((x) => x[k]));
+  const col = (k: "efectivo" | "tarjeta" | "rappi" | "turbo" | "uber" | "total") => suma(dias.map((x) => x[k]));
   const semana = {
-    efectivo: col("efectivo"), tarjeta: col("tarjeta"), rappi: col("rappi"), turbo: col("turbo"), total: col("total"),
+    efectivo: col("efectivo"), tarjeta: col("tarjeta"), rappi: col("rappi"), turbo: col("turbo"), uber: col("uber"), total: col("total"),
     difEfectivo: suma(dias.map((x) => x.difEfectivo ?? 0)), difRappi: suma(dias.map((x) => x.difRappi ?? 0)),
   };
 
@@ -123,12 +129,13 @@ const etiquetaDia = (fecha: string) => `${DIAS_ES[new Date(`${fecha}T00:00:00Z`)
 /** Lista legible de lo que cambió en las cifras desde que se aprobó el cierre (diferencias mayores a $1). */
 export function cambiosDesdeAprobacion(aprobado: CierreSemanal, actual: CierreSemanal): string[] {
   const cambios: string[] = [];
-  const campos = ["efectivo", "tarjeta", "rappi", "turbo", "total"] as const;
+  const campos = ["efectivo", "tarjeta", "rappi", "turbo", "uber", "total"] as const;
   for (const dia of actual.dias) {
     const antes = aprobado.dias.find((x) => x.fecha === dia.fecha);
     if (!antes) continue;
     for (const c of campos) {
-      if (Math.abs(dia[c] - antes[c]) > 1) cambios.push(`${etiquetaDia(dia.fecha)}: ${c} ${pesos(antes[c])} → ${pesos(dia[c])}`);
+      const previo = antes[c] ?? 0; // las aprobaciones anteriores a Uber Eats no traen `uber`
+      if (Math.abs(dia[c] - previo) > 1) cambios.push(`${etiquetaDia(dia.fecha)}: ${c} ${pesos(previo)} → ${pesos(dia[c])}`);
     }
   }
   // Con NetPay pendiente al aprobar, los depósitos que llegan después son lo esperado, no un cambio.

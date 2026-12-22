@@ -120,6 +120,7 @@ export function FormArqueo({
           ["tarjeta", "Tarjeta (cierre de terminal)"],
           ["app", "App o pago en línea"],
           ["rappi", "Rappi"],
+          ["uber", "Uber Eats"],
         ].map(([clave, texto]) => (
           <fieldset key={clave} className="campo metodo-pago">
             <legend className="etiqueta">{texto}</legend>
@@ -135,6 +136,7 @@ export function FormArqueo({
             </div>
           </fieldset>
         ))}
+        <p className="saldo-nota">Dodo IS registra Uber Eats como Rappi. Captura cada uno por separado: en Rappi, sin los pedidos de Uber.</p>
         <div className="rejilla rejilla-corta">
           <div className="campo">
             <label htmlFor="transacciones">Transacciones</label>

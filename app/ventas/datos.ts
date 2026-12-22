@@ -127,7 +127,7 @@ export async function datosVentas(supabase: SupabaseClient, sucursal: string | n
       supabase.from("costos_producto").select("dodo_id, costo, vigente_desde").lte("vigente_desde", p.hasta)
         .order("dodo_id").order("vigente_desde").range(desde, hasta).returns<(Costo & { dodo_id: number })[]>()),
     leerTodo<CierreDia>((desde, hasta) => {
-      let q = supabase.from("cierres_dia").select("sucursal_id, fecha, efectivo, tarjeta, app, rappi, iva, transacciones")
+      let q = supabase.from("cierres_dia").select("sucursal_id, fecha, efectivo, tarjeta, app, rappi, uber, iva, transacciones")
         .gte("fecha", p.desde).lte("fecha", p.hasta);
       if (sucursal) q = q.eq("sucursal_id", sucursal);
       return q.order("sucursal_id").order("fecha").range(desde, hasta).returns<CierreDia[]>();

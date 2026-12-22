@@ -220,3 +220,22 @@ test("sinPortal: solo si no se importó ninguna orden ese día (cualquier estado
   assert.equal(dia(c, "2026-11-25").sinPortal, true);
   assert.equal(dia(c, "2026-11-25").difRappi, null);
 });
+
+test("Uber Eats: suma al total y la diferencia no cambia si se capturó aparte o dentro de Rappi", () => {
+  const portal = { rappi: [{ fecha: "2026-11-24", turbo: false, subtotal: 500 }], uber: [{ fecha: "2026-11-24", subtotal: 149 }, { fecha: "2026-11-24", subtotal: 51 }] };
+  const dentro = armarCierreSemanal(L, { ...vacio, ...portal, arqueos: [arq("2026-11-24", "matutino", "cierre", 100, 0, null, 700)] });
+  const aparte = armarCierreSemanal(L, { ...vacio, ...portal, arqueos: [{ ...arq("2026-11-24", "matutino", "cierre", 100, 0, null, 500), uber_real: 200 }] });
+  for (const c of [dentro, aparte]) {
+    assert.equal(dia(c, "2026-11-24").uber, 200);
+    assert.equal(dia(c, "2026-11-24").total, 800);
+    assert.equal(dia(c, "2026-11-24").difRappi, 0);
+    assert.equal(c.semana.uber, 200);
+  }
+});
+
+test("aprobación anterior a Uber Eats: no marca cambios si no hubo venta de Uber", () => {
+  const c = armarCierreSemanal(L, vacio);
+  const vieja = JSON.parse(JSON.stringify(c));
+  for (const d of vieja.dias) delete d.uber;
+  assert.deepEqual(cambiosDesdeAprobacion(vieja, c), []);
+});
