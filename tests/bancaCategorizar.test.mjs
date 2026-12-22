@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
 const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^﻿/,'').replace(/\r\n/g,'\n');
 const M='supabase/migrations/';
-/** Función real de una migración, de su CREATE a su cierre `$$;`. */
-const real=(archivo,nombre)=>{const s=load(M+archivo),i=s.search(new RegExp(`create (or replace )?function (public\\.)?${nombre} *\\(`,'i'));assert.ok(i>=0,nombre);
- const cuerpo=s.indexOf('$$',i),fin=s.indexOf('$$;',cuerpo+2);return s.slice(i,fin+3);};
+const NUEVA='20261222120000_banca_categorizar.sql',migraciones=readdirSync(new URL('../'+M,import.meta.url)).filter(f=>f.endsWith('.sql')).sort().map(f=>[f,load(M+f)]);
+/** Última definición de una función anterior a la migración `antes`, de su CREATE a su cierre `$$;`. */
+const real=(nombre,antes=NUEVA)=>{const re=new RegExp(`create (or replace )?function (public\\.)?${nombre} *\\(`,'i');
+ const s=migraciones.filter(([f,x])=>f<antes&&re.test(x)).at(-1)?.[1];assert.ok(s,nombre);
+ const i=s.search(re),cuerpo=s.indexOf('$$',i),fin=s.indexOf('$$;',cuerpo+2);return s.slice(i,fin+3);};
 const A='00000000-0000-0000-0000-0000000000a1',C='00000000-0000-0000-0000-0000000000c1',S='00000000-0000-0000-0000-0000000000e1',S2='00000000-0000-0000-0000-0000000000e2';
 const P='00000000-0000-0000-0000-0000000000b1',P2='00000000-0000-0000-0000-0000000000b2',BANCO='00000000-0000-0000-0000-0000000000b9';
 const CTA='00000000-0000-0000-0000-0000000000d1',IMP='00000000-0000-0000-0000-0000000000d2',CTA2='00000000-0000-0000-0000-0000000000d3';
@@ -53,14 +55,10 @@ create table factura_cancelaciones(factura_id uuid primary key references factur
 create table factura_programacion_historial(factura_id uuid,tipo text check(tipo in('recepcion','pago')),fecha_anterior date,forma_anterior forma_pago);
 create table ventas_dia(id uuid primary key,sucursal_id uuid,fecha date,tarjeta numeric);create table rappi_fin_importaciones(id uuid primary key,rfc text,reporte jsonb,sustituida_en timestamptz);create table nomina_reales(id uuid primary key,anulada_en timestamptz);
 create function registrar_pago_ventas(p_datos jsonb) returns uuid language sql as $$select null::uuid$$;create function registrar_pago_boveda_acumulado(p_datos jsonb) returns uuid language sql as $$select null::uuid$$;`;
-// Última definición vigente de cada función.
-const reales=[['0048_seguridad_accesos.sql','mi_rol'],['0011_compras_proveedores.sql','ve_compras'],['0011_compras_proveedores.sql','edita_compras'],['0012_compras_ordenes.sql','hoy_mx'],['0012_compras_ordenes.sql','exigir_admin_compras'],
- ['0014_compras_pagos.sql','pagado_factura'],['0013_compras_facturas.sql','neto_factura'],['0014_compras_pagos.sql','saldo_factura'],['0014_compras_pagos.sql','cubierto_por_complementos'],['0014_compras_pagos.sql','falta_complemento'],['0014_compras_pagos.sql','cotejo_factura'],
- ['0014_compras_pagos.sql','actualizar_estado_factura'],['0014_compras_pagos.sql','anular_pago'],['0028_dias_de_pago.sql','registrar_pago'],['0052_cancelacion_facturas.sql','cancelar_factura'],['0068_razones_sociales_compras.sql','registrar_gasto_manual'],['0029_periodo_cubre.sql','sustituir_factura_manual'],
- ['0068_razones_sociales_compras.sql','razon_admite_sucursal'],['0042_pagos_boveda.sql','registrar_pago_con_origen'],['20261120120000_pago_historico_oficina.sql','registrar_pago_simple'],
+const reales=['mi_rol','ve_compras','edita_compras','hoy_mx','exigir_admin_compras','pagado_factura','neto_factura','saldo_factura','cubierto_por_complementos','falta_complemento','cotejo_factura',
+ 'actualizar_estado_factura','anular_pago','registrar_pago','cancelar_factura','registrar_gasto_manual','sustituir_factura_manual','razon_admite_sucursal','registrar_pago_con_origen',
  // Funciones de los triggers que se disparan al crear, pagar, anular o cancelar.
- ['0014_compras_pagos.sql','recalcular_por_nota'],['0026_gastos_unificados.sql','heredar_cuenta_factura'],['0025_pl_fase_1.sql','notas_siguen_factura'],['0029_periodo_cubre.sql','periodo_cubre'],['0029_periodo_cubre.sql','periodo_cubre_factura'],['0029_periodo_cubre.sql','notas_siguen_periodo'],
- ['20261026162310_correccion_rfc_historico_controlada.sql','validar_razon_documento'],['20261026162842_correccion_sucursal_recepcion_controlada.sql','proteger_recepcion_directa'],['0042_pagos_boveda.sql','devolver_pago_boveda'],['0062_pagos_efectivo_ventas.sql','control_efectivo_ventas'],['0064_pagos_simples_historicos.sql','proteger_respaldo_pago_historico']];
+ 'recalcular_por_nota','heredar_cuenta_factura','notas_siguen_factura','periodo_cubre','periodo_cubre_factura','notas_siguen_periodo','validar_razon_documento','proteger_recepcion_directa','devolver_pago_boveda','control_efectivo_ventas','proteger_respaldo_pago_historico'];
 const TRIGGERS=`create trigger facturas_nota_credito after insert or update of estado on facturas for each row execute function recalcular_por_nota();
 create trigger facturas_heredar_cuenta before insert on facturas for each row execute function heredar_cuenta_factura();
 create trigger facturas_notas_siguen after insert or update of cuenta_pl,sucursal_id on facturas for each row execute function notas_siguen_factura();
@@ -72,15 +70,24 @@ create trigger recepcion_directa_factura before update on facturas for each row 
 create trigger devolver_pago_boveda after update of anulado_en on pagos for each row execute function devolver_pago_boveda();
 create trigger control_pagos_ventas_anulacion after update of anulado_en on pagos for each row execute function control_efectivo_ventas();
 create trigger proteger_respaldo_pago_historico before update on pagos for each row execute function proteger_respaldo_pago_historico();`;
-async function nueva(previo){
- const db=new PGlite();await db.exec(BASE);for(const [a,n] of reales)await db.exec(real(a,n));
+async function construir(previo){
+ const db=new PGlite();await db.exec(BASE);for(const n of reales)await db.exec(real(n));
+ // La base que envuelve 20261211120000, que se corre completa abajo.
+ await db.exec(real('registrar_pago_simple','20261211'));
  await db.exec(TRIGGERS+`create view facturas_saldo with(security_invoker=true) as select f.*,saldo_factura(f.id) saldo,neto_factura(f.id) neto,pagado_factura(f.id) pagado,falta_complemento(f.id) falta_complemento from facturas f`);
  for(const m of ['20261211120000_pagos_razon_social.sql','20261020230000_banca_banregio.sql','20261029200000_banca_conciliacion.sql'])await db.exec(load(M+m));
  await db.exec(`update razones_sociales set cuenta_banco='Banregio',cuenta_terminacion='1234';
  insert into banca_cuentas values('${CTA}','banregio','999999991234','058999999999991234','AAA010101AA1','MXN','X','${A}',now()),('${CTA2}','banregio','888888885678','058888888888885678','BBB010101BB1','MXN','Y','${A}',now());
  insert into banca_importaciones values('${IMP}','${CTA}','p.xlsx',repeat('a',64),'{}','2026-12-01','2026-12-20','2026-12-01','2026-12-20',0,0,0,0,1,1,0,null,'${A}',now());`);
  await ser(db,A);const antes=previo&&await previo(db);
- await db.exec(load(M+'20261222120000_banca_categorizar.sql'));db.antes=antes;return db;
+ await db.exec(load(M+NUEVA));db.antes=antes;return db;
+}
+// La base se construye una vez; cada prueba abre su propia copia.
+let copia;
+const volcado=()=>copia??=construir().then(async db=>{try{return await db.dumpDataDir('none');}finally{await db.close();}});
+async function nueva(previo){
+ if(previo)return construir(previo);
+ const db=new PGlite({loadDataDir:await volcado()});await ser(db,A);return db;
 }
 const ser=(db,id)=>db.query(`select set_config('request.jwt.claims',$1,false)`,[JSON.stringify({sub:id})]);
 let fila=0;
@@ -145,7 +152,7 @@ probar('pago parecido y factura parecida se confirman a propósito',async db=>{
  assert.match((await uno(db,'select nota from banca_conciliaciones where id=$1',[k])).nota,/Segunda entrega.*otro pago.*no es la factura/i);
 });
 probar('fuera de 7 días o de otro proveedor no bloquea',async db=>{
- await db.query(`insert into pagos(proveedor_id,fecha,monto,forma) values('${P}','2026-12-07',500,'transferencia'),('${P2}','2026-12-15',500,'transferencia')`);
+ await db.query(`insert into pagos(proveedor_id,fecha,monto,forma) values('${P}','2026-12-07',500,'transferencia'),('${P}','2026-12-23',500,'transferencia'),('${P2}','2026-12-15',500,'transferencia')`);
  await cat(db,[await mov(db,500)],gasto());
 });
 probar('la misma solicitud no duplica; con otros datos se rechaza',async db=>{
@@ -193,8 +200,9 @@ probar('Compras avisa si Banca ya registró ese pago',async db=>{
 probar('solo admin escribe',async db=>{
  const m=await mov(db,10);await ser(db,C);
  await assert.rejects(cat(db,[m],gasto()),/Solo administración/);
- const p=await uno(db,`select has_function_privilege('anon','categorizar_banca(uuid,uuid[],jsonb)','execute') a,has_function_privilege('authenticated','categorizar_banca(uuid,uuid[],jsonb)','execute') b,has_function_privilege('authenticated','registrar_pago_simple_razon(jsonb)','execute') c`);
- assert.deepEqual(p,{a:false,b:true,c:false});
+ const p=await uno(db,`select has_function_privilege('anon','categorizar_banca(uuid,uuid[],jsonb)','execute') a,has_function_privilege('authenticated','categorizar_banca(uuid,uuid[],jsonb)','execute') b,has_function_privilege('authenticated','registrar_pago_simple_razon(jsonb)','execute') c,
+  has_function_privilege('anon','registrar_pago_simple(jsonb)','execute') d,has_function_privilege('authenticated','registrar_pago_simple(jsonb)','execute') e`);
+ assert.deepEqual(p,{a:false,b:true,c:false,d:false,e:true});
 });
 probar('sucursal: la principal admite todas y Oficina; las demás, solo las suyas',async db=>{
  const g=(cta,sucursal,monto)=>mov(db,monto,{cta}).then(m=>cat(db,[m],gasto({sucursal})));
@@ -274,4 +282,35 @@ probar('lo conciliado antes de la migración no cambia y se puede anular',async 
  const m=await mov(db,55),p=(await uno(db,`insert into pagos(proveedor_id,fecha,monto,forma) values('${P2}','2026-12-15',55,'transferencia') returning id`)).id;
  const {id}=await uno(db,`select conciliar_banca(gen_random_uuid(),array[$1::uuid],'pago_proveedor','proveedores',$2,'') id`,[m,JSON.stringify([{tipo:'pago',id:p}])]);
  return {id,pago:p,fila:await uno(db,'select * from banca_conciliaciones where id=$1',[id])};
+});
+probar('un pago parecido a 7 días exactos bloquea, antes y después',async db=>{
+ for(const [monto,fecha] of [[501,'2026-12-08'],[502,'2026-12-22']]){
+  await db.query(`insert into pagos(proveedor_id,fecha,monto,forma) values('${P}',$1,$2,'transferencia')`,[fecha,monto]);
+  assert.equal((await cat(db,[await mov(db,monto)],gasto()).catch(x=>x)).hint,'otro_pago');
+ }
+ // En sentido contrario, desde Compras.
+ await cat(db,[await mov(db,503)],gasto());const f=await fac(db,503);
+ for(const fecha of ['2026-12-08','2026-12-22'])
+  assert.equal((await db.query('select registrar_pago_simple($1)',[JSON.stringify({solicitud:crypto.randomUUID(),proveedor:P,fecha,monto:503,origen:'transferencia',aplicaciones:[{factura_id:f,monto:503}]})]).catch(x=>x)).hint,'otro_pago');
+});
+probar('deshacer: motivo de 5 a 1,000 caracteres y la solicitud deshecha no se repite',async db=>{
+ const m=await mov(db,30),sol=crypto.randomUUID(),k=await cat(db,[m],gasto(),sol),des=x=>db.query('select anular_conciliacion($1,$2)',[k,x]);
+ await assert.rejects(des('Mal.'),/5 a 1,000 caracteres/);await assert.rejects(des('x'.repeat(1001)),/5 a 1,000 caracteres/);
+ assert.equal((await uno(db,'select anulada_en a from banca_conciliaciones where id=$1',[k])).a,null);
+ await des('x'.repeat(1000));
+ await assert.rejects(cat(db,[m],gasto(),sol),/ya se deshizo; vuelve a abrir el movimiento/);assert.equal(await cuenta(db,'pagos'),1);
+});
+probar('Compras y Banca toman el mismo candado por proveedor antes de buscar pagos parecidos',async db=>{
+ const tiene=async()=>(await uno(db,`select count(*)::int n from pg_locks where locktype='advisory' and granted and objsubid=1 and ((classid::bigint<<32)|objid::bigint)=hashtextextended('pago-proveedor:${P}',0)`)).n;
+ const f=await fac(db,61),m=await mov(db,60),d={solicitud:crypto.randomUUID(),proveedor:P.toUpperCase(),fecha:'2026-12-04',monto:61,origen:'transferencia',referencia:'SPEI 61',comprobante:'pagos/c.pdf',aplicaciones:[{factura_id:f,monto:61}]};
+ for(const llamar of [()=>cat(db,[m],gasto()),()=>db.query('select registrar_pago_simple($1)',[JSON.stringify(d)])]){
+  await db.query('begin');assert.equal(await tiene(),0);await llamar();assert.equal(await tiene(),1);await db.query('rollback');
+ }
+ const src=async n=>(await uno(db,`select prosrc s from pg_proc where oid=$1::regproc`,[n])).s,orden=(s,...xs)=>{const p=xs.map(x=>s.indexOf(x));assert.ok(p.every((x,i)=>x>=0&&(!i||x>p[i-1])),JSON.stringify(p));};
+ orden(await src('categorizar_banca'),'for no key update',"'pago-proveedor:'",'from public.pagos p','from public.facturas f where f.id in');
+ orden(await src('registrar_pago_simple'),"'pago-proveedor:'",'from public.pagos p','registrar_pago_simple_razon');
+ orden(await src('anular_pago'),'from pagos where id=p_id for update','from banca_conciliacion_documentos','update pagos');
+ // Sin proveedor no se pierde el mensaje de siempre.
+ await assert.rejects(cat(db,[m],gasto({proveedor:null})),/Elige el proveedor/);
+ await assert.rejects(db.query('select registrar_pago_simple($1)',[JSON.stringify({...d,proveedor:'',comprobante:''})]),/Adjunta el comprobante/);
 });

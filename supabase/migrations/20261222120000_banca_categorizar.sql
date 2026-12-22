@@ -30,7 +30,8 @@ begin
   return previa.id;
  end if;
 
- perform 1 from public.banca_movimientos b where b.id=any(p_movimientos) order by b.id for update;
+ -- Sin bloquear la llave: importar_banregio liga renglones a estos movimientos con la cuenta ya tomada.
+ perform 1 from public.banca_movimientos b where b.id=any(p_movimientos) order by b.id for no key update;
  select count(*),count(*) filter(where b.cargo>0),count(distinct b.cuenta_id),sum(b.cargo) into n,ncargos,ncuentas,total from public.banca_movimientos b where b.id=any(p_movimientos);
  if n<>array_length(p_movimientos,1) then raise exception 'Algún movimiento no existe o está repetido.';end if;
  if ncargos<>n then raise exception 'Solo cargos se registran como pago o gasto.';end if;
@@ -63,6 +64,8 @@ begin
  if proveedor is null then raise exception 'Elige el proveedor.';end if;
  if iva<0 or iva<>round(iva,2) or iva>=total then raise exception 'El IVA debe ser menor que el cargo.';end if;
 
+ -- Mismo candado que registrar_pago_simple: Compras y Banca no registran a la vez pagos de un proveedor.
+ perform pg_advisory_xact_lock(hashtextextended('pago-proveedor:'||proveedor,0));
  -- Candados. Una comisión del banco se repite a diario, pero solo choca con un pago que nadie ha conciliado.
  select p.id,p.fecha into parecido from public.pagos p where p.proveedor_id=cat.proveedor and p.anulado_en is null and p.forma='transferencia' and p.monto=cat.total
   and (p.rfc_pagador is null or p.rfc_pagador=cta.rfc) and p.fecha between m.fecha-7 and m.fecha+7
@@ -115,6 +118,7 @@ create or replace function public.anular_pago(p_id uuid,p_motivo text) returns v
 begin
  perform exigir_admin_compras();
  if coalesce(trim(p_motivo),'')='' then raise exception 'Escribe el motivo de la anulación';end if;
+ perform 1 from pagos where id=p_id for update;
  if exists(select 1 from banca_conciliacion_documentos z where z.pago_id=p_id and z.activa) then raise exception 'Este pago está ligado a un movimiento bancario. Ábrelo en Banca y usa Deshacer.';end if;
  update pagos set anulado_por=auth.uid(),anulado_en=now(),motivo_anulacion=trim(p_motivo) where id=p_id and anulado_en is null;
  if not found then raise exception 'El pago no existe o ya estaba anulado';end if;
@@ -140,14 +144,18 @@ end$$;
 alter function public.registrar_pago_simple(jsonb) rename to registrar_pago_simple_razon;
 revoke all on function public.registrar_pago_simple_razon(jsonb) from public,anon,authenticated;
 create function public.registrar_pago_simple(p_datos jsonb) returns uuid language plpgsql security definer set search_path='' as $$
-declare v_fecha date;
+declare v_fecha date;v_proveedor uuid;
 begin
  perform public.exigir_admin_compras();
- if p_datos->>'origen'='transferencia' and jsonb_typeof(p_datos->'aplicaciones')='array' and not exists(select 1 from public.pagos p where p.solicitud_id=nullif(p_datos->>'solicitud','')::uuid) then
+ if p_datos->>'origen'='transferencia' and jsonb_typeof(p_datos->'aplicaciones')='array' then
+  v_proveedor:=nullif(p_datos->>'proveedor','')::uuid;
+  -- Mismo candado que categorizar_banca. Sin proveedor no bloquea ni encuentra nada: lo rechaza la función interna.
+  perform pg_advisory_xact_lock(hashtextextended('pago-proveedor:'||v_proveedor,0));
   select p.fecha into v_fecha from public.pagos p join public.banca_conciliaciones c on c.pago_creado_id=p.id and c.anulada_en is null
-   where p.proveedor_id=(p_datos->>'proveedor')::uuid and p.anulado_en is null and p.monto=(p_datos->>'monto')::numeric
+   where p.proveedor_id=v_proveedor and p.anulado_en is null and p.monto=(p_datos->>'monto')::numeric
    and p.fecha between (p_datos->>'fecha')::date-7 and (p_datos->>'fecha')::date+7
-   and exists(select 1 from jsonb_to_recordset(p_datos->'aplicaciones') x(factura_id uuid) join public.facturas f on f.id=x.factura_id where f.rfc_receptor=p.rfc_pagador) limit 1;
+   and exists(select 1 from jsonb_to_recordset(p_datos->'aplicaciones') x(factura_id uuid) join public.facturas f on f.id=x.factura_id where f.rfc_receptor=p.rfc_pagador)
+   and not exists(select 1 from public.pagos y where y.solicitud_id=nullif(p_datos->>'solicitud','')::uuid) limit 1;
   if found then
    if coalesce(p_datos->>'otro_pago','false')<>'true' then raise exception using message=format('Banca ya registró un pago a este proveedor por el mismo monto, del %s.',to_char(v_fecha,'DD/MM/YYYY')),hint='otro_pago';end if;
    if length(trim(coalesce(p_datos->>'nota_otro_pago','')))<5 then raise exception 'Escribe una nota que explique por qué es otro pago.';end if;
