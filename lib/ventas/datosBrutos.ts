@@ -60,6 +60,12 @@ export const mensajeAlGuardar = (mensaje: string) => (
     : mensaje
 );
 
+/**
+ * El kiosco cobra en la terminal NetPay, pero Dodo IS lo reporta como pago en línea. Del 1 al 21 dic 2026 esos pedidos
+ * coincidieron con los cobros de la terminal DODO PIZZA 2, así que cuentan como tarjeta. La app y el sitio siguen en línea.
+ */
+export const pagoCobrado = (pago: Pago, origen: Origen): Pago => (origen === "kiosco" && pago === "en_linea" ? "tarjeta" : pago);
+
 const COLUMNAS_PEDIDOS = [
   "OrderId", "Store", "Date", "Time", "Price", "PriceWithoutDiscount", "ProductsCount", "PaymentType", "Type",
   "State", "Source", "BonusAction", "ClientId", "OrderCount", "ShiftId", "Aggregator", "TakeAway",
@@ -129,7 +135,7 @@ export function extraerDatosBrutos(hojas: readonly Hoja[]): ArchivoBruto {
       sucursal: limpiar(r.Store),
       fecha: fechaDe(r.Date),
       hora: r.Time.padStart(5, "0"),
-      pago: PAGOS[r.PaymentType] ?? "otro",
+      pago: pagoCobrado(PAGOS[r.PaymentType] ?? "otro", ORIGENES[r.Source] ?? "otro"),
       tipo,
       origen: ORIGENES[r.Source] ?? "otro",
       origen_dodo: r.Source,
