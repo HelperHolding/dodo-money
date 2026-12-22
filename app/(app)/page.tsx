@@ -1,4 +1,6 @@
 import {DashboardVentasInicio} from "@/components/DashboardVentasInicio";
+import { Suspense } from "react";
+import { VentasFijasCargando, VentasFijasInicio } from "@/components/VentasFijasInicio";
 import Link from "next/link";
 import { IconoInicio } from "@/components/IconoInicio";
 import { Aviso } from "@/components/Aviso";
@@ -9,7 +11,7 @@ import { Icono } from "@/components/Icono";
 import { obtenerContexto, puedeAbrirTurno } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, hora, pesos } from "@/lib/formato";
 import { avanceRenglon } from "@/lib/compras/ordenes";
-import { puedeRecibirCompras, puedeVerVentas, puedeVerCompras, puedeVerFinanzas } from "@/lib/roles";
+import { puedeRecibirCompras, puedeVerVentas, puedeVerCompras, puedeVerFinanzas, veVentasDeTodas } from "@/lib/roles";
 import { NOMBRE_MOVIMIENTO, type Movimiento } from "@/lib/tipos";
 import { FranjaAlertas } from "@/app/cumplimiento/FranjaAlertas";
 import { leerAlertas } from "@/app/cumplimiento/datos";
@@ -213,6 +215,11 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
           </div>
         )}
       </section>
+
+      {/* Gráficas fijas: quien ve todas las sucursales ve la red; el gerente, solo la suya. */}
+      {puedeVerVentas(perfil.rol) && <Suspense fallback={<VentasFijasCargando />}>
+        <VentasFijasInicio supabase={supabase} sucursal={veVentasDeTodas(perfil.rol) ? null : sucursal.id} nombre={veVentasDeTodas(perfil.rol) ? "Toda la red" : sucursal.nombre} />
+      </Suspense>}
 
       {["admin","corporativo"].includes(perfil.rol)&&<DashboardVentasInicio supabase={supabase} rol={perfil.rol} mes={ventas_mes} sucursal={ventas_sucursal} porDefecto={sucursal.id} ruta="/" hist={hist} alcance={alcance}/>}
 

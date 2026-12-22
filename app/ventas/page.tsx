@@ -32,6 +32,8 @@ import { SeccionesPedidos } from "./SeccionesPedidos";
 import { TarjetasCanales } from "@/components/VentasPorCanal";
 import type { TipoDesglose } from "@/lib/ventas/extraer";
 import { reporteCanales } from "./reporte-datos";
+import { Suspense } from "react";
+import { VentasFijasCargando, VentasFijasInicio } from "@/components/VentasFijasInicio";
 
 const categoria = (c: Categoria | null) => (c ? NOMBRE_CATEGORIA[c] : "Sin categoría");
 
@@ -332,7 +334,10 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         </TarjetaDetalle>
       </div></div>
 
-
+      {/* Al final: las mismas gráficas fijas del inicio, de la sucursal elegida (o toda la red); no siguen las fechas. */}
+      <Suspense fallback={<VentasFijasCargando />}>
+        <VentasFijasInicio supabase={supabase} sucursal={sucursal} nombre={titulo ?? "Toda la red"} />
+      </Suspense>
     </>
   );
 }
