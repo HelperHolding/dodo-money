@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-22 · Ventas: reimportar un día que se desemparejó en Banca · migración `20261222180000_reimportar_dia_desemparejado.sql`
+
+Un día de ventas que alguna vez se emparejó con un depósito no se podía volver a importar, aunque se hubiera usado Deshacer: el vínculo deshecho se conserva como historial y la importación borraba la fila del día al que apunta. Ahora `importar_datos_brutos` actualiza esa fila, como la sincronización con Dodo IS, y su `id` no cambia. Con un vínculo activo se sigue rechazando y el mensaje dice las fechas. No cambia tablas ni datos. Es independiente de `20261222120000_banca_categorizar.sql`. Pruebas: `tests/reimportarDiaDesemparejado.test.mjs` y `supabase/pruebas/20261222180000_reimportar_dia_desemparejado.sql`.
+
 ## 2026-12-22 · Banca por cuentas: emparejar y categorizar · migración `20261222120000_banca_categorizar.sql`
 
 Banca abre con sus cuentas; cada movimiento se empareja con algo ya registrado o se categoriza, y categorizar crea el pago o el gasto. Sustituye las pantallas Banregio y Conciliación, cuyas direcciones redirigen a la cuenta. Compras pide confirmar «Es otro pago» si Banca ya registró uno igual, el detalle del pago enlaza a su movimiento y el P&L no avisa duplicado entre comisiones creadas desde Banca. Detalle y activación en `docs/banca-conciliacion.md`.
