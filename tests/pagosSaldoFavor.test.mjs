@@ -1,0 +1,141 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {construir,load,mov,ser,M,A,C,P,P2,S,S2} from './apoyo/baseBanca.mjs';
+const NUEVA='20261223120000_pagos_saldo_favor.sql',E='AAA010101AA1',E2='BBB010101BB1';
+let copia;
+const volcado=()=>copia??=construir().then(async db=>{try{
+ // Un pago anterior a la migración: debe quedar con $0.00 a favor.
+ await db.exec(`insert into pagos(id,proveedor_id,fecha,monto,forma) values('00000000-0000-0000-0000-0000000000f0','${P2}','2026-12-01',50,'transferencia')`);
+ await db.exec(load(M+NUEVA));return await db.dumpDataDir('none');}finally{await db.close();}});
+const probar=(n,fn)=>test('saldo a favor: '+n,async()=>{const db=new PGlite({loadDataDir:await volcado()});try{await ser(db,A);await fn(db);}finally{await db.close();}});
+const uno=async(db,q,p)=>(await db.query(q,p)).rows[0];
+const fac=async(db,total,{prov=P,rfc=E,metodo=null}={})=>(await uno(db,`insert into facturas(uuid,xml_ruta,tipo,fecha_emision,rfc_emisor,nombre_emisor,regimen_emisor,rfc_receptor,subtotal,total,proveedor_id,vence_el,cuenta_pl,sucursal_id,metodo_pago)
+ values(gen_random_uuid()::text,'x','ingreso','2026-12-01','R','N','601',$1,$2,$2,$3,'2026-12-10','renta',$4,$5) returning id`,[rfc,total,prov,rfc===E2?S2:null,metodo])).id;
+let n=0;
+const datos=(x={})=>({solicitud:crypto.randomUUID(),proveedor:P,empresa:E,fecha:'2026-12-11',monto:1000,a_favor:1000,origen:'transferencia',referencia:'REF-'+(++n),comprobante:'pagos/x.pdf',aplicaciones:[],motivo_anticipo:'Anticipo de obra',...x});
+const pagar=async(db,x)=>(await uno(db,'select registrar_pago_con_saldo($1) id',[JSON.stringify(datos(x))])).id;
+const recon=async(db,x={})=>(await uno(db,'select registrar_saldo_reconocido($1) id',[JSON.stringify({solicitud:crypto.randomUUID(),proveedor:P,empresa:E,fecha:'2026-12-10',monto:400,motivo:'Bonificación',referencia:'NC-'+(++n),documento:'saldos/x.pdf',...x})])).id;
+const aplicar=async(db,origen,id,f,monto,{sol=crypto.randomUUID(),fecha='2026-12-12'}={})=>(await uno(db,'select aplicar_saldo($1,$2,$3,$4,$5,$6) id',[sol,origen,id,f,monto,fecha])).id;
+const saldo=async(db,id)=>(await uno(db,'select original,aplicado,disponible from saldos_favor where id=$1',[id]));
+const estado=async(db,f)=>(await uno(db,'select estado::text e,saldo_factura(id) s from facturas where id=$1',[f]));
+
+probar('lo anterior queda sin saldo a favor',async db=>{
+ assert.equal((await uno(db,`select a_favor from pagos`)).a_favor,'0.00');
+ assert.equal((await uno(db,'select count(*)::int n from saldos_favor')).n,0);
+});
+probar('anticipo: sin factura, todo a favor, con cuenta de la razón social',async db=>{
+ const id=await pagar(db),p=await uno(db,'select monto,a_favor,rfc_pagador,cuenta_origen,origen_fondos,motivo_anticipo from pagos where id=$1',[id]);
+ assert.deepEqual(p,{monto:'1000.00',a_favor:'1000.00',rfc_pagador:E,cuenta_origen:'Banregio ••1234',origen_fondos:'transferencia',motivo_anticipo:'Anticipo de obra'});
+ assert.equal((await uno(db,'select anticipo from saldos_favor where id=$1',[id])).anticipo,true);
+});
+probar('pago de más: liquida la factura y deja la diferencia',async db=>{
+ const f=await fac(db,950),id=await pagar(db,{a_favor:50,aplicaciones:[{factura_id:f,monto:950}],motivo_anticipo:''});
+ assert.equal((await estado(db,f)).e,'pagada');assert.equal((await saldo(db,id)).disponible,'50.00');
+});
+probar('pago de más: no deja saldo si una factura queda debiendo, ni si no suma',async db=>{
+ const f=await fac(db,950);
+ await assert.rejects(pagar(db,{a_favor:100,aplicaciones:[{factura_id:f,monto:900}]}),/primero liquida/i);
+ await assert.rejects(pagar(db,{a_favor:40,aplicaciones:[{factura_id:f,monto:950}]}),/no suma/);
+ await assert.rejects(pagar(db,{a_favor:0,aplicaciones:[{factura_id:f,monto:950}],monto:950}),/a favor/);
+ assert.equal((await uno(db,'select count(*)::int n from pagos')).n,1);
+});
+probar('anticipo: exige motivo, comprobante, referencia y origen de banco',async db=>{
+ await assert.rejects(pagar(db,{motivo_anticipo:'x'}),/motivo/i);
+ await assert.rejects(pagar(db,{comprobante:''}),/comprobante/);
+ await assert.rejects(pagar(db,{referencia:'a'}),/referencia/);
+ for(const origen of ['boveda_acumulado','ventas',null])await assert.rejects(pagar(db,{origen}),/transferencia o tarjeta/);
+ await assert.rejects(pagar(db,{fecha:'2026-12-09'}),/día de pago/);
+});
+probar('anticipo: la orden es del mismo proveedor y razón social, confirmada o cerrada',async db=>{
+ const o=async(prov,rfc,e)=>(await uno(db,`insert into ordenes_compra(folio,proveedor_id,rfc_receptor,estado) values($1,$2,$3,$4) returning id`,['OC-'+(++n),prov,rfc,e])).id;
+ for(const x of [await o(P2,E,'confirmada'),await o(P,E2,'confirmada'),await o(P,E,'borrador')])await assert.rejects(pagar(db,{orden:x}),/orden/i);
+ const buena=await o(P,E,'confirmada'),id=await pagar(db,{orden:buena});
+ assert.equal((await uno(db,'select orden_id from saldos_favor where id=$1',[id])).orden_id,buena);
+});
+probar('repetir la solicitud no duplica; otros datos con la misma se rechazan',async db=>{
+ const x=datos(),r=y=>uno(db,'select registrar_pago_con_saldo($1) id',[JSON.stringify(y)]);
+ const a=await r(x);assert.deepEqual(await r({...x,comprobante:'pagos/otro.pdf'}),a);
+ await assert.rejects(r({...x,monto:900,a_favor:900}),/otro pago/);
+});
+probar('avisa del pago que Banca ya registró y de la referencia repetida',async db=>{
+ const x=datos({referencia:'MISMA'});await uno(db,'select registrar_pago_con_saldo($1)',[JSON.stringify(x)]);
+ await assert.rejects(pagar(db,{referencia:'misma',monto:10,a_favor:10}),/referencia ya está/);
+ await assert.rejects(pagar(db,{}),/hace .* min/);
+});
+probar('aplica por partes, no excede el saldo ni la factura y quitar lo devuelve',async db=>{
+ const id=await pagar(db),f=await fac(db,600),g=await fac(db,900);
+ await assert.rejects(aplicar(db,'pago',id,f,600.01),/debe \$600\.00/);
+ const a=await aplicar(db,'pago',id,f,600);
+ assert.deepEqual(await estado(db,f),{e:'pagada',s:'0.00'});
+ await assert.rejects(aplicar(db,'pago',id,g,500),/solo tiene \$400\.00/);
+ await aplicar(db,'pago',id,g,400);assert.deepEqual(await estado(db,g),{e:'parcial',s:'500.00'});
+ await assert.rejects(uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'x']),/motivo/i);
+ await uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'Factura equivocada']);
+ assert.deepEqual(await estado(db,f),{e:'por_pagar',s:'600.00'});assert.equal((await saldo(db,id)).disponible,'600.00');
+ await assert.rejects(uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'Otra vez']),/ya se quitó/);
+});
+probar('aplicar: reenvío, otra razón social, otro proveedor, fecha y factura sin revisar',async db=>{
+ const id=await pagar(db),f=await fac(db,300),sol=crypto.randomUUID();
+ const a=await aplicar(db,'pago',id,f,100,{sol});assert.equal(await aplicar(db,'pago',id,f,100,{sol}),a);
+ assert.equal((await saldo(db,id)).aplicado,'100.00');
+ await assert.rejects(aplicar(db,'pago',id,f,50,{sol}),/otros datos/);
+ await assert.rejects(aplicar(db,'pago',id,await fac(db,300,{rfc:E2}),10),/razón social/);
+ await assert.rejects(aplicar(db,'pago',id,await fac(db,300,{prov:P2}),10),/proveedor/);
+ await assert.rejects(aplicar(db,'pago',id,f,10,{fecha:'2026-12-10'}),/fecha/i);
+ await assert.rejects(aplicar(db,'pago',id,f,10,{fecha:'2999-01-01'}),/fecha/i);
+ await db.query(`insert into reservas_boveda(sucursal_id,factura_id,monto,motivo,fecha_pago) values($1,$2,10,'Reserva','2026-12-12')`,[S,f]);
+ await assert.rejects(aplicar(db,'pago',id,f,10),/reserva/);
+});
+probar('anular el pago devuelve a por pagar todas las facturas que cubrió',async db=>{
+ const f=await fac(db,900),g=await fac(db,100),id=await pagar(db,{a_favor:100,aplicaciones:[{factura_id:f,monto:900}]});
+ await aplicar(db,'pago',id,g,100);assert.equal((await estado(db,g)).e,'pagada');
+ await uno(db,'select anular_pago($1,$2)',[id,'Se registró dos veces']);
+ assert.equal((await estado(db,f)).e,'por_pagar');assert.equal((await estado(db,g)).e,'por_pagar');
+ assert.equal(await saldo(db,id),undefined);
+ assert.match((await uno(db,'select motivo_quitar m from saldo_aplicaciones')).m,/Pago anulado: Se registró/);
+});
+probar('saldo reconocido: no crea pago, se aplica, y no se anula mientras esté aplicado',async db=>{
+ const id=await recon(db),f=await fac(db,404.91,{metodo:'PPD'});
+ assert.equal((await uno(db,'select count(*)::int n from pagos')).n,1);
+ const a=await aplicar(db,'reconocido',id,f,400);
+ assert.equal((await uno(db,'select falta_complemento($1) x',[f])).x,true);
+ await assert.rejects(uno(db,'select anular_saldo_reconocido($1,$2)',[id,'Error de captura']),/quita/i);
+ await uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'Error de captura']);
+ await uno(db,'select anular_saldo_reconocido($1,$2)',[id,'Error de captura']);
+ assert.equal(await saldo(db,id),undefined);
+});
+probar('saldo reconocido: documento obligatorio y referencia sin repetir',async db=>{
+ await assert.rejects(recon(db,{documento:''}),/documento/);
+ await recon(db,{referencia:'NC-UNICA'});await assert.rejects(recon(db,{referencia:' nc-unica '}),/ya está registrada/);
+});
+probar('la factura con saldo aplicado no se cancela y su CFDI hereda el saldo',async db=>{
+ const id=await pagar(db),f=await fac(db,100);await aplicar(db,'pago',id,f,100);
+ await assert.rejects(uno(db,'select cancelar_factura($1,$2)',[f,'Prueba']),/saldo aplicado/);
+ const m=(await uno(db,`insert into facturas(origen,folio,tipo,fecha_emision,rfc_emisor,nombre_emisor,regimen_emisor,rfc_receptor,subtotal,total,proveedor_id,vence_el,cuenta_pl) values('manual','G-1','ingreso','2026-12-01','R','N','601','${E}',80,80,'${P}','2026-12-10','renta') returning id`)).id;
+ const a=await aplicar(db,'pago',id,m,80),cfdi=await fac(db,80);
+ await uno(db,'select sustituir_factura_manual($1,$2)',[cfdi,m]);
+ assert.equal((await uno(db,'select factura_id from saldo_aplicaciones where id=$1',[a])).factura_id,cfdi);
+ assert.equal((await estado(db,cfdi)).e,'pagada');
+});
+probar('inversiones: el saldo aplicado cuenta como pagado',async db=>{
+ const id=await pagar(db),f=await fac(db,116),pr=crypto.randomUUID();await db.query('update facturas set subtotal=100,iva=16 where id=$1',[f]);
+ await db.query(`insert into capex_asignaciones(factura_id,proyecto_id,categoria,monto) values($1,$2,'obra_civil',100)`,[f,pr]);
+ await aplicar(db,'pago',id,f,58);
+ assert.deepEqual(await uno(db,'select pagado,pagado_con_iva from capex_resumen where proyecto_id=$1',[pr]),{pagado:'50.00',pagado_con_iva:'58.00'});
+});
+probar('no se corrige la sucursal de una orden cuya factura tiene saldo aplicado',async db=>{
+ const id=await pagar(db),f=await fac(db,100),o=(await uno(db,`insert into ordenes_compra(folio,proveedor_id,rfc_receptor,estado) values('OC-X',$1,$2,'confirmada') returning id`,[P,E])).id;
+ await db.exec('create table orden_renglones(id uuid,orden_id uuid);create table recepciones_dodo(orden_renglon_id uuid);create table recepciones_app(id uuid,orden_renglon_id uuid,conciliada_en timestamptz)');
+ await aplicar(db,'pago',id,f,50);await db.query('insert into factura_ordenes values($1,$2)',[f,o]);
+ await assert.rejects(uno(db,'select corregir_sucursal_orden($1,$2,null,$3,$4)',[crypto.randomUUID(),o,S,'Sucursal equivocada']),/saldo a favor aplicado/);
+});
+probar('permisos: corporativo consulta y no escribe; nadie escribe directo',async db=>{
+ const id=await pagar(db);await ser(db,C);
+ await assert.rejects(pagar(db),/Corporativo/);await assert.rejects(recon(db),/Corporativo/);
+ await db.exec('set role authenticated');
+ assert.equal((await saldo(db,id)).disponible,'1000.00');
+ await assert.rejects(db.exec('delete from saldo_aplicaciones'),/permission denied/);
+ for(const f of ['registrar_pago_favor(uuid,date,numeric,text,text,text,text,jsonb,text,numeric)','validar_orden_anticipo(uuid,uuid,text)'])
+  assert.equal((await uno(db,`select has_function_privilege('authenticated','public.${f}','execute') x`)).x,false);
+});
