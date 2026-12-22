@@ -94,7 +94,7 @@ Cobros con tarjeta y de Rappi no son categorías: se emparejan con días de vent
 Reglas:
 
 - **Pago de factura:** se eligen facturas de **un proveedor** y de la **razón social de la cuenta**, con saldo. La suma debe
-  ser exactamente el cargo; se permiten abonos. Se elige un solo movimiento por pago.
+  ser exactamente el cargo; se permiten abonos. Cada pago corresponde a un solo movimiento. Si las facturas tienen cuentas distintas, el concepto de flujo es el de la que recibe más dinero, como hoy.
 - **Gasto sin factura:** `inversiones`, `insumos` y `regalias` se permiten y la frase previa aclara que no afectan el EBITDA.
   Si después llega el CFDI, se usa «Convertir con XML», que ya existe para documentos manuales.
 - **Comisión bancaria:** el cargo y su cargo «IVA de…» del mismo día se proponen juntos; se pueden separar. El
