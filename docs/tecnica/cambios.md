@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## 2026-12-22 · Banca por cuentas: emparejar y categorizar · migración `20261222120000_banca_categorizar.sql`
+
+Banca abre con sus cuentas; cada movimiento se empareja con algo ya registrado o se categoriza, y categorizar crea el pago o el gasto. Sustituye las pantallas Banregio y Conciliación, cuyas direcciones redirigen a la cuenta. Compras pide confirmar «Es otro pago» si Banca ya registró uno igual, el detalle del pago enlaza a su movimiento y el P&L no avisa duplicado entre comisiones creadas desde Banca. Detalle y activación en `docs/banca-conciliacion.md`.
+
 ## 2026-12-22 · Ventas: lo cobrado en el kiosco cuenta como tarjeta · sin migración
 
 Dodo IS reporta como pago en línea (`Online` en la API, `InternetAcquiring` en Datos brutos) lo que el kiosco cobra en la terminal NetPay. Del 1 al 21 dic 2026, en La Calma, los pedidos de kiosco en línea coincidieron por día y monto con los cobros de la terminal DODO PIZZA 2, salvo un cobro sin pedido. Eran $72,170.80 que inflaban «En línea», bajaban «Tarjeta» y calculaban la comisión de dLocal en lugar de la de NetPay. `pagoCobrado` (`lib/ventas/datosBrutos.ts`) los pasa a tarjeta en la sincronización y en la importación de Datos brutos. La app y el sitio siguen en línea; el efectivo no cambia.

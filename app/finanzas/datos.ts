@@ -93,7 +93,7 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     uuid:string|null;uuid_manual:string|null;rfc_receptor:string;total:number;tipo: "ingreso" | "egreso"; estado: string; subtotal: number; descuento: number; cuenta_pl: string | null; serie: string | null; folio: string | null;
     nombre_emisor: string; fecha_emision: string; cubre_desde: string; cubre_hasta: string; creado_en: string; origen: "cfdi" | "manual"; factura_conceptos: { id: number; descripcion: string; importe: number; cuenta_pl: string | null }[];
   };
-  const [facturasLeidas, cajaChica, cierres, arqueos, dias, desglose, ventasLeidas, catalogo, costos, datosRappi, pedidosEnCero, ordenesUber] = await Promise.all([
+  const [facturasLeidas, cajaChica, cierres, arqueos, dias, desglose, ventasLeidas, catalogo, costos, datosRappi, pedidosEnCero, ordenesUber, comisiones] = await Promise.all([
     desde > hasta ? Promise.resolve([] as FacturaPL[]) : leerTodo<FacturaPL>((d, h) => supabase.from("facturas")
       .select("id, sucursal_id, proveedor_id, uuid, uuid_manual, rfc_receptor, total, tipo, estado, subtotal, descuento, cuenta_pl, serie, folio, nombre_emisor, fecha_emision, cubre_desde, cubre_hasta, creado_en, origen, factura_conceptos(id, descripcion, importe, cuenta_pl)")
       .lte("cubre_desde", hasta).gte("cubre_hasta", desde).order("id").range(d, h).returns<FacturaPL[]>()),
@@ -121,7 +121,12 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
     leerTodo<PedidoVenta>((d, h) => supabase.from("pedidos").select("dodo_id, sucursal_id, fecha, hora, total, total_sin_descuento, promocion")
       .eq("total", 0).gt("total_sin_descuento", 0).gte("fecha", desde).lte("fecha", hasta).order("dodo_id").range(d, h).returns<PedidoVenta[]>()),
     cargarUberMontos(supabase,null,desde,hasta),
+    // Solo afinan el aviso de duplicados: si no se pueden leer, el P&L carga igual y el aviso sale como antes.
+    leerTodo<{ factura_creada_id: string }>((d, h) => supabase.from("banca_conciliaciones").select("factura_creada_id")
+      .eq("tipo", "comision_bancaria").is("anulada_en", null).order("id").range(d, h).returns<{ factura_creada_id: string }[]>())
+      .catch((e: unknown): { factura_creada_id: string }[] => { console.error("P&L: no se pudieron leer las comisiones de Banca.", e); return []; }),
   ]);
+  const comisionesBanca = new Set(comisiones.map((c) => c.factura_creada_id));
   // Pedidos regalados (cobrados en $0 con precio de lista): no son venta; el costo de sus piezas va a Marketing.
   const piezasEnCero: PiezaPedido[] = [];
   for (let i = 0; i < pedidosEnCero.length; i += 200) {
@@ -163,6 +168,8 @@ export async function datosPL(supabase: SupabaseClient, rango: Rango): Promise<D
   /** "Posible duplicado en Renta: …" — varios documentos vigentes del mismo proveedor y cuenta cubren el periodo. */
   const avisoDuplicados = (lista: typeof facturas) => documentosDuplicados(lista.map((x) => ({
     id: x.id, proveedorId: x.proveedor_id, proveedor: x.nombre_emisor, estado: x.estado, tipo: x.tipo, cuentas: partesFactura(x).map((p) => p.cuenta),
+    // Convertida con XML ya es el CFDI del banco: sí debe avisar junto a las demás.
+    comisionBanca: x.origen === "manual" && comisionesBanca.has(x.id),
     documento: `${x.origen === "manual" ? "gasto sin CFDI " : ""}${x.serie ? `${x.serie}-` : ""}${x.folio ?? x.uuid ?? x.uuid_manual ?? x.id.slice(0, 8)}`,
   }))).map((g) => `Posible duplicado en ${NOMBRE_CUENTA[g.cuenta as CuentaPl] ?? g.cuenta}: ${g.proveedor} tiene ${g.documentos.length} documentos vigentes que cubren este periodo (${g.documentos.join(", ")}). Revisa si una prefactura ya tiene su CFDI (sustitúyela) o si alguno corresponde a otro periodo.`);
   const vigente: Vigente = (clave, f) => valorVigente(params, clave, f);

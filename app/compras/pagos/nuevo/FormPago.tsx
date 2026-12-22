@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { BotonEnviar } from "@/components/BotonEnviar";
 import { fechaTexto, pesos } from "@/lib/formato";
 import { aplicacionesMarcadas, efectoAplicacion, formaInicial, type PorPagar } from "@/lib/compras/pagos";
 import { diaDePagoSugerido, esDiaDePago, NOMBRE_DIA } from "@/lib/compras/diasPago";
 import type { FormaPago } from "@/lib/compras/proveedores";
-import { registrarPago } from "../acciones";
+import { registrarPago, type EstadoPago } from "../acciones";
 
 export type FacturaParaPagar = PorPagar & { nombre: string; bloqueada: string | null; neto: number; pagado: number; metodo_pago: string | null };
 export type ReservaPago = { id: string; factura_id: string; pendiente: number; sucursal_id: string; sucursales: { nombre: string } | null };
@@ -27,6 +27,8 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   const [fecha, setFecha] = useState(hoy);
   const [paso, setPaso] = useState<"revisar" | "confirmar">("revisar");
   const [sucursalCash, setSucursalCash] = useState("");
+  const [estado, enviar] = useActionState<EstadoPago, FormData>(registrarPago, null);
+  const [otroPago, setOtroPago] = useState(false);
   const pagables = facturas.filter((f) => !f.bloqueada);
   const unDocumento = origen === "boveda_acumulado" || origen === "ventas" || origen === "boveda" || historico;
   const inicial = reserva ? reserva.factura_id : preseleccion;
@@ -54,9 +56,13 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   };
 
   return (
-    <form action={registrarPago} className="seccion formulario" onSubmit={(e) => {
+    <form action={enviar} className="seccion formulario" onSubmit={(e) => {
+      e.preventDefault();
       // Enter en el paso 1 no registra: hace lo mismo que «Revisar y confirmar». Solo se envía desde el paso 2.
-      if (paso !== "confirmar") { e.preventDefault(); if (!sinCuenta && !r.error && e.currentTarget.reportValidity()) { setPaso("confirmar"); window.scrollTo({ top: 0 }); } }
+      if (paso !== "confirmar") { if (!sinCuenta && !r.error && e.currentTarget.reportValidity()) { setPaso("confirmar"); window.scrollTo({ top: 0 }); } return; }
+      // Se envía a mano para que React no vacíe el formulario: si hay que confirmar «Es otro pago», lo capturado sigue ahí.
+      const fd = new FormData(e.currentTarget);
+      startTransition(() => enviar(fd));
     }}>
       <input type="hidden" name="proveedor_id" value={proveedorId} />
       <input type="hidden" name="empresa" value={empresa.rfc} />
@@ -68,6 +74,14 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
       {/* Contexto para recargar el formulario igual si el registro falla. */}
       {preseleccion && <input type="hidden" name="ctx_factura" value={preseleccion} />}
       {reservaInicial && <input type="hidden" name="ctx_reserva" value={reservaInicial} />}
+
+      {/* Fuera de los dos pasos: un campo inválido dentro del paso oculto bloquearía el envío sin decir por qué. */}
+      {estado?.pide === "otro_pago" && origen === "transferencia" && <div>
+        <p className="aviso aviso-error" role="alert">{estado.error}</p>
+        <label className="casilla"><input type="checkbox" name="otro_pago" value="si" checked={otroPago} onChange={(e) => setOtroPago(e.target.checked)} /> Es otro pago, distinto del que ya registró Banca</label>
+        <div className="campo"><label htmlFor="nota_otro_pago">¿Por qué es otro?</label>
+          <input id="nota_otro_pago" name="nota_otro_pago" required={otroPago} minLength={otroPago ? 5 : undefined} maxLength={500} placeholder="Ej. segunda entrega del mismo importe" /></div>
+      </div>}
 
       <div hidden={paso !== "revisar"} data-paso="revisar">
         <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>
