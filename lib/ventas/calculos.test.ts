@@ -119,7 +119,7 @@ test("compararConCierre marca lo que difiere más de $1 o de 0 pedidos", () => {
   assert.equal(por["IVA"].alerta, false);
   assert.equal(por["Pedidos"].diferencia, -1);
   assert.equal(por["Pedidos"].alerta, true);
-  assert.equal(por["En línea (app + Rappi)"].alerta, false);
+  assert.equal(por["En línea (app + Rappi + Uber)"].alerta, false);
 });
 
 test("compararConCierre: el IVA del cierre se calcula sin Rappi, como el de Dodo IS", () => {

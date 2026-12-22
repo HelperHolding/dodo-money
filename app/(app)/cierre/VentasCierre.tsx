@@ -14,12 +14,13 @@ export function VentasCierre({ dodo, error }: { dodo: VentasDodo | null; error: 
   const [tarjeta, setTarjeta] = useState("");
   const [app, setApp] = useState("");
   const [rappi, setRappi] = useState("");
+  const [uber, setUber] = useState("");
 
   const comparacion = compararVentas(
     { efectivo: efectivo === "" ? null : aNumero(efectivo), tarjeta: tarjeta === "" ? null : aNumero(tarjeta) },
     dodo,
   );
-  const total = redondear(aNumero(efectivo) + aNumero(tarjeta) + aNumero(app) + aNumero(rappi));
+  const total = redondear(aNumero(efectivo) + aNumero(tarjeta) + aNumero(app) + aNumero(rappi) + aNumero(uber));
   const iva = ivaDeVenta(total);
 
   const nota = (dif: number | null, monto: number) => (
@@ -55,6 +56,11 @@ export function VentasCierre({ dodo, error }: { dodo: VentasDodo | null; error: 
         <div className="campo">
           <label htmlFor="rappi">Rappi</label>
           <input id="rappi" name="rappi" type="number" inputMode="decimal" min="0" step="0.01" required value={rappi} onChange={(e) => setRappi(e.target.value)} />
+          <small className="dodo-nota">Sin Uber Eats: Dodo IS lo registra como Rappi.</small>
+        </div>
+        <div className="campo">
+          <label htmlFor="uber">Uber Eats</label>
+          <input id="uber" name="uber" type="number" inputMode="decimal" min="0" step="0.01" required value={uber} onChange={(e) => setUber(e.target.value)} />
         </div>
         <div className="campo">
           <label htmlFor="descuentos">Descuentos otorgados</label>
@@ -63,7 +69,7 @@ export function VentasCierre({ dodo, error }: { dodo: VentasDodo | null; error: 
         <div className="campo">
           <label htmlFor="transacciones">Transacciones</label>
           <input id="transacciones" name="transacciones" type="number" inputMode="numeric" min="0" step="1" required />
-          {dodo && <small className="dodo-nota">Dodo MX: {dodo.pedidos} pedidos sin Rappi</small>}
+          {dodo && <small className="dodo-nota">Dodo MX: {dodo.pedidos} pedidos sin Rappi ni Uber</small>}
         </div>
       </div>
       <p className="saldo-nota" aria-live="polite">Venta total {pesos(total)} · IVA {pesos(iva)} · Venta neta {pesos(redondear(total - iva))}</p>

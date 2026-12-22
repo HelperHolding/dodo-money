@@ -5,7 +5,7 @@ import { PREFIJO_EN_VIVO, esTurbo } from "@/lib/ventas/rappi";
 import { esComisionNetPay, esNetPay, type MovimientoBanco } from "@/lib/banca/conciliacion";
 import {
   armarCierreSemanal, atribuirNetPay, cambiosDesdeAprobacion, diasDeSemana, netpayCompletadoDespues,
-  type ArqueoDia, type CierreSemanal, type MovBancoNetPay, type MovNetPay, type OrdenRappi, type VentaDodoDia,
+  type ArqueoDia, type CierreSemanal, type MovBancoNetPay, type MovNetPay, type OrdenRappi, type OrdenUber, type VentaDodoDia,
 } from "@/lib/ventas/cierreSemanal";
 
 type Documento = NonNullable<MovBancoNetPay["documentos"]>[number];
@@ -33,7 +33,7 @@ async function leer<T>(que: string, pagina: Parameters<typeof leerTodo<T>>[0]): 
 }
 
 type FilaArqueo = {
-  id: string; momento: ArqueoDia["momento"]; ventas_efectivo: number; diferencia: number; tarjeta_real: number | null; rappi_real: number | null;
+  id: string; momento: ArqueoDia["momento"]; ventas_efectivo: number; diferencia: number; tarjeta_real: number | null; rappi_real: number | null; uber_real: number | null;
   creado_en: string; anulado_en: string | null; turnos: { sucursal_id: string; fecha: string; tipo: ArqueoDia["turno"] };
 };
 type FilaMov = {
@@ -60,9 +60,9 @@ export async function cargarCierreSemanal(db: SupabaseClient, sucursal: string, 
   // ventas de esta semana pueden llegar después: se leen hasta tres semanas para encontrarlos por su conciliación.
   const desdeBanco = sumarDias(lunes, 1), hastaBanco = sumarDias(lunes, 21);
 
-  const [arqueos, dodo, rappi, rappiDias, propias, principal, aprobada] = await Promise.all([
+  const [arqueos, dodo, rappi, rappiDias, uber, propias, principal, aprobada] = await Promise.all([
     leer<FilaArqueo>("los arqueos", (a, b) => db.from("arqueos")
-      .select("id, momento, ventas_efectivo, diferencia, tarjeta_real, rappi_real, creado_en, anulado_en, turnos!inner(sucursal_id, fecha, tipo)")
+      .select("id, momento, ventas_efectivo, diferencia, tarjeta_real, rappi_real, uber_real, creado_en, anulado_en, turnos!inner(sucursal_id, fecha, tipo)")
       .eq("turnos.sucursal_id", sucursal).gte("turnos.fecha", lunes).lte("turnos.fecha", domingo)
       .order("id").range(a, b).returns<FilaArqueo[]>()),
     leer<VentaDodoDia>("las ventas de Dodo IS", (a, b) => db.from("ventas_dia").select("fecha, efectivo")
@@ -76,6 +76,9 @@ export async function cargarCierreSemanal(db: SupabaseClient, sucursal: string, 
     leer<{ fecha: string; rappi_id: string }>("los días con órdenes de Rappi", (a, b) => db.from("rappi_ordenes")
       .select("fecha, rappi_id").eq("sucursal_id", sucursal).like("archivo", `${PREFIJO_EN_VIVO}%`)
       .gte("fecha", lunes).lte("fecha", domingo).order("rappi_id").range(a, b).returns<{ fecha: string; rappi_id: string }[]>()),
+    // Uber Eats: pedidos finalizados del portal. Como en Rappi, no se filtra `sumar`.
+    leer<OrdenUber>("los pedidos de Uber Eats", (a, b) => db.from("uber_ordenes").select("uber_id, fecha, subtotal")
+      .eq("sucursal_id", sucursal).eq("estado", "Finalizado").gte("fecha", lunes).lte("fecha", domingo).order("uber_id").range(a, b).returns<OrdenUber[]>()),
     db.from("razon_social_sucursales").select("rfc").eq("sucursal_id", sucursal).returns<{ rfc: string }[]>(),
     db.from("razones_sociales").select("rfc").eq("principal", true).maybeSingle<{ rfc: string }>(),
     db.from("cierres_semanales").select("id, totales, nota, aprobado_por, aprobado_en").eq("sucursal_id", sucursal).eq("semana", lunes)
@@ -162,11 +165,12 @@ export async function cargarCierreSemanal(db: SupabaseClient, sucursal: string, 
     fecha: a.turnos.fecha, turno: a.turnos.tipo, momento: a.momento,
     ventas_efectivo: Number(a.ventas_efectivo), diferencia: Number(a.diferencia),
     tarjeta_real: a.tarjeta_real === null ? null : Number(a.tarjeta_real), rappi_real: a.rappi_real === null ? null : Number(a.rappi_real),
+    uber_real: a.uber_real === null ? null : Number(a.uber_real),
     creado_en: a.creado_en, anulado: !!a.anulado_en,
   }));
   const ordenes: OrdenRappi[] = rappi.map((o) => ({ fecha: o.fecha, turbo: esTurbo(o), subtotal: Number(o.subtotal_restaurante) }));
   const cierre = armarCierreSemanal(lunes, {
-    arqueos: arqueosDia, rappi: ordenes, dodo: dodo.map((v) => ({ fecha: v.fecha, efectivo: Number(v.efectivo) })), netpay, ultimoMovimiento,
+    arqueos: arqueosDia, rappi: ordenes, uber: uber.map((o) => ({ fecha: o.fecha, subtotal: Number(o.subtotal) })), dodo: dodo.map((v) => ({ fecha: v.fecha, efectivo: Number(v.efectivo) })), netpay, ultimoMovimiento,
     diasConPortal: [...new Set(rappiDias.map((o) => o.fecha))],
   });
 

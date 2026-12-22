@@ -31,7 +31,7 @@ function Tabla({ c }: { c: CierreSemanal }) {
     <div className="tabla-contenedor">
       <table className="akton-tabla tabla-tarjetas cierre-tabla">
         <thead>
-          <tr><th scope="col">Día</th><th scope="col">Efectivo</th><th scope="col">Tarjeta</th><th scope="col">Rappi</th><th scope="col">Rappi Turbo</th><th scope="col">Total</th></tr>
+          <tr><th scope="col">Día</th><th scope="col">Efectivo</th><th scope="col">Tarjeta</th><th scope="col">Rappi</th><th scope="col">Rappi Turbo</th><th scope="col">Uber Eats</th><th scope="col">Total</th></tr>
         </thead>
         <tbody>
           {c.dias.map((d) => (
@@ -42,9 +42,10 @@ function Tabla({ c }: { c: CierreSemanal }) {
               </td>
               <td data-label="Tarjeta" className="monto">{d.sinArqueos ? <span className="cierre-aviso">Sin arqueos</span> : pesos(d.tarjeta)}</td>
               <td data-label="Rappi" className="monto">
-                <span className="celda-pila">{d.sinPortal ? <span className="cierre-aviso">Sin datos del portal</span> : pesos(d.rappi)}<Dif valor={d.difRappi} contra="arqueo (con Turbo)" /></span>
+                <span className="celda-pila">{d.sinPortal ? <span className="cierre-aviso">Sin datos del portal</span> : pesos(d.rappi)}<Dif valor={d.difRappi} contra="arqueo (con Turbo y Uber)" /></span>
               </td>
               <td data-label="Rappi Turbo" className="monto">{d.sinPortal ? "—" : pesos(d.turbo)}</td>
+              <td data-label="Uber Eats" className="monto">{pesos(d.uber)}</td>
               <td data-label="Total" className="monto"><strong>{pesos(d.total)}</strong></td>
             </tr>
           ))}
@@ -55,9 +56,10 @@ function Tabla({ c }: { c: CierreSemanal }) {
             </td>
             <td data-label="Tarjeta" className="monto">{pesos(c.semana.tarjeta)}</td>
             <td data-label="Rappi" className="monto">
-              <span className="celda-pila">{pesos(c.semana.rappi)}{!conHuecosRa && <Dif valor={c.semana.difRappi} contra="arqueo (con Turbo)" />}</span>
+              <span className="celda-pila">{pesos(c.semana.rappi)}{!conHuecosRa && <Dif valor={c.semana.difRappi} contra="arqueo (con Turbo y Uber)" />}</span>
             </td>
             <td data-label="Rappi Turbo" className="monto">{pesos(c.semana.turbo)}</td>
+            <td data-label="Uber Eats" className="monto">{pesos(c.semana.uber)}</td>
             <td data-label="Total" className="monto">{pesos(c.semana.total)}</td>
           </tr>
         </tbody>
@@ -127,7 +129,7 @@ export default async function CierreSemanalPagina({ searchParams }: { searchPara
     <div className="cierre-semanal">
       <EncabezadoPagina
         titulo={<>Cierre semanal · {suc.nombre} · {rango}</>}
-        descripcion="Venta por canal de cada día: efectivo y tarjeta de los arqueos, Rappi del portal de aliados. Debajo de cada cifra, la diferencia contra su referencia cuando pasa de $1."
+        descripcion="Venta por canal de cada día: efectivo y tarjeta de los arqueos, Rappi y Uber Eats de sus portales. Debajo de cada cifra, la diferencia contra su referencia cuando pasa de $1."
         acciones={<Imprimir />}
       />
       <Aviso ok={q.ok} error={q.error} />
@@ -159,7 +161,7 @@ export default async function CierreSemanalPagina({ searchParams }: { searchPara
 
       <section className="akton-tabla-marco">
         <h2 className="akton-titulo">Venta por día</h2>
-        <p className="akton-subtitulo">Efectivo = ventas en efectivo + diferencia del arqueo de cada turno · Rappi sin Turbo y Turbo, pedidos finalizados del portal.</p>
+        <p className="akton-subtitulo">Efectivo = ventas en efectivo + diferencia del arqueo de cada turno · Rappi sin Turbo, Turbo y Uber Eats, pedidos finalizados de cada portal.</p>
         <Tabla c={cierre} />
       </section>
 
@@ -182,7 +184,8 @@ export default async function CierreSemanalPagina({ searchParams }: { searchPara
 
       <ConInfo titulo="Cierre semanal" etiqueta="Cómo se calcula">
         Para cada turno se toma el arqueo que cierra su venta (traspaso del matutino, cierre del vespertino) sin contar los anulados.
-        Rappi y Turbo salen de las órdenes finalizadas del portal; la diferencia de Rappi compara ambos contra lo capturado en el arqueo, que no separa Turbo.
+        Rappi y Turbo salen de las órdenes finalizadas del portal; Uber Eats, de los pedidos finalizados de su portal.
+        Dodo IS registra Uber como Rappi: por eso la diferencia compara Rappi, Turbo y Uber juntos contra lo capturado en el arqueo.
         «Sin datos del portal» significa que ese día no hay ninguna orden importada para la sucursal.
       </ConInfo>
     </div>
