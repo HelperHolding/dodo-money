@@ -1,12 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { leerTodo } from "@/lib/ventas/paginar";
-import { sugerirConciliaciones, type LoteRappi, type MovimientoBanco, type PagoCandidato, type Sugerencia, type VentaTarjeta } from "@/lib/banca/conciliacion";
-import type { CuentaPl } from "@/lib/finanzas/cuentas";
+import { COLS_APLICACIONES, cuentaDePago, sugerirConciliaciones, type AplicacionPago, type LoteRappi, type MovimientoBanco, type PagoCandidato, type Sugerencia, type VentaTarjeta } from "@/lib/banca/conciliacion";
 
 const sumarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const trozos = <T,>(xs: readonly T[], n = 200) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 type Fila = { id: string; fecha: string; fila_origen: number; descripcion: string; referencia: string; cargo: number; abono: number };
-type PagoFila = { id: string; fecha: string; monto: number; rfc_pagador: string | null; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: { monto: number; facturas: { cuenta_pl: CuentaPl | null } | null }[] };
+type PagoFila = { id: string; fecha: string; monto: number; rfc_pagador: string | null; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: AplicacionPago[] };
 type VentaFila = VentaTarjeta & { sucursal_id: string };
 const aMovimiento = (m: Fila): MovimientoBanco => ({ id: m.id, fecha: m.fecha, fila: m.fila_origen, descripcion: m.descripcion, referencia: m.referencia ?? "", cargo: Number(m.cargo), abono: Number(m.abono) });
 
@@ -28,7 +27,7 @@ export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string;
     sucursales.length ? leerTodo<VentaFila>((a, b) => db.from("ventas_dia").select("id,fecha,tarjeta,sucursal_id").in("sucursal_id", sucursales).gt("tarjeta", 0)
       .gte("fecha", sumarDias(desde, -7)).lte("fecha", hasta).order("fecha").order("id").range(a, b).returns<VentaFila[]>()) : Promise.resolve([] as VentaFila[]),
     leerTodo<PagoFila>((a, b) =>
-      db.from("pagos").select("id,fecha,monto,rfc_pagador,proveedores(razon_social,nombre_comercial,clabe),pago_aplicaciones(monto,facturas(cuenta_pl))").is("anulado_en", null).eq("forma", "transferencia")
+      db.from("pagos").select(`id,fecha,monto,rfc_pagador,proveedores(razon_social,nombre_comercial,clabe),${COLS_APLICACIONES}`).is("anulado_en", null).eq("forma", "transferencia")
         .gte("fecha", sumarDias(desde, -30)).lte("fecha", sumarDias(hasta, 30)).order("fecha").order("id").range(a, b)
         .returns<PagoFila[]>()),
   ]);
@@ -53,7 +52,7 @@ export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string;
   // Los pagos antiguos sin razón social identificada también se ofrecen; los de otra empresa, no.
   const pagos: PagoCandidato[] = pagosRaw.filter((p) => !pagosUsados.has(p.id) && (!p.rfc_pagador || p.rfc_pagador === cuenta.rfc)).map((p) => ({
     id: p.id, fecha: p.fecha, monto: Number(p.monto), clabe: p.proveedores?.clabe ?? null, proveedor: p.proveedores?.nombre_comercial || p.proveedores?.razon_social || "Proveedor",
-    cuenta: [...p.pago_aplicaciones].sort((a, b) => Number(b.monto) - Number(a.monto))[0]?.facturas?.cuenta_pl ?? null,
+    cuenta: cuentaDePago(p.pago_aplicaciones),
   }));
   const pendientes = pend.map(aMovimiento);
   const ventas = ventasRaw.filter((v) => !ventasUsadas.has(v.id)).map((v) => ({ ...v, tarjeta: Number(v.tarjeta) }));

@@ -16,7 +16,7 @@ export function proveedoresPara<P extends { id: string; activo: boolean }>(categ
 
 type Grupo<M> = { movimientos: readonly M[]; elegido: string; sugerencia: { documentos: readonly unknown[]; movimientoIva?: string } | null };
 /** Movimientos que se registran y si la persona puede juntar el grupo sugerido o separarlo. */
-export function movimientosDe<M extends { id: string }>({ movimientos, elegido, sugerencia, modo, categoria, juntos }: Grupo<M> & { modo: "emparejar" | "categorizar"; categoria: Categoria; juntos: boolean }) {
+export function movimientosDe<M extends { id: string }>({ movimientos, elegido, sugerencia, modo, categoria, juntos }: Grupo<M> & { modo: "emparejar" | "categorizar"; categoria: Categoria | ""; juntos: boolean }) {
   const uno = movimientos.filter((m) => m.id === elegido);
   if (movimientos.length < 2) return { movimientos: [...movimientos], puedeJuntar: false };
   // Un depósito con sus comisiones se empareja completo; al categorizar, cada movimiento va por su lado.
@@ -36,7 +36,7 @@ export type Confirmacion = "otro_pago" | "no_es_factura";
 export type Confirmaciones = { huella: string; respuesta: object | null; pedidas: Confirmacion[]; marcadas: Confirmacion[]; /** Los datos cambiaron después de la advertencia. */ vencida: boolean };
 export const SIN_CONFIRMACIONES: Confirmaciones = { huella: "", respuesta: null, pedidas: [], marcadas: [], vencida: false };
 /** Lo que la base compara antes de advertir. Si cambia, las confirmaciones ya no valen. */
-export const huellaDe = (d: { categoria: Categoria; proveedor: string; movimientos: readonly string[]; aplicaciones: readonly (readonly [string, number | null])[] }) =>
+export const huellaDe = (d: { categoria: Categoria | ""; proveedor: string; movimientos: readonly string[]; aplicaciones: readonly (readonly [string, number | null])[] }) =>
   JSON.stringify([d.categoria, d.proveedor, d.movimientos, d.aplicaciones]);
 
 /** Suma la confirmación que pide la última respuesta y borra todas si cambian los datos. Devuelve el mismo objeto si nada cambió. */

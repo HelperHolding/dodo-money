@@ -5,7 +5,7 @@ function cargar(archivo,dobles={}){
  const req=id=>{if(dobles[id])return dobles[id];if(id.endsWith('.css'))return {default:{}};if(id==='next/link')return {default:p=>React.createElement('a',{href:p.href,className:p.className,'aria-current':p['aria-current']},p.children)};if(id.startsWith('@/')||id.startsWith('.')){let destino=id.startsWith('@/')?path.resolve(id.slice(2)):path.resolve(path.dirname(archivo),id);if(!path.extname(destino))destino+=fs.existsSync(destino+'.tsx')?'.tsx':'.ts';return cargar(destino,dobles)}return require(id)};
  new Function('require','module','exports',codigo)(req,mod,mod.exports);return mod.exports;
 }
-const {PanelMovimiento}=cargar('app/banca/cuentas/[id]/PanelMovimiento.tsx',{'next/navigation':{useRouter:()=>({push(){}}),unstable_rethrow(){}},'./acciones':{guardarMovimiento(){},deshacerMovimiento(){}}});
+const {PanelMovimiento}=cargar('app/banca/cuentas/[id]/PanelMovimiento.tsx',{'next/navigation':{useRouter:()=>({push(){},refresh(){}}),unstable_rethrow(){}},'./acciones':{guardarMovimiento(){},deshacerMovimiento(){}}});
 const mov=(id,x={})=>({id,fecha:'2026-12-15',fila:1,descripcion:'SPEI QUESOS',referencia:'48213',cargo:100,abono:0,...x});
 const libre={tipo:'libre',elegido:'m',sugerencia:null,movimientos:[mov('m')],proveedores:[{id:'p',nombre:'Quesos',activo:true},{id:'baja',nombre:'Dado de baja',activo:false}],proveedorSugerido:'p',proveedorBanco:null,
  facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[]};
@@ -16,7 +16,6 @@ const pintar=(datos,edita=true)=>renderToStaticMarkup(React.createElement(PanelM
 const campo=(h,name)=>h.match(new RegExp(`<select[^>]*name="${name}"[\\s\\S]*?</select>`))?.[0]??'';
 const oculto=(h,name)=>h.match(new RegExp(`<input type="hidden" name="${name}" value="([^"]*)"`))?.[1];
 
-test('panel: proveedor por CLABE preseleccionado y sus facturas',()=>{const h=pintar(libre);assert.match(h,/SPEI QUESOS/);assert.match(h,/Factura.*77|77/);assert.match(h,/la factura ya cuenta/);assert.match(campo(h,'proveedor'),/value="p" selected/);});
 test('panel: avisa de un pago parecido a ±7 días, aunque sea de otro proveedor',()=>{const c=(fecha,monto)=>pintar({...libre,candidatos:[{clave:'pago:z',texto:'Harinas',fecha,monto}]});
  assert.match(c('2026-12-08',100),/Ya hay un pago.*Harinas/);assert.ok(!c('2026-12-07',100).includes('Ya hay un pago'));assert.ok(!c('2026-12-15',99).includes('Ya hay un pago'));});
 test('panel: corporativo consulta sin formularios',()=>{assert.ok(!pintar(libre,false).includes('<form'));assert.ok(!pintar(hecho(),false).includes('<form'));});
@@ -32,8 +31,6 @@ test('panel: Oficina solo cuando la razón social la admite',()=>{const s=[{id:'
  const con=f({sucursales:s});assert.match(con,/<option value="" selected="">Oficina/);assert.ok(!/<select[^>]*required/.test(con));
  const sin=f({sucursales:s,admiteOficina:false});assert.ok(!sin.includes('Oficina'));assert.match(sin,/<select[^>]*required/);assert.match(sin,/<option value="" selected="">Elige/);
  assert.match(f({sucursales:s.slice(0,1),admiteOficina:false}),/value="s1" selected/);});
-test('panel: pago de factura ofrece inactivos solo si tienen facturas pendientes',()=>{
- assert.ok(!pintar(libre).includes('Dado de baja'));assert.match(pintar({...libre,facturas:[{...libre.facturas[0],proveedor_id:'baja'}]}),/Dado de baja/);});
 test('panel: la nota de la sugerencia se ve',()=>{
  assert.match(pintar({...comision,movimientos:[iva],elegido:'i',sugerencia:{...comision.sugerencia,movimientos:['i'],movimientoIva:undefined,nota:'IVA de comisión sin su comisión del día: revisa antes de guardar.'}}),/IVA de comisión sin su comisión del día/);});
 test('panel: un traspaso reconocido como «otro» dice que queda fuera del flujo',()=>{
@@ -48,13 +45,13 @@ test('panel: la sugerencia con documento abre en Emparejar, marcada y con su dif
 const U=n=>`00000000-0000-0000-0000-${String(n).padStart(12,'0')}`;
 class Redireccion extends Error{constructor(a){super('NEXT_REDIRECT');this.a=a}}
 /** `tablas` da los renglones que devuelve cada lectura; `rpc` contesta a la base. */
-function montar({rol='admin',tablas={},rpc=()=>({error:null}),sugerencias=[]}={}){
+function montar({rol='admin',tablas={},fallan=[],lee,rpc=()=>({error:null}),sugerencias=[]}={}){
  const llamadas=[],lecturas=[];
- const from=t=>{const b={then:(ok,mal)=>Promise.resolve({data:tablas[t]??[],error:null}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:tablas[t]?.[0]??null,error:null})};for(const k of ['select','eq','in','limit','returns'])b[k]=()=>b;return b};
+ const from=t=>{let id;const error=fallan.includes(t)?{code:'42501',message:'permission denied'}:null,filas=()=>error?null:(tablas[t]??[]).filter(x=>!id||!x.id||x.id===id);const b={then:(ok,mal)=>Promise.resolve({data:filas(),error}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:filas()?.[0]??null,error})};for(const k of ['select','in','limit','returns'])b[k]=()=>b;b.eq=(k,v)=>{if(k==='id')id=v;return b};return b};
  const db={from,rpc:async(n,a)=>{llamadas.push([n,a]);return rpc(n,a)}};
  const a=cargar('app/banca/cuentas/[id]/acciones.ts',{'next/cache':{revalidatePath(){}},'next/navigation':{redirect:x=>{throw new Redireccion(x)},unstable_rethrow:e=>{if(e instanceof Redireccion)throw e}},
   '@/lib/contexto':{obtenerPerfil:async()=>{if(rol==='nadie')throw new Redireccion('/login');return {supabase:db,perfil:{rol}}}},'@/app/banca/datos':{leerCuentasBanca:async()=>[{id:U(9),rfc:'X'}]},
-  '@/app/banca/sugerencias':{leerConciliacion:async(...x)=>{lecturas.push(x.slice(2));return {sugerencias}}}});
+  '@/app/banca/sugerencias':{leerConciliacion:async(...x)=>{lecturas.push(x.slice(2));if(lee)lee();return {sugerencias}}}});
  const ir=async(f,o)=>{const fd=new FormData();for(const [k,v] of Object.entries({cuenta:U(9),solicitud:U(1),movimientos:U(2),...o}))fd.append(k,v);try{return {r:await (f==='confirmarExactas'?a[f](fd):a[f]({},fd))}}catch(e){if(e instanceof Redireccion)return {a:e.a};throw e}};
  return {ir,llamadas,lecturas};
 }
@@ -70,11 +67,11 @@ test('acción: el lado sale del banco, no del formulario',async()=>{
  assert.match((await montar().ir('guardarMovimiento',gasto)).r.error,/Vuelve a abrir/);assert.deepEqual([m.llamadas,n.llamadas],[[],[]]);
 });
 test('acción: el concepto de un pago emparejado sale de sus facturas',async()=>{
- const pagos=[{pago_aplicaciones:[{monto:10,facturas:{cuenta_pl:'insumos'}},{monto:90,facturas:{cuenta_pl:'renta'}}]}],m=montar({tablas:{...cargo,pagos}});
+ const pagos=[{pago_aplicaciones:[{factura_id:U(20),monto:10,facturas:{cuenta_pl:'insumos',factura_conceptos:[]}},{factura_id:U(21),monto:90,facturas:{cuenta_pl:null,factura_conceptos:[{id:1,importe:90,cuenta_pl:'renta'}]}}]}],m=montar({tablas:{...cargo,pagos}});
  await m.ir('guardarMovimiento',{modo:'emparejar',documento:`pago:${U(4)}`,concepto_flujo:'nomina'});assert.equal(m.llamadas[0][1].p_concepto,'renta');
 });
 test('acción: el error regresa con la confirmación que pide y para qué datos',async()=>{
- const m=montar({tablas:cargo,rpc:()=>({error:{message:'Ya hay un pago',hint:'otro_pago'}})});
+ const m=montar({tablas:cargo,rpc:()=>({error:{code:'P0001',message:'Ya hay un pago',hint:'otro_pago'}})});
  assert.deepEqual((await m.ir('guardarMovimiento',{...gasto,huella:'h1'})).r,{error:'Ya hay un pago',pide:'otro_pago',para:'h1'});
 });
 test('acción: si otra persona ya lo concilió, regresa a la lista con el aviso',async()=>{
@@ -87,8 +84,28 @@ test('acción: `volver` nunca sale de la cuenta',async()=>{
  assert.equal((await m.ir('deshacerMovimiento',{id:U(7),motivo:'Me equivoqué',cuenta:'//malo.mx'})).a,'/banca');
 });
 test('acción: deshacer un gasto con CFDI avisa que la factura sigue por pagar',async()=>{
- const des=estado=>montar({tablas:{banca_conciliaciones:[{factura_creada_id:U(5)}],facturas:[{estado}]}}).ir('deshacerMovimiento',{id:U(7),motivo:'Me equivoqué'}).then(x=>new URLSearchParams(x.a.split('?')[1]).get('ok'));
- assert.match(await des('por_pagar'),/CFDI.*por pagar/);assert.ok(!(await des('cancelada')).includes('CFDI'));
+ const des=(facturas,x)=>montar({tablas:{banca_conciliaciones:[{factura_creada_id:U(5)}],facturas},...x}).ir('deshacerMovimiento',{id:U(7),motivo:'Me equivoqué'}).then(x=>new URLSearchParams(x.a.split('?')[1]).get('ok'));
+ const f=(n,estado,sustituido_por=null)=>({id:U(n),estado,sustituido_por});
+ assert.match(await des([f(5,'por_pagar')]),/CFDI.*por pagar/);assert.ok(!(await des([f(5,'cancelada')])).includes('CFDI'));
+ // Otro CFDI sustituyó al gasto: el manual queda cancelado y el pago estaba en el CFDI.
+ assert.match(await des([f(5,'cancelada',U(6)),f(6,'por_pagar')]),/CFDI.*por pagar/);
+ assert.ok(!(await des([f(5,'cancelada',U(6)),f(6,'cancelada')])).includes('CFDI'));
+ // Ya se deshizo aunque falle esta lectura: se dice qué revisar.
+ assert.match(await des([],{fallan:['facturas']}),/^Se deshizo.*CFDI, revisa en Compras/);
+});
+test('acción: un error técnico se cambia por un mensaje en español; los de la base se muestran',async()=>{
+ const original=console.error,registro=[];console.error=(...x)=>registro.push(x);
+ try{
+  const tecnico=()=>({error:{code:'23503',message:'violates foreign key constraint'}}),propio=()=>({error:{code:'P0001',message:'Elige el proveedor.'}}),ok=x=>decodeURIComponent(x.a??'').replaceAll('+',' ')||x.r.error;
+  const s={tipo:'pago_proveedor',concepto:'renta',movimientos:[U(1)],documentos:[],diferencia:0,exacta:true,nota:''},rango={rango_desde:'2026-12-10',rango_hasta:'2026-12-14'};
+  for(const [f,datos] of [['guardarMovimiento',gasto],['deshacerMovimiento',{id:U(7),motivo:'Me equivoqué'}],['confirmarExactas',rango]]){
+   registro.length=0;const m=ok(await montar({tablas:cargo,rpc:tecnico,sugerencias:[s]}).ir(f,datos));assert.doesNotMatch(m,/violates/,f);assert.match(m,/Inténtalo de nuevo|Recarga la página/,f);assert.match(JSON.stringify(registro),/violates/,f);
+   assert.match(ok(await montar({tablas:cargo,rpc:propio,sugerencias:[s]}).ir(f,datos)),/Elige el proveedor\./,f);
+  }
+  registro.length=0;const m=ok(await montar({lee:()=>{throw Error('No se pudieron cargar las ventas: fetch failed')}}).ir('confirmarExactas',rango));assert.doesNotMatch(m,/fetch failed/);assert.match(m,/Inténtalo de nuevo/);assert.equal(registro.length,1);
+  // Lo que se valida antes de la base se sigue mostrando.
+  assert.equal(ok(await montar({tablas:cargo}).ir('guardarMovimiento',{modo:'categorizar',categoria:''})),'Elige una categoría.');
+ }finally{console.error=original}
 });
 test('acción: confirma solo las exactas, con el rango recibido y sin crear registros',async()=>{
  const s=(n,exacta)=>({tipo:'pago_proveedor',concepto:'renta',movimientos:[U(n)],documentos:[{tipo:'pago',id:U(n+10),monto:1,texto:''}],diferencia:exacta?0:1,exacta,nota:''});

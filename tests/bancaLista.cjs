@@ -70,6 +70,11 @@ test('sugerencias: no ofrece pagos de otra razón social; los que no la tienen s
  const d=await leerConciliacion(simular(base([mov(1)],{pagos:[pago(11),pago(12,{rfc_pagador:null}),pago(13,{rfc_pagador:'BBB010101BB1'})]})).db,CTA,'2026-12-15','2026-12-15');
  assert.deepEqual(d.pagos.map(p=>p.id),[id(11),id(12)]);
 });
+test('sugerencias: el concepto de un pago sale de la cuenta de su renglón, no solo del encabezado',async()=>{
+ const aplicaciones=[{factura_id:id(20),monto:10,facturas:{cuenta_pl:null,factura_conceptos:[{id:1,importe:1000,cuenta_pl:'renta'}]}}];
+ const s=simular(base([mov(1,{descripcion:`SPEI. BANCO. ${CLABE}. Quesos`})],{pagos:[pago(11,{pago_aplicaciones:aplicaciones})]})),d=await leerConciliacion(s.db,CTA,'2026-12-15','2026-12-15');
+ assert.equal(d.sugerencias[0].concepto,'renta');assert.match(s.consultas.find(c=>c.tabla==='pagos').cols,/factura_id.*factura_conceptos\(id,importe,cuenta_pl\)/);
+});
 test('sugerencias: una venta, un pago o un lote ya emparejados no se ofrecen, sin leer las conciliaciones',async()=>{
  const dep=mov(1,{descripcion:'NET PAY',cargo:0,abono:100}),spei=mov(2,{descripcion:`SPEI. BANCO. ${CLABE}. Quesos`}),usado=x=>({activa:true,ventas_dia_id:null,pago_id:null,lote:null,...x});
  const venta=n=>({id:id(n),sucursal_id:id(802),fecha:'2026-12-14',tarjeta:100}),lotes=[{id:id(650),rfc:CTA.rfc,reporte:{movimientos:[{lote:'L1',neto:50},{lote:'L2',neto:60}]}}];

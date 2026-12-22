@@ -25,6 +25,8 @@
 .opciones li { padding: 8px 0; display: grid; gap: 6px; }
 .opciones label { display: flex; gap: 8px; align-items: baseline; min-height: 32px; }
 .opciones label span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.detalle { justify-self: start; font-size: .85rem; padding-block: 4px; }
+.ayuda { display: grid; justify-items: start; gap: 8px; }
 .previa { background: var(--papel-2); border-radius: 8px; padding: 10px 12px; margin: 0; }
 @media (max-width: 900px) {
   .columnas[data-panel] { grid-template-columns: minmax(0, 1fr); }

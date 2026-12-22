@@ -23,6 +23,9 @@ test("una categoría del otro lado o un concepto inventado se rechaza", () => {
   assert.throws(() => armarSolicitud(fd({ modo: "categorizar", categoria: "gasto", lado: "abono" })), /categoría/);
   assert.throws(() => armarSolicitud(fd({ modo: "categorizar", categoria: "otro", nota: "abc", concepto_flujo: "x" })), /concepto/);
 });
+test("sin categoría no se guarda, en ningún lado", () => {
+  for (const lado of ["cargo", "abono"]) assert.throws(() => armarSolicitud(fd({ modo: "categorizar", categoria: "", lado })), /^Error.*: Elige una categoría\.$/);
+});
 test("emparejar: un solo tipo de documento", () => {
   assert.throws(() => armarSolicitud(fd({ modo: "emparejar" })), /Elige/);
   assert.throws(() => armarSolicitud(fd({ modo: "emparejar", lado: "abono" }, [`venta_dia:${U}6`, `rappi_lote:${U}7:12345`])), /mismo tipo/);
