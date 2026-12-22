@@ -68,7 +68,8 @@ export function GraficaAnios({ titulo, eje, serie, inicial }: {
             ))}
           </div>
           <div className="grafica-anios-rotulos" aria-hidden="true">
-            {grupos.map((g) => <span key={g.clave}>{g.rotulo}</span>)}
+            {/* Con muchas columnas (las semanas), un rótulo sí y uno no para que los números no se encimen. */}
+            {grupos.map((g, i) => <span key={g.clave}>{grupos.length <= 30 || i % 2 === 0 ? g.rotulo : ""}</span>)}
           </div>
         </div>
       </div>
