@@ -140,13 +140,24 @@ export function sugerirConciliaciones(movs: readonly MovimientoBanco[], docs: Do
     });
   }
 
-  // 5a. Comisión bancaria con su IVA: mismo día y mismo concepto. Cada IVA se usa una vez.
-  const conceptoIva = (m: MovimientoBanco) => m.descripcion.match(/^\*?IVA de (Com\..*)$/i)?.[1].trim().toLowerCase() ?? null;
-  const esComisionBanco = (m: MovimientoBanco) => m.cargo > 0 && (/^\*?Com\./i.test(m.descripcion) || /Comisi[oó]n Administraci[oó]n/i.test(textoDe(m)));
+  // 5a. Comisión bancaria con su IVA: mismo día, mismo concepto e IVA del 16 %. Cada IVA se usa una vez.
+  const normal = (s: string) => s.replace(/^\*/, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const nombraComision = (descripcion: string, m: MovimientoBanco) => /^\*?Com\./i.test(descripcion) || /Comisi[oó]n Administraci[oó]n/i.test(`${descripcion} ${m.referencia}`);
+  const conceptoIva = (m: MovimientoBanco) => {
+    const resto = m.descripcion.match(/^\*?IVA de (.+)$/i)?.[1];
+    return resto && nombraComision(resto, m) ? normal(resto) : null;
+  };
+  const esComisionBanco = (m: MovimientoBanco) => m.cargo > 0 && !conceptoIva(m) && nombraComision(m.descripcion, m);
+  const centavos = (n: number) => Math.round(n * 100);
+  const esSuIva = (com: MovimientoBanco, iva: MovimientoBanco) => {
+    const suyo = conceptoIva(iva), propio = normal(com.descripcion);
+    // Banregio recorta a ~60 caracteres y la línea del IVA pierde antes el final: basta un prefijo largo.
+    return iva.fecha === com.fecha && iva.cargo > 0 && suyo !== null && (suyo === propio || (suyo.length >= 40 && propio.startsWith(suyo)))
+      && Math.abs(centavos(iva.cargo) - Math.round(centavos(com.cargo) * 0.16)) <= 2;
+  };
   for (const m of orden) {
-    if (usados.has(m.id) || !esComisionBanco(m) || conceptoIva(m)) continue;
-    const propio = m.descripcion.replace(/^\*/, "").trim().toLowerCase();
-    const iva = orden.find((x) => !usados.has(x.id) && x.fecha === m.fecha && x.cargo > 0 && x.cargo < m.cargo && conceptoIva(x) === propio);
+    if (usados.has(m.id) || !esComisionBanco(m)) continue;
+    const iva = orden.find((x) => !usados.has(x.id) && esSuIva(m, x));
     agregar({ tipo: "comision_bancaria", movimientos: iva ? [m.id, iva.id] : [m.id], ...(iva ? { movimientoIva: iva.id } : {}), documentos: [],
       concepto: "comisiones_bancarias", diferencia: null, nota: "Comisión bancaria." });
   }

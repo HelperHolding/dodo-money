@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categoriaDeConcepto, categoriasDe, frasePrevia } from "./categorias.ts";
+import { categoriaDeConcepto, categoriasDe, frasePrevia, type Categoria } from "./categorias.ts";
 
 test("cada lado ofrece solo lo que le corresponde", () => {
   const cargo = categoriasDe("cargo").map((c) => c.clave), abono = categoriasDe("abono").map((c) => c.clave);
@@ -21,4 +21,15 @@ test("un concepto reconocido abre su categoría", () => {
   assert.equal(categoriaDeConcepto("imss_impuestos"), "imss");
   assert.equal(categoriaDeConcepto("prestamo_recibido"), "prestamo");
   assert.equal(categoriaDeConcepto("marketing"), "otro");
+});
+
+test("la frase exacta de traspaso, nómina y comisión de cobro", () => {
+  const frase = (categoria: Categoria, concepto?: string | null) => frasePrevia({ categoria, total: 100, iva: 0, cuenta: null, concepto });
+  const fuera = "No crea pagos ni gastos, el P&L no cambia y queda fuera del Flujo de efectivo: es dinero entre cuentas propias.";
+  assert.equal(frase("traspaso"), fuera);
+  assert.equal(frase("otro", "traspaso_interno"), fuera);
+  const base = "No crea pagos ni gastos y el P&L no cambia; solo entra al Flujo de efectivo.";
+  assert.equal(frase("otro", "marketing"), base);
+  assert.equal(frase("nomina"), `${base} La nómina del P&L sale de Finanzas → Nómina.`);
+  assert.equal(frase("comision_cobro"), `${base} El P&L ya calcula esta comisión por porcentaje.`);
 });

@@ -175,3 +175,29 @@ test("dos comisiones iguales el mismo día usan cada una su IVA", () => {
     mov("d", "2026-09-15", "*Com. SPEI", 5, 0), mov("e", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0)], SIN);
   assert.deepEqual(s.map((x) => x.movimientos), [["a", "b"], ["d", "e"]]);
 });
+const pares = (movs: MovimientoBanco[]) => sugerirConciliaciones(movs, SIN).map((x) => x.movimientos);
+test("cada IVA va con la comisión de la que es el 16 %", () => {
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*Com. SPEI", 5, 0), mov("e", "2026-09-15", "*IVA de Com. SPEI", 8, 0)]), [["a", "e"], ["d", "b"]]);
+});
+test("un IVA que no es el 16 % queda aparte; dos centavos de redondeo se aceptan", () => {
+  assert.deepEqual(pares([mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 8.03, 0)]), [["a"], ["b"]]);
+  assert.deepEqual(pares([mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 8.02, 0)]), [["a", "b"]]);
+});
+test("Comisión Administración: junta su IVA y el IVA suelto avisa", () => {
+  const com = mov("a", "2026-09-30", "Comisión Administración - renta", 320, 0);
+  const iva = mov("b", "2026-09-30", "*IVA de Comisión Administración - renta", 51.2, 0);
+  assert.deepEqual(pares([com, iva]), [["a", "b"]]);
+  const [suelto] = sugerirConciliaciones([iva], SIN);
+  assert.deepEqual([suelto.tipo, suelto.nota], ["comision_bancaria", "IVA de comisión sin su comisión del día: revisa antes de guardar."]);
+});
+test("descripción recortada por Banregio: se junta por prefijo de 40 caracteres o más", () => {
+  const largo = "Com. Contratación - esquema de seguridad para banca electrónica empresarial";
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", `*${largo}`.slice(0, 60), 120, 0), mov("b", "2026-09-15", `*IVA de ${largo}`.slice(0, 60), 19.2, 0)]), [["a", "b"]]);
+});
+test("un prefijo de menos de 40 caracteres no se junta", () => {
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", "*Com. Contratación - esquema de seguridad", 120, 0), mov("b", "2026-09-15", "*IVA de Com. Contratación - esquema", 19.2, 0)]), [["a"], ["b"]]);
+});
