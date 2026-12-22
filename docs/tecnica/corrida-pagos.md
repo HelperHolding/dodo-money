@@ -23,4 +23,4 @@ Las hojas de sucursal y Pendientes incluyen UUID cuando existe; queda vacío par
 - El mismo pago (proveedor, fecha, monto y facturas) no se puede registrar dos veces en 10 minutos.
 - La pantalla: razón social → Hoy / Vencido / Próximos → «Pagar» por proveedor → revisar → confirmar.
 - Una transferencia igual a un pago creado desde Banca (mismo proveedor, monto y razón social, a ±7 días) se rechaza con la pista `otro_pago`.
-  El formulario conserva lo capturado y ofrece «Es otro pago», con nota de 5 a 500 caracteres. Un pago ligado a Banca se anula desde ahí (`docs/banca-conciliacion.md`).
+  El formulario conserva lo capturado y ofrece «Es otro pago», con nota de 5 a 500 caracteres. La confirmación vale solo para esos datos: se borra al cambiar origen, fecha, monto o facturas. La nota se ve en el detalle del pago. Un pago ligado a Banca se anula desde ahí (`docs/banca-conciliacion.md`).

@@ -2,7 +2,7 @@
 
 > Documento de preparación. Banca ya está implementada: `docs/banca-banregio.md` (importación) y `docs/banca-conciliacion.md` (emparejar y categorizar). El Balance general sigue pendiente.
 
-Solicitud del 7 de octubre de 2026. Banco confirmado: Banregio, con exportación Excel. El usuario aportará un balance existente como punto de arranque. Estos módulos aún no están implementados; no existen nuevas tablas ni rutas publicadas.
+Solicitud del 7 de octubre de 2026. Banco confirmado: Banregio, con exportación Excel. El usuario aportará un balance existente como punto de arranque. El Balance general aún no está implementado: no existen tablas ni rutas publicadas para él.
 
 ## P&L
 

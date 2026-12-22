@@ -15,6 +15,7 @@ type Pago = {
   id: string; fecha: string; monto: number; forma: FormaPago; cuenta_origen: string | null; referencia: string | null; comprobante_ruta: string | null;
   rfc_pagador: string | null; anulado_en: string | null; motivo_anulacion: string | null; motivo_fuera_de_dia: string | null; proveedores: { razon_social: string; nombre_comercial: string | null } | null;
   origen_historico:string|null;nota_regularizacion:string|null;creado_en:string;nota_boveda:string|null;origen_fondos:string|null;reserva_boveda_id:string|null;
+  nota_otro_pago: string | null;
 };
 type Vinculo = { banca_conciliaciones: { cuenta_id: string; pago_creado_id: string | null; banca_conciliacion_movimientos: { movimiento_id: string }[] } };
 type Aplicacion = { id: number; monto: number; facturas: { id: string; serie: string | null; folio: string | null; uuid: string | null } | null };
@@ -23,7 +24,7 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
   const [{ id }, { ok, error }] = await Promise.all([params, searchParams]);
   const { supabase, perfil } = await obtenerPerfil();
   const { data: p } = await supabase.from("pagos")
-    .select("id, fecha, monto, forma, cuenta_origen, referencia, comprobante_ruta, rfc_pagador, anulado_en, motivo_anulacion, motivo_fuera_de_dia, origen_historico,nota_regularizacion,creado_en,nota_boveda,origen_fondos,reserva_boveda_id,proveedores(razon_social, nombre_comercial)")
+    .select("id, fecha, monto, forma, cuenta_origen, referencia, comprobante_ruta, rfc_pagador, anulado_en, motivo_anulacion, motivo_fuera_de_dia, origen_historico,nota_regularizacion,creado_en,nota_boveda,origen_fondos,reserva_boveda_id,nota_otro_pago:solicitud_datos->>nota_otro_pago,proveedores(razon_social, nombre_comercial)")
     .eq("id", id).maybeSingle<Pago>();
   if (!p) notFound();
   const [{ data: aplicaciones }, banca] = await Promise.all([
@@ -48,6 +49,7 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
           {p.nota_boveda && <><dt>Anotación importante</dt><dd>{p.nota_boveda}</dd></>}
           {p.cuenta_origen && <><dt>Cuenta</dt><dd>{p.cuenta_origen}</dd></>}
           {p.referencia && <><dt>Referencia</dt><dd>{p.referencia}</dd></>}
+          {p.nota_otro_pago && <><dt>Es otro pago</dt><dd>{p.nota_otro_pago}</dd></>}
           {ligaBanca && <><dt>Banco</dt><dd><Link href={ligaBanca}>{enBanca.pago_creado_id ? "Registrado desde Banca" : "Emparejado en Banca"} · ver movimiento</Link></dd></>}
           {p.motivo_fuera_de_dia && <><dt>Fuera de día de pago</dt><dd>{p.motivo_fuera_de_dia}</dd></>}
           {(aplicaciones ?? []).map((a) => (

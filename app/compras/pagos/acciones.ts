@@ -48,14 +48,17 @@ const COMPROBANTE: Record<string, string> = {
   "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif",
 };
 
-/** `pide`: la base encontró un pago igual creado desde Banca y hay que confirmar que este es otro. */
-export type EstadoPago = { error: string; pide: "otro_pago" } | null;
+/**
+ * `pide`: la base encontró un pago igual creado desde Banca (`error`) y hay que confirmar que este es otro; `nota` dice qué le
+ * falta a la explicación. `para` repite la huella de los datos enviados: la confirmación vale solo para ellos.
+ */
+export type EstadoPago = { error: string; nota?: string; pide: "otro_pago"; para: string } | null;
 
 /**
  * Las aplicaciones llegan como campos `aplicar_<factura_id>`; se revisan aquí y otra vez en la base.
  * La confirmación «Es otro pago» se responde sin redirigir: así el formulario conserva montos, referencia y comprobante.
  */
-export async function registrarPago(_previo: EstadoPago, fd: FormData): Promise<EstadoPago> {
+export async function registrarPago(previo: EstadoPago, fd: FormData): Promise<EstadoPago> {
   const proveedor = String(fd.get("proveedor_id") ?? "");
   const contexto = (clave: string, campo: string) => { const v = String(fd.get(campo) ?? ""); return v ? `&${clave}=${encodeURIComponent(v)}` : ""; };
   const ruta = `/compras/pagos/nuevo?proveedor=${encodeURIComponent(proveedor)}&empresa=${encodeURIComponent(String(fd.get("empresa") ?? ""))}${contexto("factura", "ctx_factura")}${contexto("reserva", "ctx_reserva")}`;
@@ -76,7 +79,11 @@ export async function registrarPago(_previo: EstadoPago, fd: FormData): Promise<
   if (feriadoResto) volver(ruta, "error", `Para liquidar el resto: ${feriadoResto}`);
 
   const otroPago = fd.get("otro_pago") === "si", notaOtroPago = String(fd.get("nota_otro_pago") ?? "").trim();
-  if (otroPago && (notaOtroPago.length < 5 || notaOtroPago.length > 500)) return { error: "Explica por qué es otro pago (5 a 500 caracteres).", pide: "otro_pago" };
+  const para = String(fd.get("huella") ?? "");
+  if (otroPago && (notaOtroPago.length < 5 || notaOtroPago.length > 500)) return {
+    error: previo?.para === para ? previo.error : "Banca ya registró un pago igual a este proveedor.",
+    nota: "Explica por qué es otro pago (5 a 500 caracteres).", pide: "otro_pago", para,
+  };
 
   const archivo = fd.get("comprobante");
   const comprobante = archivo instanceof File && archivo.size > 0 ? archivo : null;
@@ -108,7 +115,7 @@ export async function registrarPago(_previo: EstadoPago, fd: FormData): Promise<
   }});
   if (error) {
     if (rutaComprobante) await supabase.storage.from(BUCKET).remove([rutaComprobante]);
-    if (error.hint === "otro_pago") return { error: error.message, pide: "otro_pago" };
+    if (error.hint === "otro_pago") return { error: error.message, pide: "otro_pago", para };
     volver(ruta, "error", error.message);
   }
 
