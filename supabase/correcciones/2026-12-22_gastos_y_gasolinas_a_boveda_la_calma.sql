@@ -1,9 +1,9 @@
--- Zapopan-1 La Calma, 14–22/12: gastos y gasolinas que se pagaron con efectivo de la bóveda.
+-- Zapopan-1 La Calma: gastos y gasolinas que se pagaron con efectivo de la bóveda.
 -- Confirmado por Sebastián el 22/12/2026. Lote GASTOS-BOVEDA-LA-CALMA-20261222. Correr completo en el SQL Editor de
 -- producción, DESPUÉS de la recolección 014 y de quitar el retiro doble del jueves 17.
 --  · Rechaza la reposición de caja chica pendiente de $3,120.50 (con la función del botón Rechazar): incluye estos gastos.
 --  · 5 gastos de caja chica pasan a bóveda: $14, $28, $30, $42 y $2,089.50. Total $2,203.50.
---  · 6 gasolinas pagadas por un empleado pasan a bóveda, porque ya se le regresó el dinero. Total $4,398.36.
+--  · 6 gasolinas pagadas por un empleado (compras del 19/11 al 21/12, registradas el 22/12) pasan a bóveda, porque ya se le regresó el dinero. Total $4,398.36.
 -- Efecto: bóveda −$6,601.86 y caja chica +$2,203.50. No cambia montos, fechas ni P&L.
 -- Usa la función de "Administrar gasto" (queda en historial). Si algo no coincide, no guarda nada. Repetible.
 do $aplicar$
@@ -34,9 +34,10 @@ begin
  if v_repo is not null then perform public.confirmar_movimiento(v_repo,false); end if;
  for g in
   select * from public.gastos_caja_chica
-   where sucursal_id=v_s and fecha between '2026-12-14' and '2026-12-22' and anulado_en is null and not informativo
-     and ((origen='caja_chica' and monto in (14.00,28.00,30.00,42.00,2089.50))
-       or (origen='empleado' and repuesto_en is null and monto in (753.50,719.70,775.72,752.57,666.73,730.14)))
+   where sucursal_id=v_s and anulado_en is null and not informativo
+     and ((origen='caja_chica' and fecha between '2026-12-14' and '2026-12-22' and monto in (14.00,28.00,30.00,42.00,2089.50))
+       or (origen='empleado' and repuesto_en is null and concepto ilike 'Gasolina%' and (fecha,monto) in (('2026-11-19',753.50),('2026-11-26',719.70),
+         ('2026-12-02',775.72),('2026-12-09',752.57),('2026-12-15',666.73),('2026-12-21',730.14))))
    order by creado_en,id
  loop
   if g.origen='empleado' then n_e:=n_e+1; t_e:=t_e+g.monto; else n_c:=n_c+1; t_c:=t_c+g.monto; end if;

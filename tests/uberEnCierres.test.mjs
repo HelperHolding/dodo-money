@@ -101,7 +101,7 @@ test('gastos y gasolinas a bóveda: rechaza la reposición, mueve 11 gastos y es
   insert into movimientos(id,sucursal_id,tipo,monto,nota,estado,registrado_por) values('7d0a5b1e-1422-4b3c-8e14-202612200014','${S}','salida_corporativo',30329.5,null,'pendiente','${A}'),
    (gen_random_uuid(),'${S}','retiro_boveda',12937,'JUEVES-LA-CALMA-20261217: x','rechazado','${J}'),(gen_random_uuid(),'${S}','reposicion_caja_chica',3120.5,null,'pendiente','${J}');
   insert into gastos_caja_chica(sucursal_id,fecha,concepto,monto,origen,pagado_por) select '${S}'::uuid,'2026-12-19'::date,'x',m,'caja_chica'::origen_gasto,null::uuid from unnest(array[14,28,30,42,2089.5]) m
-   union all select '${S}'::uuid,'2026-12-22'::date,'Gasolina',m,'empleado','${J}'::uuid from unnest(array[753.50,719.70,775.72,752.57,666.73,730.14]) m;`);
+   union all select '${S}'::uuid,f,'Gasolina - Ricardo',m,'empleado','${J}'::uuid from unnest(array['2026-11-19','2026-11-26','2026-12-02','2026-12-09','2026-12-15','2026-12-21']::date[],array[753.50,719.70,775.72,752.57,666.73,730.14]) x(f,m);`);
  const sql=leer('supabase/correcciones/2026-12-22_gastos_y_gasolinas_a_boveda_la_calma.sql'),repo=async()=>(await db.query(`select estado from movimientos where tipo='reposicion_caja_chica'`)).rows[0].estado;
  await db.exec(`update gastos_caja_chica set anulado_en=now() where monto=753.50`);
  await assert.rejects(db.exec(sql),/se esperaban 6/);assert.equal(await repo(),'pendiente');
