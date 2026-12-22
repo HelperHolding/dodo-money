@@ -2,7 +2,7 @@ import type {ReactNode} from "react";
 import Link from "next/link";
 import {BASE} from "@/lib/ruta";
 import {Aviso} from "@/components/Aviso";
-import {BarraApilada} from "@/components/BarraApilada";
+import {Pastel} from "@/components/Pastel";
 import {BarrasVerticales,type BarraDia} from "@/components/BarrasVerticales";
 import {CalendarioVentas} from "@/components/CalendarioVentas";
 import {ConInfo} from "@/components/ConInfo";
@@ -140,8 +140,8 @@ export default async function Delivery({searchParams}:{searchParams:Promise<{mes
   }
   const mezclaTarjeta=filtro==="todos"&&r.pedidos>0&&<TarjetaDetalle id="d-mezcla" titulo="Mezcla entre agregadores" resumen={`${AGREGADORES.filter(a=>mezcla.pedidos[a.clave]>0).length} agregadores`}>
     <div className="delivery-mezcla">
-      <BarraApilada titulo="Venta" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.venta[a.clave],detalle:pesos(mezcla.venta[a.clave]),serie:a.serie}))}/>
-      <BarraApilada titulo="Pedidos" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.pedidos[a.clave],detalle:cuantos(mezcla.pedidos[a.clave]),serie:a.serie}))}/>
+      <Pastel titulo="Venta" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.venta[a.clave],detalle:pesos(mezcla.venta[a.clave]),serie:a.serie}))}/>
+      <Pastel titulo="Pedidos" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.pedidos[a.clave],detalle:cuantos(mezcla.pedidos[a.clave]),serie:a.serie}))}/>
     </div>
     <ConInfo titulo="Mezcla entre agregadores" etiqueta="Cómo leer esto">Parte de la venta y de los pedidos de delivery que hizo cada agregador en el periodo. Si un agregador tiene más parte de pedidos que de venta, su ticket es más bajo.</ConInfo>
   </TarjetaDetalle>;
