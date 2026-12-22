@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 2026-12-22 · Ventas: lo cobrado en el kiosco cuenta como tarjeta · sin migración
+
+Dodo IS reporta como pago en línea (`Online` en la API, `InternetAcquiring` en Datos brutos) lo que el kiosco cobra en la terminal NetPay. Del 1 al 21 dic 2026, en La Calma, los pedidos de kiosco en línea coincidieron por día y monto con los cobros de la terminal DODO PIZZA 2, salvo un cobro sin pedido. Eran $72,170.80 que inflaban «En línea», bajaban «Tarjeta» y calculaban la comisión de dLocal en lugar de la de NetPay. `pagoCobrado` (`lib/ventas/datosBrutos.ts`) los pasa a tarjeta en la sincronización y en la importación de Datos brutos. La app y el sitio siguen en línea; el efectivo no cambia.
+
+Aplica a los días que se importen desde el despliegue; no reescribe los anteriores. Del 1 al 21 dic quedaron corregidos en Ventas → Conciliación: si uno de esos días se vuelve a sincronizar a mano, su conciliación se anula porque cambian las formas de pago importadas, y el kiosco entra ya como tarjeta. El 20 dic, además, habría que volver a pasar a tarjeta un pedido de la app de $199.
+
 ## 2026-12-18 · Ventas Uber Eats desde el portal · migración `20261218120000_uber_eats.sql`
 
 Desde el 17 dic 2026 La Calma vende por Uber Eats. Operación captura esos pedidos en Dodo IS como call center y la sincronización

@@ -2,6 +2,8 @@
  * Ventas de la API de Dodo IS → las mismas filas que llena "Datos brutos" (tablas `pedidos` y `pedido_productos`).
  * Puro, sin red. Los ids van en mayúsculas y la hora en minutos, como el Excel, para que un día no se duplique.
  */
+// @ts-expect-error El ejecutor nativo de pruebas de Node necesita la extensión .ts.
+import { pagoCobrado } from "../ventas/datosBrutos.ts";
 import type { Origen, Pago, TipoPedido } from "../ventas/datosBrutos";
 
 export type ProductoApi = {
@@ -96,7 +98,7 @@ export function traducirVentas(ventas: readonly VentaApi[], o: {
     if (origen === "otro" && v.orderSource) desconocidos.add(`origen: ${v.orderSource}`);
     const precios = v.products.map((x) => Number(x.priceWithDiscount));
     pedidos.push({
-      dodo_id: id, sucursal_id: sucursal, fecha: v.soldAtLocal.slice(0, 10), hora: v.soldAtLocal.slice(11, 16), pago,
+      dodo_id: id, sucursal_id: sucursal, fecha: v.soldAtLocal.slice(0, 10), hora: v.soldAtLocal.slice(11, 16), pago: pagoCobrado(pago, origen),
       tipo: canal === "delivery" ? "entrega" : "en_tienda", origen, origen_dodo: v.orderSource, para_llevar: PARA_LLEVAR.has(canal),
       estado: "entregado", total: centavos(precios.reduce((s, x) => s + x, 0)),
       total_sin_descuento: centavos(v.products.reduce((s, x) => s + Number(x.price), 0)), iva: o.ivaDe(precios),

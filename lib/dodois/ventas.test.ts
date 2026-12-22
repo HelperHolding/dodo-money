@@ -132,3 +132,21 @@ test("tiempos de cocina y entrega de Producción → orders-handover-time, con l
   assert.equal(Math.round(r.medianaEntrega! * 60), 553); // hora del pedido 12:25 (en minutos) → 12:34:13
   assert.equal(r.sinTiempo, 1);
 });
+
+test("kiosco: lo que Dodo IS manda como «Online» se cobró en la terminal y entra como tarjeta", () => {
+  const pepperoni = [p("bb01", "Pepperoni Grande", 159, 159)];
+  const t = traducirVentas([
+    venta("k1", "2026-12-22T13:00:00", "Online", "Kiosk", pepperoni),
+    venta("k2", "2026-12-22T13:01:00", "Card", "Kiosk", pepperoni),
+    venta("k3", "2026-12-22T13:02:00", "Cash", "Kiosk", pepperoni),
+    venta("k4", "2026-12-22T13:03:00", "Online", "MobileApp", pepperoni),
+    venta("k5", "2026-12-22T13:04:00", "Online", "Website", pepperoni),
+  ], opciones);
+  assert.deepEqual(t.pedidos.map((x) => [x.origen, x.pago]), [
+    ["kiosco", "tarjeta"], ["kiosco", "tarjeta"], ["kiosco", "efectivo"], ["app", "en_linea"], ["sitio", "en_linea"],
+  ]);
+  assert.deepEqual(t.desconocidos, []);
+  const [dia] = resumirDias(t.pedidos.map((x) => ({ ...x, sucursal: x.sucursal_id })),
+    t.productos.map((x) => ({ pedido_id: x.pedido_id, nombre: x.nombre, precio: x.precio, combo: x.combo })));
+  assert.deepEqual([dia.resumen.total, dia.resumen.efectivo, dia.resumen.tarjeta, dia.resumen.en_linea], [795, 159, 318, 318]);
+});
