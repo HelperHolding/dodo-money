@@ -43,6 +43,16 @@ test('inicio: las direcciones anteriores llegan a su cuenta, aunque repitan par�
  assert.equal(await destino(f({vista:['banregio','x'],cuenta:[U(1),U(2)]})),`/banca/cuentas/${U(1)}?pestana=todos`);
  assert.equal(await destino(f({vista:'conciliacion'})),'/banca');
 });
+test('inicio: si no se puede leer el reporte de una dirección anterior se avisa; las demás no lo leen',async()=>{
+ const f=inicio({tablas:{banca_importaciones:{data:null,error:{message:'x'}}}});
+ for(const vista of ['banregio','conciliacion'])await assert.rejects(f({vista,cuenta:U(1),importacion:U(50)}),/No se pudo consultar el reporte solicitado\./);
+ assert.match(renderToStaticMarkup(await f({importacion:U(50)})),/Empresa 1/);
+});
+test('inicio: las tarjetas llevan a cada cuenta el periodo válido',async()=>{
+ const h=async q=>renderToStaticMarkup(await inicio()(q)).replaceAll('&amp;','&');
+ const p=await h({desde:'2026-12-01',hasta:['2026-12-31','x'],q:'queso',pagina:'3'});for(const n of [1,2])assert.ok(p.includes(`href="/banca/cuentas/${U(n)}?desde=2026-12-01&hasta=2026-12-31"`));
+ assert.ok((await h({desde:'2026-02-31',hasta:'2026-12-31'})).includes(`href="/banca/cuentas/${U(1)}?hasta=2026-12-31"`));assert.ok((await h({desde:'x'})).includes(`href="/banca/cuentas/${U(1)}"`));
+});
 test('inicio: las plataformas conservan su contenido y su regreso',async()=>{
  const r=renderToStaticMarkup(await inicio()({vista:'rappi',desde:['2026-12-01','x'],hasta:'2026-12-20'}));
  assert.match(r,/rappi 2026-12-01 a 2026-12-20/);assert.match(r,/importar rappi/);assert.match(r,/historial rappi/);assert.match(r,/href="\/banca"/);
@@ -128,11 +138,11 @@ test('importar: al guardar se va a la cuenta del reporte; si no se sabe cuál, a
  const r=await guardar({data:{cuenta_id:U(1)},error:null});assert.equal(r.tipo,'guardado');assert.match(r.destino,new RegExp(`^/banca/cuentas/${U(1)}\\?ok=`));assert.match(decodeURIComponent(r.destino),/1\+movimiento\+nuevo/);
  assert.match((await guardar({data:null,error:{message:'x'}})).destino,/^\/banca\?ok=/);
 });
-test('flujo: el enlace lleva a la cuenta del filtro con sus fechas, o a Banca si hay varias',async()=>{
+test('flujo: el enlace lleva a la cuenta del filtro con sus fechas, o a Banca, también con fechas, si hay varias',async()=>{
  const flujo={porConciliar:{n:3,entradas:1,salidas:-1},diferencia:0};
  const ver=async(cuentas,q)=>renderToStaticMarkup(await cargar('app/finanzas/flujo/page.tsx',{'@/lib/contexto':{obtenerPerfil:async()=>({supabase:{}})},'@/app/banca/datos':{leerCuentasBanca:async()=>cuentas},'./TablaFlujo':{TablaFlujo:()=>null,TablaFlujoComparativo:()=>null},
   './datos':{cargarFlujo:async()=>({mes:{flujo,desde:'2026-12-01',hasta:'2026-12-31',etiqueta:'dic'},columnas:[{desde:'2026-01-01'}],total:{flujo},primerMes:null})}}).default({searchParams:Promise.resolve(q)})).replaceAll('&amp;','&');
  assert.match(await ver([cuenta(1)],{}),new RegExp(`/banca/cuentas/${U(1)}\\?desde=2026-12-01&hasta=2026-12-31">Categorizar en Banca`));
- assert.match(await ver([cuenta(1),cuenta(2)],{}),/href="\/banca">Categorizar/);assert.match(await ver([cuenta(1),cuenta(2)],{rfc:'RFC2',vista:'comparativo'}),new RegExp(`/banca/cuentas/${U(2)}\\?desde=2026-01-01`));
+ assert.match(await ver([cuenta(1),cuenta(2)],{}),/href="\/banca\?desde=2026-12-01&hasta=2026-12-31">Categorizar/);assert.match(await ver([cuenta(1),cuenta(2)],{rfc:'RFC2',vista:'comparativo'}),new RegExp(`/banca/cuentas/${U(2)}\\?desde=2026-01-01`));
  sinViejos(await ver([cuenta(1)],{}));
 });

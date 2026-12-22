@@ -32,8 +32,8 @@ export default async function PaginaFlujo({ searchParams }: { searchParams: Prom
   const nota = cobertura === null || cobertura < d.mes.desde ? "sin movimientos importados en el mes" : cobertura < d.mes.hasta ? `movimientos hasta el ${fechaTexto(cobertura)}` : null;
   const alcance = comparativo ? d.total.flujo : f;
   const desde = comparativo ? d.columnas[0].desde : d.mes.desde;
-  // Con una sola cuenta se llega a sus movimientos del periodo; con varias se elige en Banca.
-  const enBanca = delFiltro.length === 1 ? `/banca/cuentas/${delFiltro[0].id}?${new URLSearchParams({ desde, hasta: d.mes.hasta })}` : "/banca";
+  // Con una sola cuenta se llega a sus movimientos del periodo; con varias se elige en Banca, que conserva el periodo.
+  const enBanca = `/banca${delFiltro.length === 1 ? `/cuentas/${delFiltro[0].id}` : ""}?${new URLSearchParams({ desde, hasta: d.mes.hasta })}`;
   const avisos = [
     alcance.porConciliar.n > 0 && { clase: "aviso-info", texto: <>{alcance.porConciliar.n} {alcance.porConciliar.n === 1 ? "movimiento" : "movimientos"} sin categorizar {comparativo ? "en el año" : "en el mes"} ({pesos(alcance.porConciliar.entradas)} de entradas, {pesos(-alcance.porConciliar.salidas)} de salidas). <Link href={enBanca}>Categorizar en Banca →</Link></> },
     alcance.diferencia !== 0 && { clase: "aviso-error", texto: <>El saldo final del banco difiere del calculado en {pesos(alcance.diferencia)}: hay huecos en los reportes importados.</> },

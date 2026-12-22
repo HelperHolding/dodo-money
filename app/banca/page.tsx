@@ -7,8 +7,8 @@ import { Icono } from "@/components/Icono";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
 import { UUID } from "@/lib/banca/formulario";
-import { leerFiltros } from "@/lib/banca/lista";
-import { rutaAnterior, unicos, type Consulta } from "@/lib/banca/rutas";
+import { leerFiltros, queryDe } from "@/lib/banca/lista";
+import { esVistaAnterior, rutaAnterior, unicos, type Consulta } from "@/lib/banca/rutas";
 import { leerRazonesSociales } from "@/lib/compras/razonesSociales";
 import { leerCuentasBanca, pendientesPorCuenta } from "./datos";
 import { leerFinancierosRappi } from "./rappi/datos";
@@ -34,9 +34,12 @@ export default async function PaginaBanca({ searchParams }: { searchParams: Prom
   </div>;
 
   const [cuentas, reporte] = await Promise.all([leerCuentasBanca(supabase),
-    q.importacion && UUID.test(q.importacion) ? supabase.from("banca_importaciones").select("cuenta_id").eq("id", q.importacion).maybeSingle<{ cuenta_id: string }>() : null]);
+    esVistaAnterior(q.vista) && q.importacion && UUID.test(q.importacion) ? supabase.from("banca_importaciones").select("cuenta_id").eq("id", q.importacion).maybeSingle<{ cuenta_id: string }>() : null]);
+  if (reporte?.error) throw Error("No se pudo consultar el reporte solicitado.");
   const destino = rutaAnterior(q, cuentas, reporte?.data?.cuenta_id ?? null);
   if (destino) redirect(destino);
+  // El periodo con el que se llega (p. ej. desde Flujo) sigue en cada cuenta.
+  const f = leerFiltros(q), periodo = queryDe(leerFiltros({ desde: f.desde, hasta: f.hasta }));
   const pendientes = await pendientesPorCuenta(supabase, cuentas.map((c) => c.id));
 
   return <div className={styles.pagina}>
@@ -45,7 +48,7 @@ export default async function PaginaBanca({ searchParams }: { searchParams: Prom
     <Aviso ok={q.ok} error={q.error} />
     {cuentas.length > 0 ? <section aria-label="Cuentas bancarias" className={styles.tarjetas}>{cuentas.map((c) => {
       const n = pendientes.get(c.id);
-      return <Link key={c.id} className={styles.fuente} href={`/banca/cuentas/${c.id}`}>
+      return <Link key={c.id} className={styles.fuente} href={`/banca/cuentas/${c.id}${periodo ? `?${periodo}` : ""}`}>
         <div className={styles.tituloFuente}><Icono nombre="banco" /><h2>{c.razon_social}</h2><Icono nombre="derecha" /></div>
         <span>{`Banregio ••${c.numero.slice(-4)}`}</span>
         <p>{c.saldo_final === null ? "Sin saldo reportado" : <><strong className={styles.saldo}>{pesos(Number(c.saldo_final))}</strong>{c.ultima_fecha && ` al ${fechaTexto(c.ultima_fecha)}`}</>}</p>

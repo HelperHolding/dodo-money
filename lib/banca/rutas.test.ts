@@ -12,6 +12,9 @@ test("sin cuenta conocida: la única o el inicio de Banca; otras vistas no redir
   assert.equal(rutaAnterior({ vista: "rappi" }, c, null), null);
   assert.equal(rutaAnterior({}, c, null), null);
 });
+test("sin cuenta conocida, el periodo llega al inicio de Banca", () => {
+  assert.equal(rutaAnterior({ vista: "conciliacion", desde: "2026-12-01", hasta: "2026-12-20" }, c, null), "/banca?desde=2026-12-01&hasta=2026-12-20");
+});
 test("la cuenta del reporte manda sobre la de la dirección", () => {
   assert.equal(rutaAnterior({ vista: "conciliacion", cuenta: "a", importacion: "i" }, c, "b"), "/banca/cuentas/b");
 });

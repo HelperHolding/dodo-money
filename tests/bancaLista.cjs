@@ -70,6 +70,17 @@ test('sugerencias: no ofrece pagos de otra razón social; los que no la tienen s
  const d=await leerConciliacion(simular(base([mov(1)],{pagos:[pago(11),pago(12,{rfc_pagador:null}),pago(13,{rfc_pagador:'BBB010101BB1'})]})).db,CTA,'2026-12-15','2026-12-15');
  assert.deepEqual(d.pagos.map(p=>p.id),[id(11),id(12)]);
 });
+test('sugerencias: una venta, un pago o un lote ya emparejados no se ofrecen, sin leer las conciliaciones',async()=>{
+ const dep=mov(1,{descripcion:'NET PAY',cargo:0,abono:100}),spei=mov(2,{descripcion:`SPEI. BANCO. ${CLABE}. Quesos`}),usado=x=>({activa:true,ventas_dia_id:null,pago_id:null,lote:null,...x});
+ const venta=n=>({id:id(n),sucursal_id:id(802),fecha:'2026-12-14',tarjeta:100}),lotes=[{id:id(650),rfc:CTA.rfc,reporte:{movimientos:[{lote:'L1',neto:50},{lote:'L2',neto:60}]}}];
+ const leer=async banca_conciliacion_documentos=>{const s=simular(base([dep,spei],{razon_social_sucursales:[{rfc:CTA.rfc,sucursal_id:id(802)}],ventas_dia:[venta(600)],pagos:[pago(11)],rappi_fin_importaciones:lotes,banca_conciliacion_documentos}));
+  const d=await leerConciliacion(s.db,CTA,'2026-12-15','2026-12-15');return {...d,tablas:s.consultas.map(c=>c.tabla)}};
+ const antes=await leer([]);assert.deepEqual(antes.sugerencias.flatMap(s=>s.documentos.map(x=>x.id)).sort(),[id(11),id(600)]);assert.equal(antes.lotes.length,2);
+ const d=await leer([usado({ventas_dia_id:id(600)}),usado({pago_id:id(11)}),usado({lote:'L1'})]);
+ assert.deepEqual([d.ventas,d.pagos,d.lotes.map(l=>l.lote)],[[],[],['L2']]);assert.ok(!d.sugerencias.some(s=>s.documentos.length));
+ assert.equal((await leer([usado({pago_id:id(11),activa:false})])).pagos.length,1);
+ for(const t of ['banca_conciliaciones','banca_conciliacion_movimientos'])assert.ok(!d.tablas.includes(t),t);
+});
 
 const S1={id:id(801),nombre:'Centro'},S2={id:id(802),nombre:'Zapopan'};
 const razon=(x={})=>({rfc:CTA.rfc,razon_social:'EMPRESA',principal:false,activa:true,razon_social_sucursales:[{sucursal_id:S2.id,sucursales:{nombre:'Zapopan'}}],...x});
