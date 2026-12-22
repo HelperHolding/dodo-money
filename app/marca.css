@@ -889,3 +889,15 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .delivery-filtros { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .delivery-filtros > .segmentos { margin: 0; }
 .delivery-mezcla { display: grid; gap: 14px; }
+/* Pastel (Ventas → Delivery, mezcla entre agregadores): mismos colores por serie que las barras; leyenda al lado y debajo en celular */
+.pastel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pastel h3 { font-size: .88rem; font-weight: 700; color: var(--tinta-2); margin: 0; }
+.pastel-cuerpo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.pastel-cuerpo > .apilada-leyenda { flex: 1 1 180px; grid-template-columns: 1fr; }
+.pastel-svg { width: 132px; height: 132px; flex: none; }
+.pastel-svg :is(path, circle) { fill: var(--serie-1); stroke: var(--superficie-solida, var(--superficie, #fff)); stroke-width: .6; stroke-linejoin: round; transition: opacity 150ms ease; }
+.pastel-svg [data-serie="2"] { fill: var(--serie-2); }
+.pastel-svg [data-serie="3"] { fill: var(--serie-3); }
+.pastel-svg [data-serie="4"] { fill: var(--serie-4); }
+.pastel-svg [data-tenue] { opacity: .3; }
+.delivery-mezcla { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px 24px; }
