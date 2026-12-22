@@ -314,3 +314,39 @@ probar('Compras y Banca toman el mismo candado por proveedor antes de buscar pag
  await assert.rejects(cat(db,[m],gasto({proveedor:null})),/Elige el proveedor/);
  await assert.rejects(db.query('select registrar_pago_simple($1)',[JSON.stringify({...d,proveedor:'',comprobante:''})]),/Adjunta el comprobante/);
 });
+const PRUEBA=()=>load('supabase/pruebas/20261222120000_banca_categorizar.sql');
+const TOCADAS=['facturas','factura_conceptos','pagos','pago_aplicaciones','proveedores','banca_cuentas','banca_importaciones','banca_movimientos','banca_conciliaciones'];
+const conteos=async db=>{const r={};for(const t of TOCADAS)r[t]=await cuenta(db,t);return r;};
+const correr=db=>db.exec(PRUEBA()).then(()=>assert.fail('la prueba SQL debe terminar en error'),e=>e.message);
+probar('la prueba SQL de Sebastián termina en PRUEBAS OK y no deja datos',async db=>{
+ // Datos previos parecidos a los de la prueba: no deben estorbar.
+ await fac(db,100);await fac(db,150);
+ await db.query(`insert into pagos(proveedor_id,fecha,monto,forma) values('${P}',hoy_mx()-1,100,'transferencia'),('${BANCO}',hoy_mx()-1,11.6,'transferencia')`);
+ await db.query(`update banca_cuentas set proveedor_banco_id='${BANCO}'`);
+ const antes=await conteos(db);
+ assert.equal(await correr(db),'PRUEBAS OK');
+ assert.deepEqual(await conteos(db),antes);
+ assert.equal((await uno(db,`select current_setting('request.jwt.claims') c`)).c,JSON.stringify({sub:A}));
+});
+probar('la prueba SQL lista la conciliación anterior que apunta a un pago anulado',async db=>{
+ const m=await mov(db,55),p=(await uno(db,`insert into pagos(proveedor_id,fecha,monto,forma) values('${P2}','2026-12-15',55,'transferencia') returning id`)).id;
+ await db.query(`select conciliar_banca(gen_random_uuid(),array[$1::uuid],'pago_proveedor','proveedores',$2,'')`,[m,JSON.stringify([{tipo:'pago',id:p}])]);
+ // Antes de la migración Compras podía anularlo sin soltar el movimiento.
+ await db.query(`update pagos set anulado_en=now(),anulado_por='${A}',motivo_anulacion='antes' where id=$1`,[p]);
+ assert.equal(await correr(db),'PRUEBAS OK · Revisar conciliaciones con pago anulado: 15/12/2026 $55.00');
+});
+probar('la prueba SQL detecta una función descompuesta',async db=>{
+ const antes=await conteos(db),original=(await uno(db,`select pg_get_functiondef('anular_pago(uuid,text)'::regprocedure) d`)).d;
+ // Compras vuelve a poder anular un pago ligado al banco.
+ await db.exec(real('anular_pago'));
+ assert.match(await correr(db),/^FALLÓ: Compras anuló un pago ligado al banco/);
+ await db.exec(original);
+ // Un error inesperado también dice en qué paso ocurrió.
+ await db.exec(`create or replace function anular_conciliacion(p_id uuid,p_motivo text) returns void language plpgsql as $$begin raise exception 'se rompió';end$$`);
+ assert.match(await correr(db),/^FALLÓ: 2\. .*se rompió/);
+ assert.deepEqual(await conteos(db),antes);
+});
+probar('la prueba SQL avisa qué dato falta',async db=>{
+ await db.exec(`update perfiles set activo=false where id='${A}'`);
+ assert.match(await correr(db),/^FALTAN DATOS:/);
+});
