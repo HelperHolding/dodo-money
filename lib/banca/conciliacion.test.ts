@@ -212,3 +212,11 @@ test("un prefijo de menos de 40 caracteres no se junta", () => {
   assert.deepEqual(pares([
     mov("a", "2026-09-15", "*Com. Contratación - esquema de seguridad", 120, 0), mov("b", "2026-09-15", "*IVA de Com. Contratación - esquema", 19.2, 0)]), [["a"], ["b"]]);
 });
+
+test("Banregio también escribe el IVA sin «de»: «IVA Comisión Administración»", () => {
+  const com = mov("a", "2026-09-30", "Comisión Administración - renta", 320, 0), iva = mov("b", "2026-09-30", "IVA Comisión Administración - renta", 51.2, 0);
+  const [junta, ...resto] = sugerirConciliaciones([iva, com], SIN);
+  assert.deepEqual([junta.movimientos, junta.movimientoIva, resto.length], [["a", "b"], "b", 0]);
+  const [suelto] = sugerirConciliaciones([iva], SIN);
+  assert.equal(suelto.nota, "IVA de comisión sin su comisión del día: revisa antes de guardar.");
+});

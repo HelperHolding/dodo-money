@@ -160,7 +160,7 @@ export function sugerirConciliaciones(movs: readonly MovimientoBanco[], docs: Do
   const normal = (s: string) => s.replace(/^\*/, "").replace(/\s+/g, " ").trim().toLowerCase();
   const nombraComision = (descripcion: string, m: MovimientoBanco) => /^\*?Com\./i.test(descripcion) || /Comisi[oó]n Administraci[oó]n/i.test(`${descripcion} ${m.referencia}`);
   const conceptoIva = (m: MovimientoBanco) => {
-    const resto = m.descripcion.match(/^\*?IVA de (.+)$/i)?.[1];
+    const resto = m.descripcion.match(/^\*?IVA (?:de )?(.+)$/i)?.[1];
     return resto && nombraComision(resto, m) ? normal(resto) : null;
   };
   const esComisionBanco = (m: MovimientoBanco) => m.cargo > 0 && !conceptoIva(m) && nombraComision(m.descripcion, m);
