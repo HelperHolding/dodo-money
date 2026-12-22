@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco } from "./conciliacion.ts";
+import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, cuentaDePago, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco } from "./conciliacion.ts";
 
 let fila = 0;
 const mov = (id: string, fecha: string, descripcion: string, cargo: number, abono: number, referencia = "_"): MovimientoBanco => ({ id, fecha, fila: ++fila, descripcion, referencia, cargo, abono });
@@ -142,6 +142,17 @@ test("un abono con texto DOMI COM nunca se trata como depósito NetPay", () => {
   assert.deepEqual(s, []);
 });
 
+test("cuentaDePago: el renglón de mayor monto de la factura que recibe más; si no trae cuenta, la del encabezado", () => {
+  // Mismo caso que en tests/bancaCategorizar.test.mjs: renta de $1,000 sin CFDI, con la cuenta solo en el renglón.
+  const f = (cuenta_pl: "renta" | "servicios" | null, ...cs: [number, number, "renta" | "servicios" | null][]) => ({ cuenta_pl, factura_conceptos: cs.map(([id, importe, cuenta_pl]) => ({ id, importe, cuenta_pl })) });
+  assert.equal(conceptoDeCuenta(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f(null, [1, 1000, "renta"]) }])), "renta");
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f("renta", [1, 100, "servicios"], [2, 900, null]) }]), "renta");
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f(null, [2, 500, "renta"], [1, 500, "servicios"]) }]), "servicios");
+  // Varios pagos a la misma factura se suman antes de comparar.
+  assert.equal(cuentaDePago([{ factura_id: "b", monto: 60, facturas: f("servicios") }, { factura_id: "a", monto: 40, facturas: f("renta") }, { factura_id: "a", monto: 40, facturas: f("renta") }]), "renta");
+  assert.equal(cuentaDePago([]), null);
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 5, facturas: null }]), null);
+});
 test("conceptoDeCuenta y documentosRpc", () => {
   assert.equal(conceptoDeCuenta("servicios"), "servicios");
   assert.equal(conceptoDeCuenta("marketing_agregadores"), "marketing");

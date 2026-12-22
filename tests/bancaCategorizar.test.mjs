@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
+import {conceptoDeCuenta,cuentaDePago} from '../lib/banca/conciliacion.ts';
 const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^﻿/,'').replace(/\r\n/g,'\n');
 const M='supabase/migrations/';
 const NUEVA='20261222120000_banca_categorizar.sql',migraciones=readdirSync(new URL('../'+M,import.meta.url)).filter(f=>f.endsWith('.sql')).sort().map(f=>[f,load(M+f)]);
@@ -247,6 +248,45 @@ probar('el concepto de flujo es el de la factura que recibe más dinero',async d
  const k=await cat(db,[m],{categoria:'pago_factura',proveedor:P,aplicaciones:[{factura_id:a,monto:100},{factura_id:b,monto:400}]});
  assert.equal((await uno(db,'select concepto c from banca_conciliaciones where id=$1',[k])).c,'marketing');
 });
+// [nombre, facturas por orden de id: {encabezado, renglones:[importe, cuenta], aplicado}, concepto esperado]
+const CONCEPTOS_CASOS=[
+ ['gasto manual sin cuenta en el encabezado',[{renglones:[[1000,'renta']],aplicado:1000}],'renta'],
+ ['el renglón manda sobre el encabezado',[{encabezado:'servicios',renglones:[[1000,'renta']],aplicado:1000}],'renta'],
+ ['el renglón mayor sin cuenta toma la del encabezado, como en el P&L',[{encabezado:'renta',renglones:[[100,'servicios'],[900,null]],aplicado:1000}],'renta'],
+ ['manda el renglón de mayor monto, no el primero',[{renglones:[[300,'servicios'],[700,'inversiones']],aplicado:1000}],'capex'],
+ ['sin renglones, el encabezado',[{encabezado:'regalias',renglones:[],aplicado:500}],'regalias'],
+ ['un renglón en cero no cuenta',[{encabezado:'servicios',renglones:[[0,'renta']],aplicado:500}],'servicios'],
+ ['nada clasificado',[{renglones:[[500,null]],aplicado:500}],'proveedores'],
+ ['empate entre renglones: el primero capturado',[{renglones:[[500,'marketing'],[500,'renta']],aplicado:1000}],'marketing'],
+ ['manda la factura que recibe más, no la más grande',[{renglones:[[9000,'renta']],aplicado:100},{renglones:[[400,'marketing_agregadores']],aplicado:400}],'marketing'],
+ ['empate entre facturas: la de menor id',[{renglones:[[250,'servicios']],aplicado:250},{renglones:[[900,'renta']],aplicado:250}],'servicios'],
+];
+probar('el concepto de flujo sale del renglón, como en el P&L, e igual en la base y en pantalla',async db=>{
+ for(const [nombre,facturas,esperado] of CONCEPTOS_CASOS){
+  const ids=facturas.map(()=>crypto.randomUUID()).sort();
+  for(const [i,f] of facturas.entries()){
+   await db.query(`insert into facturas(id,origen,folio,tipo,fecha_emision,rfc_emisor,nombre_emisor,regimen_emisor,rfc_receptor,subtotal,total,proveedor_id,vence_el,cuenta_pl) values($1,'manual','M','ingreso','2026-12-01','R','N','601','AAA010101AA1',$2,$2,'${P}','2026-12-10',$3)`,
+    [ids[i],f.renglones.reduce((t,[x])=>t+x,0)||f.aplicado,f.encabezado??null]);
+   for(const [importe,cta] of f.renglones)await db.query(`insert into factura_conceptos(factura_id,descripcion,cantidad,unidad,valor_unitario,importe,cuenta_pl) values($1,'x',1,'',$2,$2,$3)`,[ids[i],importe,cta]);
+  }
+  const m=await mov(db,facturas.reduce((t,f)=>t+f.aplicado,0));
+  const k=await cat(db,[m],{categoria:'pago_factura',proveedor:P,aplicaciones:facturas.map((f,i)=>({factura_id:ids[i],monto:f.aplicado})).reverse()});
+  const {c,p}=await uno(db,'select concepto c,pago_creado_id p from banca_conciliaciones where id=$1',[k]);
+  assert.equal(c,esperado,nombre);
+  // Lo mismo que leen el panel y las sugerencias, en el orden contrario.
+  const {rows}=await db.query(`select a.monto,a.factura_id,jsonb_build_object('cuenta_pl',f.cuenta_pl,'factura_conceptos',(select coalesce(jsonb_agg(jsonb_build_object('id',q.id,'importe',q.importe,'cuenta_pl',q.cuenta_pl) order by q.id desc),'[]') from factura_conceptos q where q.factura_id=f.id)) facturas
+   from pago_aplicaciones a join facturas f on f.id=a.factura_id where a.pago_id=$1 order by f.id desc`,[p]);
+  assert.equal(conceptoDeCuenta(cuentaDePago(rows)),c,nombre);
+  await db.query('select anular_conciliacion($1,$2)',[k,'Siguiente caso']);
+ }
+});
+probar('la comisión cubre el mes del movimiento; el gasto sigue la regla del proveedor',async db=>{
+ await db.query(`update proveedores set cubre_inicio='anteriores' where id in('${P}','${BANCO}')`);
+ const cubre=async k=>uno(db,'select f.cubre_desde::text d,f.cubre_hasta::text h from banca_conciliaciones c join facturas f on f.id=c.factura_creada_id where c.id=$1',[k]);
+ assert.deepEqual(await cubre(await cat(db,[await mov(db,10)],{categoria:'comision_bancaria',proveedor:BANCO})),{d:'2026-12-01',h:'2026-12-31'});
+ assert.deepEqual(await cubre(await cat(db,[await mov(db,12,{fecha:'2026-02-28'})],{categoria:'comision_bancaria',proveedor:BANCO})),{d:'2026-02-01',h:'2026-02-28'});
+ assert.deepEqual(await cubre(await cat(db,[await mov(db,11)],gasto())),{d:'2026-11-01',h:'2026-11-30'});
+});
 probar('comisión: valida cuál es el IVA y que sea del mismo día',async db=>{
  const c=await mov(db,10),i=await mov(db,1.6),i2=await mov(db,1.6,{fecha:'2026-12-16'}),com=x=>({categoria:'comision_bancaria',proveedor:BANCO,...x});
  await assert.rejects(cat(db,[c,i],com()),/cuál de los dos/);
@@ -333,18 +373,30 @@ probar('la prueba SQL lista la conciliación anterior que apunta a un pago anula
  await db.query(`select conciliar_banca(gen_random_uuid(),array[$1::uuid],'pago_proveedor','proveedores',$2,'')`,[m,JSON.stringify([{tipo:'pago',id:p}])]);
  // Antes de la migración Compras podía anularlo sin soltar el movimiento.
  await db.query(`update pagos set anulado_en=now(),anulado_por='${A}',motivo_anulacion='antes' where id=$1`,[p]);
- assert.equal(await correr(db),'PRUEBAS OK · Revisar conciliaciones con pago anulado: 15/12/2026 $55.00');
+ assert.equal(await correr(db),'PRUEBAS OK · Revisar conciliaciones con pago anulado: 15/12/2026 OTRO $55.00');
 });
 probar('la prueba SQL detecta una función descompuesta',async db=>{
  const antes=await conteos(db),original=(await uno(db,`select pg_get_functiondef('anular_pago(uuid,text)'::regprocedure) d`)).d;
  // Compras vuelve a poder anular un pago ligado al banco.
  await db.exec(real('anular_pago'));
- assert.match(await correr(db),/^FALLÓ: Compras anuló un pago ligado al banco/);
+ assert.match(await correr(db),/^FALLÓ: Compras anuló un pago ligado al banco · no dio error/);
+ // Si falla por otra razón, el mensaje dice cuál.
+ await db.exec(`create or replace function anular_pago(p_id uuid,p_motivo text) returns void language plpgsql as $$begin raise exception 'otra causa';end$$`);
+ assert.match(await correr(db),/^FALLÓ: Compras anuló un pago ligado al banco · otra causa/);
  await db.exec(original);
  // Un error inesperado también dice en qué paso ocurrió.
  await db.exec(`create or replace function anular_conciliacion(p_id uuid,p_motivo text) returns void language plpgsql as $$begin raise exception 'se rompió';end$$`);
  assert.match(await correr(db),/^FALLÓ: 2\. .*se rompió/);
  assert.deepEqual(await conteos(db),antes);
+});
+probar('la prueba SQL detecta que se pierda el concepto por renglón o el mes de la comisión',async db=>{
+ const original=(await uno(db,`select pg_get_functiondef('categorizar_banca(uuid,uuid[],jsonb)'::regprocedure) d`)).d;
+ const romper=async(a,b)=>{assert.ok(original.includes(a),a);await db.exec(original.replace(a,()=>b));return correr(db)};
+ assert.match(await romper('coalesce(r.cuenta_pl,f.cuenta_pl)','f.cuenta_pl'),/^FALLÓ: concepto de flujo proveedores/);
+ assert.match(await romper("if categoria='comision_bancaria' then update public.facturas",'if false then update public.facturas'),/^FALLÓ: la comisión no cubre el mes/);
+});
+test('categorizar: la prueba SQL en otro proyecto lo dice, sin error técnico',async()=>{
+ const db=new PGlite();try{assert.match(await correr(db),/^Este no es el proyecto de dodo-money/)}finally{await db.close()}
 });
 probar('la prueba SQL avisa qué dato falta',async db=>{
  await db.exec(`update perfiles set activo=false where id='${A}'`);

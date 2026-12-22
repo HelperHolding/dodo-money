@@ -64,6 +64,22 @@ export const conceptoDeCuenta = (cuenta: CuentaPl | null): Concepto =>
   cuenta === "renta" ? "renta" : cuenta === "servicios" ? "servicios"
     : cuenta === "marketing" || cuenta === "marketing_agregadores" ? "marketing" : cuenta === "inversiones" ? "capex" : cuenta === "regalias" ? "regalias" : "proveedores";
 
+export type AplicacionPago = { factura_id: string; monto: number; facturas: { cuenta_pl: CuentaPl | null; factura_conceptos?: readonly { id: number; importe: number; cuenta_pl: CuentaPl | null }[] } | null };
+/** Lo que hay que leer de `pagos` para `cuentaDePago`. */
+export const COLS_APLICACIONES = "pago_aplicaciones(factura_id,monto,facturas(cuenta_pl,factura_conceptos(id,importe,cuenta_pl)))";
+/**
+ * Cuenta que da el concepto de flujo de un pago: la del renglón de mayor monto (o la del encabezado si ese renglón no trae, como en
+ * el P&L) de la factura que recibe más. Empates: menor id. Es la misma regla de categorizar_banca: si cambia una, cambia la otra.
+ */
+export function cuentaDePago(aplicaciones: readonly AplicacionPago[]): CuentaPl | null {
+  const recibe = new Map<string, number>();
+  for (const a of aplicaciones) recibe.set(a.factura_id, (recibe.get(a.factura_id) ?? 0) + Math.round(Number(a.monto) * 100));
+  const [mayor] = [...recibe].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+  const factura = aplicaciones.find((a) => a.factura_id === mayor?.[0])?.facturas;
+  const [renglon] = (factura?.factura_conceptos ?? []).filter((r) => Number(r.importe) > 0).sort((a, b) => Number(b.importe) - Number(a.importe) || a.id - b.id);
+  return renglon?.cuenta_pl ?? factura?.cuenta_pl ?? null;
+}
+
 const REGLAS_TEXTO: readonly { patron: RegExp; lado: "cargo" | "abono" | "ambos"; concepto: Concepto; nota: string }[] = [
   { patron: /PAGO SUA|SIPARE/i, lado: "cargo", concepto: "imss_impuestos", nota: "Pago SUA/SIPARE (regla de texto)." },
   { patron: /Traspaso a cuenta/i, lado: "ambos", concepto: "traspaso_interno", nota: "Traspaso entre cuentas (regla de texto)." },

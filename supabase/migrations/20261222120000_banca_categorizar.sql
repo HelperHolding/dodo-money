@@ -1,4 +1,8 @@
 -- Banca: categorizar un cargo crea su pago o gasto en una sola transacción. No modifica conciliaciones anteriores.
+-- Ejecutar completo, una sola vez, en el proyecto de dodo-money. O se guarda todo o no se guarda nada.
+--  · Si el SQL Editor pide confirmar porque el script puede ser destructivo, es lo esperado: reemplaza una restricción. No borra datos.
+--  · Si aparece «lock timeout», alguien estaba usando esas tablas y no se guardó nada: ejecútalo otra vez.
+--  · Si aparece «column "proveedor_banco_id" of relation "banca_cuentas" already exists», ya estaba instalado: sigue con la prueba SQL.
 begin;
 set local lock_timeout='5s';
 alter table public.banca_cuentas add column proveedor_banco_id uuid references public.proveedores(id);
@@ -91,12 +95,17 @@ begin
   perform 1 from public.facturas f where f.id in (select x.factura_id from jsonb_to_recordset(aplicaciones) x(factura_id uuid)) order by f.id for update;
   if exists(select 1 from jsonb_to_recordset(aplicaciones) x(factura_id uuid) left join public.facturas f on f.id=x.factura_id where f.rfc_receptor is distinct from cta.rfc) then raise exception 'Las facturas deben ser de la razón social de la cuenta.';end if;
   if exists(select 1 from jsonb_to_recordset(aplicaciones) x(factura_id uuid) join public.reservas_boveda_saldo r on r.factura_id=x.factura_id where r.anulado_en is null and r.pendiente>0) then raise exception 'Libera la reserva de bóveda antes de pagar por banco.';end if;
-  select case f.cuenta_pl when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end
-   into concepto from jsonb_to_recordset(aplicaciones) x(factura_id uuid,monto numeric) join public.facturas f on f.id=x.factura_id order by x.monto desc,f.id limit 1;
+  -- Misma cuenta que usa el P&L: la del renglón mayor o, si no trae, la del encabezado. Igual que cuentaDePago en lib/banca/conciliacion.ts.
+  select case coalesce(r.cuenta_pl,f.cuenta_pl) when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end
+   into concepto from jsonb_to_recordset(aplicaciones) x(factura_id uuid,monto numeric) join public.facturas f on f.id=x.factura_id
+    left join lateral (select q.cuenta_pl from public.factura_conceptos q where q.factura_id=f.id and q.importe>0 order by q.importe desc,q.id limit 1) r on true
+   order by x.monto desc,f.id limit 1;
  else
   factura:=public.registrar_gasto_manual(jsonb_build_object('rfc_receptor',cta.rfc,'proveedor_id',proveedor,'folio',format('BANCO %s-%s',to_char(m.fecha,'YYYYMMDD'),m.fila_origen),
    'fecha',m.fecha,'vence_el',m.fecha,'subtotal',total-iva,'iva',iva,'retencion_iva',0,'retencion_isr',0,'total',total,'sucursal_id',sucursal,
    'renglones',jsonb_build_array(jsonb_build_object('descripcion',descripcion,'importe',total-iva,'cuenta_pl',cuenta_pl))));
+  -- La comisión es del mes en que se cobró, aunque las facturas de ese proveedor cubran otro mes.
+  if categoria='comision_bancaria' then update public.facturas set cubre_desde=date_trunc('month',m.fecha)::date,cubre_hasta=(date_trunc('month',m.fecha)+interval '1 month - 1 day')::date where id=factura;end if;
   aplicaciones:=jsonb_build_array(jsonb_build_object('factura_id',factura,'monto',total));
   concepto:=coalesce(concepto,case cuenta_pl when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end);
  end if;
