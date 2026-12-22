@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { obtenerPerfil } from "@/lib/contexto";
 import { CONCEPTOS, TIPOS, documentosRpc } from "@/lib/banca/conciliacion";
-import { leerConciliacion } from "./datos";
+import { leerConciliacion } from "../sugerencias";
 
 const UUID = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

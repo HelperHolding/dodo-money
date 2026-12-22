@@ -5,7 +5,7 @@ import { fechaTexto, hoyMX, pesos } from "@/lib/formato";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { EstadoVacio } from "@/components/EstadoVacio";
 import { Icono } from "@/components/Icono";
-import { leerCuentasBanca } from "@/app/banca/Banregio";
+import { leerCuentasBanca } from "@/app/banca/datos";
 import { cargarFlujo } from "./datos";
 import { TablaFlujo, TablaFlujoComparativo } from "./TablaFlujo";
 

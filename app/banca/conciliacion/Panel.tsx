@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CONCEPTOS, documentosRpc, type MovimientoBanco, type Sugerencia } from "@/lib/banca/conciliacion";
 import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
-import type { CuentaBanca, FiltrosBanca } from "../Banregio";
+import type { FiltrosBanca } from "../Banregio";
+import type { CuentaBanca } from "../datos";
 import { anularConciliacionBanca, conciliarMovimientos, confirmarExactas } from "./acciones";
-import { leerConciliacion } from "./datos";
+import { leerConciliacion } from "../sugerencias";
 import styles from "../banca.module.css";
 
 const NOMBRE_TIPO: Record<string, string> = {

@@ -10,9 +10,10 @@ export type ConciliacionVista = {
 const sumarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const trozos = <T,>(xs: readonly T[], n = 200) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 type Fila = { id: string; fecha: string; fila_origen: number; descripcion: string; referencia: string; cargo: number; abono: number };
+type PagoFila = { id: string; fecha: string; monto: number; rfc_pagador: string | null; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: { monto: number; facturas: { cuenta_pl: CuentaPl | null } | null }[] };
 const aMovimiento = (m: Fila): MovimientoBanco => ({ id: m.id, fecha: m.fecha, fila: m.fila_origen, descripcion: m.descripcion, referencia: m.referencia ?? "", cargo: Number(m.cargo), abono: Number(m.abono) });
 
-/** Movimientos del periodo por conciliar, sus sugerencias, lo conciliado y los pagos disponibles para vincular a mano. */
+/** Movimientos del periodo por conciliar, sus sugerencias, lo conciliado y los documentos disponibles para vincular a mano. */
 export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string; rfc: string }, desde: string, hasta: string) {
   const falla = (que: string) => { throw Error(`No se pudo consultar ${que}. Verifica que la migración de conciliación esté instalada.`); };
   const [pend, links, rss, lotes] = await Promise.all([
@@ -44,10 +45,10 @@ export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string;
   const [ventasRaw, pagosRaw] = await Promise.all([
     sucursales.length ? leerTodo<VentaTarjeta>((a, b) => db.from("ventas_dia").select("id,fecha,tarjeta").in("sucursal_id", sucursales).gt("tarjeta", 0)
       .gte("fecha", sumarDias(desde, -7)).lte("fecha", hasta).order("fecha").order("id").range(a, b).returns<VentaTarjeta[]>()) : Promise.resolve([] as VentaTarjeta[]),
-    leerTodo<{ id: string; fecha: string; monto: number; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: { monto: number; facturas: { cuenta_pl: CuentaPl | null } | null }[] }>((a, b) =>
-      db.from("pagos").select("id,fecha,monto,proveedores(razon_social,nombre_comercial,clabe),pago_aplicaciones(monto,facturas(cuenta_pl))").is("anulado_en", null).eq("forma", "transferencia")
+    leerTodo<PagoFila>((a, b) =>
+      db.from("pagos").select("id,fecha,monto,rfc_pagador,proveedores(razon_social,nombre_comercial,clabe),pago_aplicaciones(monto,facturas(cuenta_pl))").is("anulado_en", null).eq("forma", "transferencia")
         .gte("fecha", sumarDias(desde, -30)).lte("fecha", sumarDias(hasta, 30)).order("fecha").order("id").range(a, b)
-        .returns<{ id: string; fecha: string; monto: number; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: { monto: number; facturas: { cuenta_pl: CuentaPl | null } | null }[] }[]>()),
+        .returns<PagoFila[]>()),
   ]);
   const usados = async (col: "ventas_dia_id" | "pago_id" | "lote", valores: string[]) => {
     const s = new Set<string>();
@@ -67,15 +68,15 @@ export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string;
   const [ventasUsadas, pagosUsados, lotesUsados] = await Promise.all([
     usados("ventas_dia_id", ventasRaw.map((v) => v.id)), usados("pago_id", pagosRaw.map((p) => p.id)), usados("lote", lotesRappi.map((l) => l.lote)),
   ]);
-  const pagos: PagoCandidato[] = pagosRaw.filter((p) => !pagosUsados.has(p.id)).map((p) => ({
+  // Los pagos antiguos sin razón social identificada también se ofrecen; los de otra empresa, no.
+  const pagos: PagoCandidato[] = pagosRaw.filter((p) => !pagosUsados.has(p.id) && (!p.rfc_pagador || p.rfc_pagador === cuenta.rfc)).map((p) => ({
     id: p.id, fecha: p.fecha, monto: Number(p.monto), clabe: p.proveedores?.clabe ?? null, proveedor: p.proveedores?.nombre_comercial || p.proveedores?.razon_social || "Proveedor",
     cuenta: [...p.pago_aplicaciones].sort((a, b) => Number(b.monto) - Number(a.monto))[0]?.facturas?.cuenta_pl ?? null,
   }));
   const pendientes = pend.map(aMovimiento);
-  const sugerencias: Sugerencia[] = sugerirConciliaciones(pendientes, {
-    pagos, ventas: ventasRaw.filter((v) => !ventasUsadas.has(v.id)).map((v) => ({ ...v, tarjeta: Number(v.tarjeta) })),
-    lotesRappi: lotesRappi.filter((l) => !lotesUsados.has(l.lote) && l.neto > 0),
-  });
+  const ventas = ventasRaw.filter((v) => !ventasUsadas.has(v.id)).map((v) => ({ ...v, tarjeta: Number(v.tarjeta) }));
+  const lotesLibres = lotesRappi.filter((l) => !lotesUsados.has(l.lote) && l.neto > 0);
+  const sugerencias: Sugerencia[] = sugerirConciliaciones(pendientes, { pagos, ventas, lotesRappi: lotesLibres });
   const porId = new Map(pendientes.map((m) => [m.id, m]));
-  return { pendientes, sugerencias, conciliadas, pagos, movimiento: (id: string) => porId.get(id) };
+  return { pendientes, sugerencias, conciliadas, pagos, ventas, lotes: lotesLibres, movimiento: (id: string) => porId.get(id) };
 }

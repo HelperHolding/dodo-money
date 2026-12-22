@@ -5,7 +5,7 @@ import { puedeVerFinanzas } from "@/lib/roles";
 import { SECCIONES_FLUJO } from "@/lib/finanzas/flujo";
 import { hojaFlujo, hojaFlujoComparativo } from "@/lib/finanzas/excelFlujo";
 import { escribirXlsx } from "@/lib/xlsx-escribir";
-import { leerCuentasBanca } from "@/app/banca/Banregio";
+import { leerCuentasBanca } from "@/app/banca/datos";
 import { cargarFlujo } from "@/app/finanzas/flujo/datos";
 
 export const dynamic = "force-dynamic";
