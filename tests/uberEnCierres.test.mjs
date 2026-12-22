@@ -109,3 +109,23 @@ test('gastos y gasolinas a bóveda: rechaza la reposición, mueve 11 gastos y es
  for(let i=0;i<2;i++){const r=(await db.exec(sql)).at(-1).rows;assert.equal(r.length,11);assert.ok(r.every(x=>x.origen==='boveda'));assert.equal(Number(r[0].boveda_app),37009.66);assert.equal(Number(r[0].caja_chica_app),4062);}
  assert.equal(await repo(),'rechazado');
 });
+
+test('sobrante de bóveda: exige la salida 014 confirmada, tolera retiros nuevos y es repetible',async()=>{
+ const db=new PGlite(),tablaAjustes=leer('supabase/migrations/20261027235402_ajustes_conciliacion_boveda.sql').match(/create table public\.ajustes_boveda \([\s\S]*?\n\);/)[0];
+ await db.exec(`create schema auth;create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select null::uuid$$;
+  create table perfiles(id uuid primary key,rol text,activo bool);create table sucursales(id uuid primary key);create table cajas(sucursal_id uuid,tipo text);
+  create table turnos(id uuid,fecha date);create table movimientos(id uuid default gen_random_uuid(),sucursal_id uuid,turno_id uuid,tipo text,monto numeric,estado text);
+  create function registrar_recoleccion(uuid,uuid,date,date,numeric,text,text,boolean,boolean) returns uuid language sql as $$select null::uuid$$;
+  ${tablaAjustes}
+  create view saldos_cajas as select sucursal_id,tipo,37009.66-coalesce((select sum(monto) from movimientos where tipo='salida_corporativo' and estado='confirmado'),0)
+   +coalesce((select sum(monto) from movimientos where tipo='retiro_boveda' and estado='confirmado'),0)-coalesce((select sum(importe) from ajustes_boveda),0) saldo from cajas;
+  insert into auth.users values('${A}','scervera@dodopizza.mx');insert into perfiles values('${A}','admin',true);insert into sucursales values('${S}');insert into cajas values('${S}','boveda');
+  insert into movimientos(id,sucursal_id,tipo,monto,estado) values('7d0a5b1e-1422-4b3c-8e14-202612200014','${S}','salida_corporativo',30329.5,'pendiente');`);
+ const sql=leer('supabase/correcciones/2026-12-22_sobrante_boveda_la_calma.sql');
+ await assert.rejects(db.exec(sql),/Julio todavía no confirma/);
+ await db.exec(`update movimientos set estado='confirmado'`);
+ await db.exec(`insert into turnos values('${J}','2026-12-22');insert into movimientos(sucursal_id,turno_id,tipo,monto,estado) values('${S}','${J}','retiro_boveda',1576,'confirmado')`);
+ for(let i=0;i<2;i++){const r=(await db.exec(sql)).at(-1).rows;assert.equal(r.length,1);assert.equal(Number(r[0].boveda_app),8401);}
+ await db.exec(`delete from ajustes_boveda;insert into movimientos(sucursal_id,tipo,monto,estado) values('${S}','retiro_boveda',10,'confirmado')`);
+ await assert.rejects(db.exec(sql),/algo más cambió/);
+});
