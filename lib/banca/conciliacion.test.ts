@@ -121,9 +121,10 @@ test("reglas de texto sin documento", () => {
     mov("g", "2026-10-20", "MOVIMIENTO DESCONOCIDO", 50, 0),
   ], vacio);
   assert.deepEqual(s.map((x) => [x.movimientos[0], x.tipo, x.concepto]), [
-    ["a", "sin_documento", "comisiones_bancarias"], ["b", "sin_documento", "comisiones_bancarias"], ["f", "sin_documento", "prestamo_recibido"],
-    ["c", "sin_documento", "comisiones_bancarias"], ["d", "sin_documento", "imss_impuestos"], ["e", "sin_documento", "traspaso_interno"],
+    ["a", "comision_bancaria", "comisiones_bancarias"], ["c", "comision_bancaria", "comisiones_bancarias"],
+    ["f", "sin_documento", "prestamo_recibido"], ["d", "sin_documento", "imss_impuestos"], ["e", "sin_documento", "traspaso_interno"],
   ]);
+  assert.deepEqual([s[0].movimientos, s[0].movimientoIva], [["a", "b"], "b"]);
   assert.ok(s.every((x) => x.nota.length > 0 && !x.exacta));
 });
 
@@ -151,4 +152,26 @@ test("conceptoDeCuenta y documentosRpc", () => {
     { tipo: "pago", id: "p", monto: 1, texto: "" }, { tipo: "venta_dia", id: "v", monto: 1, texto: "" },
     { tipo: "rappi_lote", importacionId: "i", lote: "123456", monto: 1, texto: "" },
   ]), [{ tipo: "pago", id: "p" }, { tipo: "venta_dia", id: "v" }, { tipo: "rappi_lote", importacion: "i", lote: "123456" }]);
+});
+
+const SIN = { pagos: [], ventas: [], lotesRappi: [] };
+test("comisión bancaria: junta su IVA del mismo día y concepto", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. Contratación - esquema de seguridad", 120, 0),
+    mov("b", "2026-09-15", "*IVA de Com. Contratación - esquema de seguridad", 19.2, 0)], SIN);
+  assert.equal(s.length, 1);
+  assert.deepEqual([s[0].tipo, s[0].movimientos, s[0].movimientoIva, s[0].exacta], ["comision_bancaria", ["a", "b"], "b", false]);
+});
+test("comisión sin IVA o con IVA de otro día u otro concepto: no se junta", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. SPEI", 5, 0), mov("b", "2026-09-16", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*IVA de Com. Contratación", 19.2, 0)], SIN);
+  assert.deepEqual(s.map((x) => x.movimientos).sort(), [["a"], ["b"], ["d"]]);
+  assert.ok(s.every((x) => x.movimientoIva === undefined));
+});
+test("dos comisiones iguales el mismo día usan cada una su IVA", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. SPEI", 5, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*Com. SPEI", 5, 0), mov("e", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0)], SIN);
+  assert.deepEqual(s.map((x) => x.movimientos), [["a", "b"], ["d", "e"]]);
 });

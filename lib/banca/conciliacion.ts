@@ -38,7 +38,9 @@ export type DocumentoSugerido =
   | { tipo: "rappi_lote"; importacionId: string; lote: string; monto: number; texto: string };
 export type DocumentoRpc = { tipo: "pago" | "venta_dia"; id: string } | { tipo: "rappi_lote"; importacion: string; lote: string };
 export type Sugerencia = {
-  tipo: TipoConciliacion; movimientos: string[]; documentos: DocumentoSugerido[]; concepto: Concepto;
+  tipo: TipoConciliacion | "comision_bancaria"; movimientos: string[]; documentos: DocumentoSugerido[]; concepto: Concepto;
+  /** En una comisión bancaria, cuál de `movimientos` es su IVA. */
+  movimientoIva?: string;
   /** Movimientos − documentos (en cobro con tarjeta: depósito − venta con tarjeta); null sin documentos. */
   diferencia: number | null;
   /** Con documentos y diferencia 0: se puede confirmar en lote. */
@@ -63,7 +65,6 @@ export const conceptoDeCuenta = (cuenta: CuentaPl | null): Concepto =>
     : cuenta === "marketing" || cuenta === "marketing_agregadores" ? "marketing" : cuenta === "inversiones" ? "capex" : cuenta === "regalias" ? "regalias" : "proveedores";
 
 const REGLAS_TEXTO: readonly { patron: RegExp; lado: "cargo" | "abono" | "ambos"; concepto: Concepto; nota: string }[] = [
-  { patron: /^\*?(IVA de )?Com\.|Comisi[oó]n Administraci[oó]n/i, lado: "cargo", concepto: "comisiones_bancarias", nota: "Comisión bancaria (regla de texto)." },
   { patron: /PAGO SUA|SIPARE/i, lado: "cargo", concepto: "imss_impuestos", nota: "Pago SUA/SIPARE (regla de texto)." },
   { patron: /Traspaso a cuenta/i, lado: "ambos", concepto: "traspaso_interno", nota: "Traspaso entre cuentas (regla de texto)." },
   { patron: /PRESTAMO/i, lado: "abono", concepto: "prestamo_recibido", nota: "Préstamo recibido (regla de texto)." },
@@ -138,6 +139,19 @@ export function sugerirConciliaciones(movs: readonly MovimientoBanco[], docs: Do
       documentos: [{ tipo: "pago", id: p.id, monto: p.monto, texto: `Pago a ${p.proveedor} del ${p.fecha}` }],
     });
   }
+
+  // 5a. Comisión bancaria con su IVA: mismo día y mismo concepto. Cada IVA se usa una vez.
+  const conceptoIva = (m: MovimientoBanco) => m.descripcion.match(/^\*?IVA de (Com\..*)$/i)?.[1].trim().toLowerCase() ?? null;
+  const esComisionBanco = (m: MovimientoBanco) => m.cargo > 0 && (/^\*?Com\./i.test(m.descripcion) || /Comisi[oó]n Administraci[oó]n/i.test(textoDe(m)));
+  for (const m of orden) {
+    if (usados.has(m.id) || !esComisionBanco(m) || conceptoIva(m)) continue;
+    const propio = m.descripcion.replace(/^\*/, "").trim().toLowerCase();
+    const iva = orden.find((x) => !usados.has(x.id) && x.fecha === m.fecha && x.cargo > 0 && x.cargo < m.cargo && conceptoIva(x) === propio);
+    agregar({ tipo: "comision_bancaria", movimientos: iva ? [m.id, iva.id] : [m.id], ...(iva ? { movimientoIva: iva.id } : {}), documentos: [],
+      concepto: "comisiones_bancarias", diferencia: null, nota: "Comisión bancaria." });
+  }
+  for (const m of orden) if (!usados.has(m.id) && m.cargo > 0 && conceptoIva(m))
+    agregar({ tipo: "comision_bancaria", movimientos: [m.id], documentos: [], concepto: "comisiones_bancarias", diferencia: null, nota: "IVA de comisión sin su comisión del día: revisa antes de guardar." });
 
   // 5. Reglas de texto, sin documento.
   for (const m of orden) {

@@ -8,7 +8,7 @@ import { leerConciliacion } from "./datos";
 import styles from "../banca.module.css";
 
 const NOMBRE_TIPO: Record<string, string> = {
-  cobro_tarjeta: "Cobros con tarjeta (NetPay)", cobro_rappi: "Cobros de Rappi", pago_proveedor: "Pagos a proveedores", nomina: "Nómina", sin_documento: "Sin documento",
+  cobro_tarjeta: "Cobros con tarjeta (NetPay)", cobro_rappi: "Cobros de Rappi", pago_proveedor: "Pagos a proveedores", nomina: "Nómina", comision_bancaria: "Comisiones bancarias", sin_documento: "Sin documento",
 };
 const nombreConcepto = (c: string) => CONCEPTOS.find((x) => x.clave === c)?.nombre ?? c;
 const GRUPOS = [["operacion", "Operación"], ["inversion", "Inversión"], ["financiamiento", "Financiamiento"], ["excluido", "Fuera del flujo"]] as const;
@@ -39,13 +39,15 @@ export async function Conciliacion({ db, cuentas, edita, q }: { db: SupabaseClie
   </>;
   const tarjetaSugerencia = (s: Sugerencia) => {
     const ms = s.movimientos.map(d.movimiento).filter((m): m is MovimientoBanco => Boolean(m));
-    const requiereNota = s.tipo === "sin_documento" || (s.diferencia ?? 0) !== 0;
+    // La base aún no conoce el tipo de comisión: se guarda como sin documento, que exige nota.
+    const tipo = s.tipo === "comision_bancaria" ? "sin_documento" : s.tipo;
+    const requiereNota = tipo === "sin_documento" || (s.diferencia ?? 0) !== 0;
     return <article className={styles.tarjeta} key={s.movimientos.join(",")}>
       <Movimientos ms={ms} />
       {s.documentos.length > 0 && <ul>{s.documentos.map((x, i) => <li key={i}>{x.texto} · {pesos(x.monto)}</li>)}</ul>}
       {s.diferencia !== null && <p className={s.diferencia ? styles.diferencia : undefined}>Diferencia: {pesos(s.diferencia)}</p>}
       {edita && <form action={conciliarMovimientos} className={styles.formularioLinea}>
-        {ocultos({ solicitud: randomUUID(), movimientos: s.movimientos.join(","), tipo: s.tipo, documentos: JSON.stringify(documentosRpc(s.documentos)) })}
+        {ocultos({ solicitud: randomUUID(), movimientos: s.movimientos.join(","), tipo, documentos: JSON.stringify(documentosRpc(s.documentos)) })}
         <SelectorConcepto valor={s.concepto} />
         <label>Nota<input name="nota" defaultValue={s.nota} maxLength={1000} required={requiereNota} /></label>
         <button className="boton boton-compacto">Confirmar</button>
