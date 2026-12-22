@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { montoCorto, type SerieAnios } from "@/lib/ventas/ventasFijas";
 
 /**
@@ -28,6 +28,9 @@ export function GraficaAnios({ titulo, eje, serie, inicial }: {
   const detalle = todas.find((b) => `${b.anio}|${b.detalle}` === elegida)?.detalle ?? porDefecto?.detalle ?? "Sin ventas registradas.";
   const cambiar = (anio: number) => setPrendidos((p) => p.includes(anio) ? (p.length > 1 ? p.filter((a) => a !== anio) : p) : [...p, anio].sort((a, b) => a - b));
   const porGrupo = Math.max(1, ...grupos.map((g) => g.barras.length));
+  // Si no cabe, la gráfica abre recorrida hasta lo más reciente (a la derecha), que es lo que se viene a ver.
+  const marco = useRef<HTMLDivElement>(null);
+  useEffect(() => { const m = marco.current; if (m) m.scrollLeft = m.scrollWidth; }, [grupos]);
 
   if (!serie.anios.length) return <p className="vacio">Sin ventas registradas.</p>;
   return (
@@ -43,8 +46,8 @@ export function GraficaAnios({ titulo, eje, serie, inicial }: {
           ))}
         </div>
       </div>
-      <div className="grafica-anios-marco">
-        <div className="grafica-anios-lienzo" role="group" aria-label={titulo} style={{ minWidth: grupos.length * (porGrupo * 15 + 6) }}>
+      <div className="grafica-anios-marco" ref={marco}>
+        <div className="grafica-anios-lienzo" role="group" aria-label={titulo} style={{ minWidth: grupos.length * (porGrupo * 12 + 3) }}>
           <div className="grafica-anios-barras">
             {grupos.map((g) => (
               <div key={g.clave} className="grafica-anios-grupo">
