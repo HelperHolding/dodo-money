@@ -5,10 +5,10 @@ function load(file){if(cache.has(file))return cache.get(file).exports;const mod=
  const codigo=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const req=id=>{if(!id.startsWith('@/')&&!id.startsWith('.'))return require(id);const d=id.startsWith('@/')?path.resolve(id.slice(2)):path.resolve(path.dirname(file),id);return load(path.extname(d)?d:d+'.ts')};
  new Function('require','module','exports',codigo)(req,mod,mod.exports);return mod.exports}
-const {leerLista,leerPanel}=load(path.resolve('app/banca/cuentas/[id]/datos.ts')),{leerConciliacion}=load(path.resolve('app/banca/sugerencias.ts')),{leerFiltros}=load(path.resolve('lib/banca/lista.ts'));
+const {leerLista,leerPanel}=load(path.resolve('app/banca/cuentas/[id]/datos.ts')),{leerConciliacion}=load(path.resolve('app/banca/sugerencias.ts')),{leerFiltros}=load(path.resolve('lib/banca/lista.ts')),{pendientesPorCuenta}=load(path.resolve('app/banca/datos.ts'));
 
 /** Imita a PostgREST: filtros, orden, tope de 1000 renglones y 416 (PGRST103) si la página pedida ya no existe y hay conteo. */
-function simular(tablas,{sin416=false,fallaEn}={}){
+function simular(tablas,{sin416=false,fallaEn,sinConteo=false}={}){
  const consultas=[],ver=(x,ruta)=>ruta.split('.').reduce((o,k)=>Array.isArray(o)?o[0]?.[k]:o?.[k],x),cmp=(a,b)=>a<b?-1:a>b?1:0;
  const from=tabla=>{let filas=[...(tablas[tabla]??[])],conteo=false,rango=null,uno=0;const orden=[],q={tabla,ors:[]};consultas.push(q);
   const filtro=f=>(...a)=>{filas=filas.filter(x=>f(ver(x,a[0]),a[1]));return b};
@@ -17,7 +17,7 @@ function simular(tablas,{sin416=false,fallaEn}={}){
    const total=filas.length,[i,j]=rango??[0,999];q.rango=rango;
    if(conteo&&!sin416&&i>0&&i>=total)return {data:null,count:null,error:{code:'PGRST103',message:'Requested range not satisfiable'}};
    const data=filas.slice(i,Math.min(j+1,i+1000));
-   return {data:uno?data[0]??null:data,count:conteo?total:null,error:null}};
+   return {data:uno?data[0]??null:data,count:conteo&&!sinConteo?total:null,error:null}};
   const b={select:(cols,o)=>{q.cols=cols;conteo=o?.count==='exact';return b},eq:filtro((v,x)=>v===x),gt:filtro((v,x)=>v>x),gte:filtro((v,x)=>v>=x),lte:filtro((v,x)=>v<=x),in:filtro((v,x)=>x.includes(v)),is:filtro((v,x)=>(v??null)===x),
    or:t=>{q.ors.push(t);const p=t.match(/ilike\."%(.*?)%"/)[1].toLowerCase();filas=filas.filter(x=>`${x.descripcion} ${x.referencia}`.toLowerCase().includes(p));return b},
    order:(k,o)=>{orden.push([k,o?.ascending!==false]);return b},range:(i,j)=>{rango=[i,j];return b},limit:n=>{rango=[0,n-1];return b},returns:()=>b,
@@ -73,7 +73,7 @@ test('sugerencias: no ofrece pagos de otra razón social; los que no la tienen s
 
 const S1={id:id(801),nombre:'Centro'},S2={id:id(802),nombre:'Zapopan'};
 const razon=(x={})=>({rfc:CTA.rfc,razon_social:'EMPRESA',principal:false,activa:true,razon_social_sucursales:[{sucursal_id:S2.id,sucursales:{nombre:'Zapopan'}}],...x});
-const panel=(tablas,movId=id(1))=>leerPanel(simular({banca_cuentas:[{id:CTA.id,proveedor_banco_id:null}],sucursales:[S2,S1],razones_sociales:[razon()],...tablas}).db,CTA,movId);
+const panel=(tablas,movId=id(1),o)=>leerPanel(simular({banca_cuentas:[{id:CTA.id,proveedor_banco_id:null}],sucursales:[S2,S1],razones_sociales:[razon()],...tablas},o).db,CTA,movId);
 test('panel: la principal admite todas las sucursales y Oficina; otra empresa, solo las suyas',async()=>{
  const p=await panel(base([mov(1)],{razones_sociales:[razon({principal:true,razon_social_sucursales:[]})]}));assert.deepEqual([p.sucursales,p.admiteOficina],[[S1,S2],true]);
  const o=await panel(base([mov(1)]));assert.deepEqual([o.sucursales,o.admiteOficina],[[S2],false]);
@@ -89,6 +89,7 @@ test('panel: al abrir la comisión de un depósito, los documentos posibles son 
  const dep=mov(1,{descripcion:'NET PAY',cargo:0,abono:100}),com=mov(2,{descripcion:'DOMI: COM VTAS',cargo:3});
  const p=await panel(base([dep,com],{razon_social_sucursales:[{rfc:CTA.rfc,sucursal_id:S2.id}],ventas_dia:[{id:id(600),sucursal_id:S2.id,fecha:'2026-12-14',tarjeta:100}]}),com.id);
  assert.deepEqual([p.elegido,p.movimientos.map(m=>m.id),p.candidatos.map(c=>c.clave)],[com.id,[dep.id,com.id],[`venta_dia:${id(600)}`]]);
+ assert.equal(p.sugerencia.documentos[0].id,id(600));
 });
 test('panel: movimiento de otra cuenta o inexistente no se abre',async()=>{
  assert.equal(await panel(base([mov(1,{cuenta_id:id(901)})])),null);assert.equal(await panel(base([]),id(77)),null);
@@ -97,4 +98,27 @@ test('panel: lo ya registrado muestra todos sus movimientos en orden',async()=>{
  const movs=[mov(2),mov(1)],banca_conciliacion_movimientos=movs.map(m=>({activa:true,movimiento_id:m.id,conciliacion_id:id(50),banca_movimientos:m}));
  const p=await panel({banca_movimientos:movs,banca_conciliacion_movimientos,banca_conciliaciones:[{id:id(50),tipo:'comision_bancaria',banca_conciliacion_documentos:[]}]});
  assert.equal(p.tipo,'hecho');assert.deepEqual(p.movimientos.map(m=>m.id),[id(1),id(2)]);assert.equal(p.conciliacion.id,id(50));
+});
+test('conteo nulo sin error (404 vacío): se avisa, no se muestra como cero',async()=>{
+ const tablas=base([mov(1),mov(2)]);assert.deepEqual([...await pendientesPorCuenta(simular(tablas).db,[CTA.id,id(901)])],[[CTA.id,2],[id(901),0]]);
+ await assert.rejects(pendientesPorCuenta(simular(tablas,{sinConteo:true}).db,[CTA.id]),/No se pudo consultar los movimientos sin categorizar/);
+ for(const pagina of ['1','2'])await assert.rejects(pantalla(tablas,{pagina},{sinConteo:true,sin416:true}),/No se pudo consultar los movimientos/);
+});
+test('panel: las ventas del mismo día dicen de qué sucursal son',async()=>{
+ const p=await panel(base([mov(1,{descripcion:'DEPOSITO',cargo:0,abono:5})],{razon_social_sucursales:[S1,S2].map(s=>({rfc:CTA.rfc,sucursal_id:s.id})),ventas_dia:[S1,S2].map((s,i)=>({id:id(600+i),sucursal_id:s.id,fecha:'2026-12-14',tarjeta:100}))}));
+ assert.deepEqual(p.candidatos.map(c=>c.texto),['Venta con tarjeta · Centro','Venta con tarjeta · Zapopan']);
+});
+test('panel: propone el proveedor de la CLABE, recuerda el del banco y dice cuáles están activos',async()=>{
+ const p=await panel(base([mov(1,{descripcion:`SPEI. BANCO. ${CLABE}. Quesos`})],{banca_cuentas:[{id:CTA.id,proveedor_banco_id:id(702)}],
+  proveedores:[{id:id(701),razon_social:'QUESOS SA',nombre_comercial:'Quesos',clabe:CLABE,activo:true},{id:id(702),razon_social:'BANCO',nombre_comercial:null,clabe:null,activo:false}]}));
+ assert.deepEqual([p.proveedorSugerido,p.proveedorBanco],[id(701),id(702)]);
+ assert.deepEqual(p.proveedores,[{id:id(702),nombre:'BANCO',activo:false},{id:id(701),nombre:'Quesos',activo:true}]);
+});
+test('panel: si falla la lectura de cualquier tabla se avisa, no se abre incompleto',async()=>{
+ const libre=base([mov(1)],{pagos:[pago(11)],razon_social_sucursales:[{rfc:CTA.rfc,sucursal_id:S2.id}],ventas_dia:[{id:id(600),sucursal_id:S2.id,fecha:'2026-12-14',tarjeta:100}]});
+ assert.equal((await panel(libre)).tipo,'libre');
+ for(const fallaEn of ['banca_movimientos','banca_conciliacion_movimientos','banca_por_conciliar','razon_social_sucursales','rappi_fin_importaciones','pagos','ventas_dia','banca_conciliacion_documentos','proveedores','facturas_saldo','sucursales','razones_sociales','banca_cuentas'])
+  await assert.rejects(panel(libre,id(1),{fallaEn}),/No se pud/,fallaEn);
+ const hecho={banca_movimientos:[mov(1)],banca_conciliacion_movimientos:[{activa:true,movimiento_id:id(1),conciliacion_id:id(50),banca_movimientos:mov(1)}]};
+ await assert.rejects(panel(hecho,id(1),{fallaEn:'banca_conciliaciones'}),/No se pudo consultar lo registrado/);
 });

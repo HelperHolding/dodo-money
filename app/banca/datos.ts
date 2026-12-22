@@ -11,8 +11,9 @@ export async function leerCuentasBanca(db:SupabaseClient){
 export async function pendientesPorCuenta(db: SupabaseClient, ids: readonly string[]) {
   const filas = await Promise.all(ids.map(async (id) => {
     const { count, error } = await db.from("banca_por_conciliar").select("id", { count: "exact", head: true }).eq("cuenta_id", id);
-    if (error) throw Error("No se pudo consultar los movimientos sin categorizar.");
-    return [id, count ?? 0] as const;
+    // Un 404 sin cuerpo llega sin error y sin conteo: no es lo mismo que cero pendientes.
+    if (error || count === null) throw Error("No se pudo consultar los movimientos sin categorizar.");
+    return [id, count] as const;
   }));
   return new Map(filas);
 }

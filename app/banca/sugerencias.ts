@@ -11,6 +11,7 @@ const sumarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`
 const trozos = <T,>(xs: readonly T[], n = 200) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 type Fila = { id: string; fecha: string; fila_origen: number; descripcion: string; referencia: string; cargo: number; abono: number };
 type PagoFila = { id: string; fecha: string; monto: number; rfc_pagador: string | null; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: { monto: number; facturas: { cuenta_pl: CuentaPl | null } | null }[] };
+type VentaFila = VentaTarjeta & { sucursal_id: string };
 const aMovimiento = (m: Fila): MovimientoBanco => ({ id: m.id, fecha: m.fecha, fila: m.fila_origen, descripcion: m.descripcion, referencia: m.referencia ?? "", cargo: Number(m.cargo), abono: Number(m.abono) });
 
 /** Movimientos del periodo por conciliar, sus sugerencias, lo conciliado y los documentos disponibles para vincular a mano. */
@@ -43,8 +44,8 @@ export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string;
   // Documentos candidatos: ventas hasta 7 días antes del periodo (un depósito del día 1 liquida el mes anterior), pagos ±30 días, paidlots vigentes.
   const sucursales = (rss.data ?? []).map((s) => s.sucursal_id);
   const [ventasRaw, pagosRaw] = await Promise.all([
-    sucursales.length ? leerTodo<VentaTarjeta>((a, b) => db.from("ventas_dia").select("id,fecha,tarjeta").in("sucursal_id", sucursales).gt("tarjeta", 0)
-      .gte("fecha", sumarDias(desde, -7)).lte("fecha", hasta).order("fecha").order("id").range(a, b).returns<VentaTarjeta[]>()) : Promise.resolve([] as VentaTarjeta[]),
+    sucursales.length ? leerTodo<VentaFila>((a, b) => db.from("ventas_dia").select("id,fecha,tarjeta,sucursal_id").in("sucursal_id", sucursales).gt("tarjeta", 0)
+      .gte("fecha", sumarDias(desde, -7)).lte("fecha", hasta).order("fecha").order("id").range(a, b).returns<VentaFila[]>()) : Promise.resolve([] as VentaFila[]),
     leerTodo<PagoFila>((a, b) =>
       db.from("pagos").select("id,fecha,monto,rfc_pagador,proveedores(razon_social,nombre_comercial,clabe),pago_aplicaciones(monto,facturas(cuenta_pl))").is("anulado_en", null).eq("forma", "transferencia")
         .gte("fecha", sumarDias(desde, -30)).lte("fecha", sumarDias(hasta, 30)).order("fecha").order("id").range(a, b)

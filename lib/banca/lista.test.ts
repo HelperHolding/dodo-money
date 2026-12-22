@@ -37,3 +37,7 @@ test("renglones: el grupo se presenta con su movimiento principal, aunque caiga 
 test("un asterisco no se vuelve comodín de varios caracteres", () => {
   assert.equal(filtroBusqueda("*IVA"), 'descripcion.ilike."%_IVA%",referencia.ilike."%_IVA%"');
 });
+test("filtros: un parámetro repetido usa el primer valor y la búsqueda no lleva caracteres de control", () => {
+  const f = leerFiltros({ pestana: ["todos", "pendientes"], desde: ["2026-12-01", "x"], q: [" lu\u0000z\n ", "agua"], pagina: ["2", "7"], hasta: [] });
+  assert.deepEqual(f, { pestana: "todos", desde: "2026-12-01", hasta: "", q: "luz", pagina: 2 });
+});

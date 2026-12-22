@@ -8,10 +8,16 @@ export type Filtros = { pestana: (typeof PESTANAS)[number]; desde: string; hasta
 const fecha = (v?: string) =>
   v && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v ? v : "";
 
-export const leerFiltros = (q: Record<string, string | undefined>): Filtros => ({
-  pestana: PESTANAS.find((p) => p === q.pestana) ?? "pendientes", desde: fecha(q.desde), hasta: fecha(q.hasta),
-  q: (q.q ?? "").trim().slice(0, 100), pagina: Math.max(1, Math.min(10000, Number.parseInt(q.pagina ?? "1", 10) || 1)),
-});
+/** Next entrega un arreglo si el parámetro se repite en la URL: cuenta el primero. */
+export function leerFiltros(q: Record<string, string | string[] | undefined>): Filtros {
+  const uno = (k: string) => { const v = q[k]; return Array.isArray(v) ? v[0] : v; };
+  return {
+    pestana: PESTANAS.find((p) => p === uno("pestana")) ?? "pendientes", desde: fecha(uno("desde")), hasta: fecha(uno("hasta")),
+    // Postgres rechaza un NUL dentro del texto.
+    q: (uno("q") ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 100),
+    pagina: Math.max(1, Math.min(10000, Number.parseInt(uno("pagina") ?? "1", 10) || 1)),
+  };
+}
 
 export function queryDe(f: Filtros, extra: Record<string, string> = {}) {
   const p = new URLSearchParams();

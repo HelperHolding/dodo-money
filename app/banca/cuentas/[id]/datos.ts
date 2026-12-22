@@ -33,7 +33,8 @@ export async function leerLista(db: SupabaseClient, cuenta: Cuenta, f: Filtros) 
     n = paginaValida(n, primera.count ?? 0);
     r = n === 1 ? primera : await leerPagina(db, cuenta.id, f, n);
   }
-  if (r.error) falla("los movimientos");
+  // Sin conteo tampoco se sabe cuántos hay: se avisa en vez de mostrar cero.
+  if (r.error || r.count === null) falla("los movimientos");
   const movs = r.data.map(aMov), ids = movs.map((m) => m.id);
   const con = ids.length && f.pestana !== "pendientes"
     ? await db.from("banca_conciliacion_movimientos").select("movimiento_id,banca_conciliaciones!inner(tipo)").eq("activa", true).in("movimiento_id", ids)
@@ -46,14 +47,14 @@ export async function leerLista(db: SupabaseClient, cuenta: Cuenta, f: Filtros) 
   // Días completos: así los grupos (comisión + IVA, NetPay) aparecen aunque un miembro caiga en otra página.
   const d = rango ? await leerConciliacion(db, cuenta, rango.desde, rango.hasta) : null;
   return {
-    filas: renglones(movs, d?.sugerencias ?? [], conciliados, d?.pendientes), total: r.count ?? 0, pagina: n, rango,
+    filas: renglones(movs, d?.sugerencias ?? [], conciliados, d?.pendientes), total: r.count, pagina: n, rango,
     // Todas las del rango, aunque la búsqueda oculte alguna: son las que `confirmarExactas` confirma con ese mismo rango.
     exactas: (d?.sugerencias ?? []).filter((s) => s.exacta).length,
   };
 }
 
 export type FacturaPendiente = { id: string; proveedor_id: string; serie: string | null; folio: string | null; uuid: string | null; saldo: number; vence_el: string };
-type Proveedor = { id: string; razon_social: string; nombre_comercial: string | null; clabe: string | null };
+type Proveedor = { id: string; razon_social: string; nombre_comercial: string | null; clabe: string | null; activo: boolean };
 type Registrado = {
   id: string; tipo: string; concepto: string; nota: string; diferencia: number | null; creado_en: string; pago_creado_id: string | null; factura_creada_id: string | null;
   perfiles: { nombre: string } | null;
@@ -80,7 +81,7 @@ export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: strin
 
   const [d, provs, facturas, sucs, razones, cta] = await Promise.all([
     leerConciliacion(db, cuenta, mov.fecha, mov.fecha),
-    leerTodo<Proveedor>((a, b) => db.from("proveedores").select("id,razon_social,nombre_comercial,clabe").order("razon_social").order("id").range(a, b).returns<Proveedor[]>())
+    leerTodo<Proveedor>((a, b) => db.from("proveedores").select("id,razon_social,nombre_comercial,clabe,activo").order("razon_social").order("id").range(a, b).returns<Proveedor[]>())
       .catch((): never => falla("los proveedores")),
     leerTodo<FacturaPendiente>((a, b) => db.from("facturas_saldo").select("id,proveedor_id,serie,folio,uuid,saldo,vence_el").eq("tipo", "ingreso").eq("rfc_receptor", cuenta.rfc)
       .in("estado", ["por_pagar", "parcial"]).gt("saldo", 0).order("vence_el").order("id").range(a, b).returns<FacturaPendiente[]>())
@@ -96,14 +97,15 @@ export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: strin
   const clabe = clabeDestino(mov.descripcion);
   // Misma regla que razon_admite_sucursal: la principal admite todas y Oficina; las demás, solo sus sucursales.
   const razon = razones.find((e) => e.rfc === cuenta.rfc && e.activa), propias = new Set(razon?.razon_social_sucursales.map((s) => s.sucursal_id));
+  const sucursal = new Map(sucs.data.map((s) => [s.id, s.nombre]));
   return {
     tipo: "libre" as const, sugerencia, elegido: movId, movimientos,
-    proveedores: provs.map((p) => ({ id: p.id, nombre: p.nombre_comercial || p.razon_social })),
+    proveedores: provs.map((p) => ({ id: p.id, nombre: p.nombre_comercial || p.razon_social, activo: p.activo })),
     proveedorSugerido: clabe ? provs.find((p) => p.clabe === clabe)?.id ?? null : null, proveedorBanco: cta.data.proveedor_banco_id,
     facturas, sucursales: sucs.data.filter((s) => razon?.principal || propias.has(s.id)), admiteOficina: razon?.principal ?? false,
     // Una comisión de NetPay se empareja junto con su depósito: manda el lado del grupo, no el del movimiento abierto.
     candidatos: movimientos.some((m) => m.abono > 0)
-      ? [...d.ventas.map((x) => ({ clave: `venta_dia:${x.id}`, texto: "Venta con tarjeta", fecha: x.fecha, monto: x.tarjeta })),
+      ? [...d.ventas.map((x) => ({ clave: `venta_dia:${x.id}`, texto: `Venta con tarjeta · ${sucursal.get(x.sucursal_id) ?? "Sucursal"}`, fecha: x.fecha, monto: x.tarjeta })),
          ...d.lotes.map((l) => ({ clave: `rappi_lote:${l.importacionId}:${l.lote}`, texto: `Paidlot ${l.lote} de Rappi`, fecha: null, monto: l.neto }))]
       : d.pagos.map((p) => ({ clave: `pago:${p.id}`, texto: p.proveedor, fecha: p.fecha, monto: p.monto })),
   };
