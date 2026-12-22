@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco } from "./conciliacion.ts";
+import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, cuentaDePago, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco } from "./conciliacion.ts";
 
 let fila = 0;
 const mov = (id: string, fecha: string, descripcion: string, cargo: number, abono: number, referencia = "_"): MovimientoBanco => ({ id, fecha, fila: ++fila, descripcion, referencia, cargo, abono });
@@ -121,9 +121,10 @@ test("reglas de texto sin documento", () => {
     mov("g", "2026-10-20", "MOVIMIENTO DESCONOCIDO", 50, 0),
   ], vacio);
   assert.deepEqual(s.map((x) => [x.movimientos[0], x.tipo, x.concepto]), [
-    ["a", "sin_documento", "comisiones_bancarias"], ["b", "sin_documento", "comisiones_bancarias"], ["f", "sin_documento", "prestamo_recibido"],
-    ["c", "sin_documento", "comisiones_bancarias"], ["d", "sin_documento", "imss_impuestos"], ["e", "sin_documento", "traspaso_interno"],
+    ["a", "comision_bancaria", "comisiones_bancarias"], ["c", "comision_bancaria", "comisiones_bancarias"],
+    ["f", "sin_documento", "prestamo_recibido"], ["d", "sin_documento", "imss_impuestos"], ["e", "sin_documento", "traspaso_interno"],
   ]);
+  assert.deepEqual([s[0].movimientos, s[0].movimientoIva], [["a", "b"], "b"]);
   assert.ok(s.every((x) => x.nota.length > 0 && !x.exacta));
 });
 
@@ -141,6 +142,17 @@ test("un abono con texto DOMI COM nunca se trata como depósito NetPay", () => {
   assert.deepEqual(s, []);
 });
 
+test("cuentaDePago: el renglón de mayor monto de la factura que recibe más; si no trae cuenta, la del encabezado", () => {
+  // Mismo caso que en tests/bancaCategorizar.test.mjs: renta de $1,000 sin CFDI, con la cuenta solo en el renglón.
+  const f = (cuenta_pl: "renta" | "servicios" | null, ...cs: [number, number, "renta" | "servicios" | null][]) => ({ cuenta_pl, factura_conceptos: cs.map(([id, importe, cuenta_pl]) => ({ id, importe, cuenta_pl })) });
+  assert.equal(conceptoDeCuenta(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f(null, [1, 1000, "renta"]) }])), "renta");
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f("renta", [1, 100, "servicios"], [2, 900, null]) }]), "renta");
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 1000, facturas: f(null, [2, 500, "renta"], [1, 500, "servicios"]) }]), "servicios");
+  // Varios pagos a la misma factura se suman antes de comparar.
+  assert.equal(cuentaDePago([{ factura_id: "b", monto: 60, facturas: f("servicios") }, { factura_id: "a", monto: 40, facturas: f("renta") }, { factura_id: "a", monto: 40, facturas: f("renta") }]), "renta");
+  assert.equal(cuentaDePago([]), null);
+  assert.equal(cuentaDePago([{ factura_id: "a", monto: 5, facturas: null }]), null);
+});
 test("conceptoDeCuenta y documentosRpc", () => {
   assert.equal(conceptoDeCuenta("servicios"), "servicios");
   assert.equal(conceptoDeCuenta("marketing_agregadores"), "marketing");
@@ -151,4 +163,60 @@ test("conceptoDeCuenta y documentosRpc", () => {
     { tipo: "pago", id: "p", monto: 1, texto: "" }, { tipo: "venta_dia", id: "v", monto: 1, texto: "" },
     { tipo: "rappi_lote", importacionId: "i", lote: "123456", monto: 1, texto: "" },
   ]), [{ tipo: "pago", id: "p" }, { tipo: "venta_dia", id: "v" }, { tipo: "rappi_lote", importacion: "i", lote: "123456" }]);
+});
+
+const SIN = { pagos: [], ventas: [], lotesRappi: [] };
+test("comisión bancaria: junta su IVA del mismo día y concepto", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. Contratación - esquema de seguridad", 120, 0),
+    mov("b", "2026-09-15", "*IVA de Com. Contratación - esquema de seguridad", 19.2, 0)], SIN);
+  assert.equal(s.length, 1);
+  assert.deepEqual([s[0].tipo, s[0].movimientos, s[0].movimientoIva, s[0].exacta], ["comision_bancaria", ["a", "b"], "b", false]);
+});
+test("comisión sin IVA o con IVA de otro día u otro concepto: no se junta", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. SPEI", 5, 0), mov("b", "2026-09-16", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*IVA de Com. Contratación", 19.2, 0)], SIN);
+  assert.deepEqual(s.map((x) => x.movimientos).sort(), [["a"], ["b"], ["d"]]);
+  assert.ok(s.every((x) => x.movimientoIva === undefined));
+});
+test("dos comisiones iguales el mismo día usan cada una su IVA", () => {
+  const s = sugerirConciliaciones([
+    mov("a", "2026-09-15", "*Com. SPEI", 5, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*Com. SPEI", 5, 0), mov("e", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0)], SIN);
+  assert.deepEqual(s.map((x) => x.movimientos), [["a", "b"], ["d", "e"]]);
+});
+const pares = (movs: MovimientoBanco[]) => sugerirConciliaciones(movs, SIN).map((x) => x.movimientos);
+test("cada IVA va con la comisión de la que es el 16 %", () => {
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 0.8, 0),
+    mov("d", "2026-09-15", "*Com. SPEI", 5, 0), mov("e", "2026-09-15", "*IVA de Com. SPEI", 8, 0)]), [["a", "e"], ["d", "b"]]);
+});
+test("un IVA que no es el 16 % queda aparte; dos centavos de redondeo se aceptan", () => {
+  assert.deepEqual(pares([mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 8.03, 0)]), [["a"], ["b"]]);
+  assert.deepEqual(pares([mov("a", "2026-09-15", "*Com. SPEI", 50, 0), mov("b", "2026-09-15", "*IVA de Com. SPEI", 8.02, 0)]), [["a", "b"]]);
+});
+test("Comisión Administración: junta su IVA y el IVA suelto avisa", () => {
+  const com = mov("a", "2026-09-30", "Comisión Administración - renta", 320, 0);
+  const iva = mov("b", "2026-09-30", "*IVA de Comisión Administración - renta", 51.2, 0);
+  assert.deepEqual(pares([com, iva]), [["a", "b"]]);
+  const [suelto] = sugerirConciliaciones([iva], SIN);
+  assert.deepEqual([suelto.tipo, suelto.nota], ["comision_bancaria", "IVA de comisión sin su comisión del día: revisa antes de guardar."]);
+});
+test("descripción recortada por Banregio: se junta por prefijo de 40 caracteres o más", () => {
+  const largo = "Com. Contratación - esquema de seguridad para banca electrónica empresarial";
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", `*${largo}`.slice(0, 60), 120, 0), mov("b", "2026-09-15", `*IVA de ${largo}`.slice(0, 60), 19.2, 0)]), [["a", "b"]]);
+});
+test("un prefijo de menos de 40 caracteres no se junta", () => {
+  assert.deepEqual(pares([
+    mov("a", "2026-09-15", "*Com. Contratación - esquema de seguridad", 120, 0), mov("b", "2026-09-15", "*IVA de Com. Contratación - esquema", 19.2, 0)]), [["a"], ["b"]]);
+});
+
+test("Banregio también escribe el IVA sin «de»: «IVA Comisión Administración»", () => {
+  const com = mov("a", "2026-09-30", "Comisión Administración - renta", 320, 0), iva = mov("b", "2026-09-30", "IVA Comisión Administración - renta", 51.2, 0);
+  const [junta, ...resto] = sugerirConciliaciones([iva, com], SIN);
+  assert.deepEqual([junta.movimientos, junta.movimientoIva, resto.length], [["a", "b"], "b", 0]);
+  const [suelto] = sugerirConciliaciones([iva], SIN);
+  assert.equal(suelto.nota, "IVA de comisión sin su comisión del día: revisa antes de guardar.");
 });

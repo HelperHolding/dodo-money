@@ -30,3 +30,9 @@ test("sin proveedor registrado se agrupa por nombre del emisor", () => {
   const g = documentosDuplicados([doc("A", ["servicios"], { proveedorId: null, proveedor: "CFE" }), doc("B", ["servicios"], { proveedorId: null, proveedor: "CFE" })]);
   assert.deepEqual(g.map((x) => x.documentos), [["A", "B"]]);
 });
+
+test("comisiones creadas desde Banca no se avisan entre sí, pero sí contra el CFDI del banco", () => {
+  const a = doc("BANCO 1", ["otros"], { comisionBanca: true }), b = doc("BANCO 2", ["otros"], { comisionBanca: true });
+  assert.deepEqual(documentosDuplicados([a, b]), []);
+  assert.deepEqual(documentosDuplicados([a, b, doc("CFDI-9", ["otros"])])[0].documentos, ["BANCO 1", "BANCO 2", "CFDI-9"]);
+});

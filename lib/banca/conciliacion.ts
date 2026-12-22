@@ -38,7 +38,9 @@ export type DocumentoSugerido =
   | { tipo: "rappi_lote"; importacionId: string; lote: string; monto: number; texto: string };
 export type DocumentoRpc = { tipo: "pago" | "venta_dia"; id: string } | { tipo: "rappi_lote"; importacion: string; lote: string };
 export type Sugerencia = {
-  tipo: TipoConciliacion; movimientos: string[]; documentos: DocumentoSugerido[]; concepto: Concepto;
+  tipo: TipoConciliacion | "comision_bancaria"; movimientos: string[]; documentos: DocumentoSugerido[]; concepto: Concepto;
+  /** En una comisión bancaria, cuál de `movimientos` es su IVA. */
+  movimientoIva?: string;
   /** Movimientos − documentos (en cobro con tarjeta: depósito − venta con tarjeta); null sin documentos. */
   diferencia: number | null;
   /** Con documentos y diferencia 0: se puede confirmar en lote. */
@@ -62,8 +64,23 @@ export const conceptoDeCuenta = (cuenta: CuentaPl | null): Concepto =>
   cuenta === "renta" ? "renta" : cuenta === "servicios" ? "servicios"
     : cuenta === "marketing" || cuenta === "marketing_agregadores" ? "marketing" : cuenta === "inversiones" ? "capex" : cuenta === "regalias" ? "regalias" : "proveedores";
 
+export type AplicacionPago = { factura_id: string; monto: number; facturas: { cuenta_pl: CuentaPl | null; factura_conceptos?: readonly { id: number; importe: number; cuenta_pl: CuentaPl | null }[] } | null };
+/** Lo que hay que leer de `pagos` para `cuentaDePago`. */
+export const COLS_APLICACIONES = "pago_aplicaciones(factura_id,monto,facturas(cuenta_pl,factura_conceptos(id,importe,cuenta_pl)))";
+/**
+ * Cuenta que da el concepto de flujo de un pago: la del renglón de mayor monto (o la del encabezado si ese renglón no trae, como en
+ * el P&L) de la factura que recibe más. Empates: menor id. Es la misma regla de categorizar_banca: si cambia una, cambia la otra.
+ */
+export function cuentaDePago(aplicaciones: readonly AplicacionPago[]): CuentaPl | null {
+  const recibe = new Map<string, number>();
+  for (const a of aplicaciones) recibe.set(a.factura_id, (recibe.get(a.factura_id) ?? 0) + Math.round(Number(a.monto) * 100));
+  const [mayor] = [...recibe].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1));
+  const factura = aplicaciones.find((a) => a.factura_id === mayor?.[0])?.facturas;
+  const [renglon] = (factura?.factura_conceptos ?? []).filter((r) => Number(r.importe) > 0).sort((a, b) => Number(b.importe) - Number(a.importe) || a.id - b.id);
+  return renglon?.cuenta_pl ?? factura?.cuenta_pl ?? null;
+}
+
 const REGLAS_TEXTO: readonly { patron: RegExp; lado: "cargo" | "abono" | "ambos"; concepto: Concepto; nota: string }[] = [
-  { patron: /^\*?(IVA de )?Com\.|Comisi[oó]n Administraci[oó]n/i, lado: "cargo", concepto: "comisiones_bancarias", nota: "Comisión bancaria (regla de texto)." },
   { patron: /PAGO SUA|SIPARE/i, lado: "cargo", concepto: "imss_impuestos", nota: "Pago SUA/SIPARE (regla de texto)." },
   { patron: /Traspaso a cuenta/i, lado: "ambos", concepto: "traspaso_interno", nota: "Traspaso entre cuentas (regla de texto)." },
   { patron: /PRESTAMO/i, lado: "abono", concepto: "prestamo_recibido", nota: "Préstamo recibido (regla de texto)." },
@@ -138,6 +155,30 @@ export function sugerirConciliaciones(movs: readonly MovimientoBanco[], docs: Do
       documentos: [{ tipo: "pago", id: p.id, monto: p.monto, texto: `Pago a ${p.proveedor} del ${p.fecha}` }],
     });
   }
+
+  // 5a. Comisión bancaria con su IVA: mismo día, mismo concepto e IVA del 16 %. Cada IVA se usa una vez.
+  const normal = (s: string) => s.replace(/^\*/, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const nombraComision = (descripcion: string, m: MovimientoBanco) => /^\*?Com\./i.test(descripcion) || /Comisi[oó]n Administraci[oó]n/i.test(`${descripcion} ${m.referencia}`);
+  const conceptoIva = (m: MovimientoBanco) => {
+    const resto = m.descripcion.match(/^\*?IVA (?:de )?(.+)$/i)?.[1];
+    return resto && nombraComision(resto, m) ? normal(resto) : null;
+  };
+  const esComisionBanco = (m: MovimientoBanco) => m.cargo > 0 && !conceptoIva(m) && nombraComision(m.descripcion, m);
+  const centavos = (n: number) => Math.round(n * 100);
+  const esSuIva = (com: MovimientoBanco, iva: MovimientoBanco) => {
+    const suyo = conceptoIva(iva), propio = normal(com.descripcion);
+    // Banregio recorta a ~60 caracteres y la línea del IVA pierde antes el final: basta un prefijo largo.
+    return iva.fecha === com.fecha && iva.cargo > 0 && suyo !== null && (suyo === propio || (suyo.length >= 40 && propio.startsWith(suyo)))
+      && Math.abs(centavos(iva.cargo) - Math.round(centavos(com.cargo) * 0.16)) <= 2;
+  };
+  for (const m of orden) {
+    if (usados.has(m.id) || !esComisionBanco(m)) continue;
+    const iva = orden.find((x) => !usados.has(x.id) && esSuIva(m, x));
+    agregar({ tipo: "comision_bancaria", movimientos: iva ? [m.id, iva.id] : [m.id], ...(iva ? { movimientoIva: iva.id } : {}), documentos: [],
+      concepto: "comisiones_bancarias", diferencia: null, nota: "Comisión bancaria." });
+  }
+  for (const m of orden) if (!usados.has(m.id) && m.cargo > 0 && conceptoIva(m))
+    agregar({ tipo: "comision_bancaria", movimientos: [m.id], documentos: [], concepto: "comisiones_bancarias", diferencia: null, nota: "IVA de comisión sin su comisión del día: revisa antes de guardar." });
 
   // 5. Reglas de texto, sin documento.
   for (const m of orden) {

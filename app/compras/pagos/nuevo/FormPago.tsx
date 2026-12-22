@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { BotonEnviar } from "@/components/BotonEnviar";
 import { fechaTexto, pesos } from "@/lib/formato";
 import { aplicacionesMarcadas, efectoAplicacion, formaInicial, type PorPagar } from "@/lib/compras/pagos";
 import { diaDePagoSugerido, esDiaDePago, NOMBRE_DIA } from "@/lib/compras/diasPago";
+import { seguirConfirmaciones, SIN_CONFIRMACIONES } from "@/lib/banca/panel";
 import type { FormaPago } from "@/lib/compras/proveedores";
-import { registrarPago } from "../acciones";
+import { registrarPago, type EstadoPago } from "../acciones";
 
 export type FacturaParaPagar = PorPagar & { nombre: string; bloqueada: string | null; neto: number; pagado: number; metodo_pago: string | null };
 export type ReservaPago = { id: string; factura_id: string; pendiente: number; sucursal_id: string; sucursales: { nombre: string } | null };
 type Caja = { id: string; nombre: string; disponible: number };
 
+const SIN_RESPUESTA = {};
 const ORIGENES: Record<string, string> = { transferencia: "Transferencia", tarjeta: "Tarjeta", boveda_acumulado: "Bóveda · efectivo acumulado", ventas: "Caja de ventas", boveda: "Bóveda · reserva autorizada" };
 
 /** Paso 1 revisa (facturas marcadas por su saldo, total calculado); paso 2 confirma con razón social y cuenta a la vista.
@@ -27,6 +29,8 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   const [fecha, setFecha] = useState(hoy);
   const [paso, setPaso] = useState<"revisar" | "confirmar">("revisar");
   const [sucursalCash, setSucursalCash] = useState("");
+  const [estado, enviar] = useActionState<EstadoPago, FormData>(registrarPago, null);
+  const [conf, setConf] = useState(SIN_CONFIRMACIONES);
   const pagables = facturas.filter((f) => !f.bloqueada);
   const unDocumento = origen === "boveda_acumulado" || origen === "ventas" || origen === "boveda" || historico;
   const inicial = reserva ? reserva.factura_id : preseleccion;
@@ -37,6 +41,11 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   // Efectivo, reserva e histórico pagan un solo documento: marcar uno desmarca los demás.
   const elegidas = unDocumento && marcadas.size > 1 ? new Set([[...marcadas][0]]) : marcadas;
   const r = aplicacionesMarcadas(pagables, elegidas, otra);
+  // «Es otro pago» vale solo para los datos que la base advirtió: si cambia alguno, se borra y no regresa.
+  const huella = JSON.stringify([origen, fecha, r.total, r.aplicaciones.map((a) => [a.factura_id, a.monto])]);
+  const vigentes = seguirConfirmaciones(conf, huella, estado ?? SIN_RESPUESTA);
+  if (vigentes !== conf) setConf(vigentes);
+  const otroPago = vigentes.marcadas.includes("otro_pago");
   const conAbono = r.aplicaciones.filter((a) => efectoAplicacion(pagables.find((f) => f.id === a.factura_id)?.saldo ?? 0, a.monto)?.tipo === "abono");
   const primeraConAbono = pagables.find((f) => f.id === conAbono[0]?.factura_id);
   const banco = origen === "transferencia" || origen === "tarjeta";
@@ -54,13 +63,18 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   };
 
   return (
-    <form action={registrarPago} className="seccion formulario" onSubmit={(e) => {
+    <form action={enviar} className="seccion formulario" onSubmit={(e) => {
+      e.preventDefault();
       // Enter en el paso 1 no registra: hace lo mismo que «Revisar y confirmar». Solo se envía desde el paso 2.
-      if (paso !== "confirmar") { e.preventDefault(); if (!sinCuenta && !r.error && e.currentTarget.reportValidity()) { setPaso("confirmar"); window.scrollTo({ top: 0 }); } }
+      if (paso !== "confirmar") { if (!sinCuenta && !r.error && e.currentTarget.reportValidity()) { setPaso("confirmar"); window.scrollTo({ top: 0 }); } return; }
+      // Se envía a mano para que React no vacíe el formulario: si hay que confirmar «Es otro pago», lo capturado sigue ahí.
+      const fd = new FormData(e.currentTarget);
+      startTransition(() => enviar(fd));
     }}>
       <input type="hidden" name="proveedor_id" value={proveedorId} />
       <input type="hidden" name="empresa" value={empresa.rfc} />
       <input type="hidden" name="solicitud" value={solicitud} />
+      <input type="hidden" name="huella" value={huella} />
       <input type="hidden" name="historico" value={historico ? "on" : "off"} />
       <input type="hidden" name="monto" value={String(r.total)} />
       {r.aplicaciones.map((a) => <input key={a.factura_id} type="hidden" name={`aplicar_${a.factura_id}`} value={String(a.monto)} />)}
@@ -68,6 +82,15 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
       {/* Contexto para recargar el formulario igual si el registro falla. */}
       {preseleccion && <input type="hidden" name="ctx_factura" value={preseleccion} />}
       {reservaInicial && <input type="hidden" name="ctx_reserva" value={reservaInicial} />}
+
+      {/* Fuera de los dos pasos: un campo inválido dentro del paso oculto bloquearía el envío sin decir por qué. */}
+      {estado && vigentes.pedidas.includes("otro_pago") && origen === "transferencia" && <div>
+        <p className="aviso aviso-error" role="alert">{estado.error}</p>
+        <label className="casilla"><input type="checkbox" name="otro_pago" value="si" checked={otroPago} onChange={(e) => setConf({ ...vigentes, marcadas: e.target.checked ? ["otro_pago"] : [] })} /> Es otro pago, distinto del que ya registró Banca</label>
+        <div className="campo"><label htmlFor="nota_otro_pago">¿Por qué es otro?</label>
+          <input id="nota_otro_pago" name="nota_otro_pago" required={otroPago} minLength={otroPago ? 5 : undefined} maxLength={500} placeholder="Ej. segunda entrega del mismo importe" />
+          {estado.nota && <p className="aviso aviso-error" role="alert">{estado.nota}</p>}</div>
+      </div>}
 
       <div hidden={paso !== "revisar"} data-paso="revisar">
         <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>

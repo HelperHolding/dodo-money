@@ -194,6 +194,7 @@ test("mensajeAlGuardar: si Supabase corta por tiempo, pide importar por semanas;
 
 test("mensajeAlGuardar: un día conciliado en Banca no se reemplaza y avisa cómo liberarlo", () => {
   assert.equal(mensajeAlGuardar('update or delete on table "ventas_dia" violates foreign key constraint "banca_conciliacion_documentos_ventas_dia_id_fkey" on table "banca_conciliacion_documentos"'), DIA_CONCILIADO);
-  assert.match(DIA_CONCILIADO, /Anula esa conciliación/);
+  assert.match(DIA_CONCILIADO, /usa Deshacer/);
+  assert.doesNotMatch(DIA_CONCILIADO, /→ Conciliación|Anula/);
   assert.equal(mensajeAlGuardar('violates foreign key constraint "otra_fkey"'), 'violates foreign key constraint "otra_fkey"');
 });

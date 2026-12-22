@@ -5,7 +5,7 @@ import { fechaTexto, hoyMX, pesos } from "@/lib/formato";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { EstadoVacio } from "@/components/EstadoVacio";
 import { Icono } from "@/components/Icono";
-import { leerCuentasBanca } from "@/app/banca/Banregio";
+import { leerCuentasBanca } from "@/app/banca/datos";
 import { cargarFlujo } from "./datos";
 import { TablaFlujo, TablaFlujoComparativo } from "./TablaFlujo";
 
@@ -26,13 +26,16 @@ export default async function PaginaFlujo({ searchParams }: { searchParams: Prom
   const pestana = (activa: boolean, vista: string, texto: string) =>
     <Link aria-current={activa ? "page" : undefined} href={`/finanzas/flujo?${new URLSearchParams({ ...Object.fromEntries(filtro), vista })}`}>{texto}</Link>;
   // Cobertura: la cuenta más atrasada del filtro (null = sin movimientos) marca hasta dónde llega el flujo.
-  const ultimas = cuentas.filter((x) => !rfc || x.rfc === rfc).map((x) => x.ultima_fecha);
+  const delFiltro = cuentas.filter((x) => !rfc || x.rfc === rfc);
+  const ultimas = delFiltro.map((x) => x.ultima_fecha);
   const cobertura = ultimas.some((u) => u === null) ? null : ultimas.reduce<string>((a, u) => (u! < a ? u! : a), ultimas[0]!);
   const nota = cobertura === null || cobertura < d.mes.desde ? "sin movimientos importados en el mes" : cobertura < d.mes.hasta ? `movimientos hasta el ${fechaTexto(cobertura)}` : null;
   const alcance = comparativo ? d.total.flujo : f;
   const desde = comparativo ? d.columnas[0].desde : d.mes.desde;
+  // Con una sola cuenta se llega a sus movimientos del periodo; con varias se elige en Banca, que conserva el periodo.
+  const enBanca = `/banca${delFiltro.length === 1 ? `/cuentas/${delFiltro[0].id}` : ""}?${new URLSearchParams({ desde, hasta: d.mes.hasta })}`;
   const avisos = [
-    alcance.porConciliar.n > 0 && { clase: "aviso-info", texto: <>{alcance.porConciliar.n} {alcance.porConciliar.n === 1 ? "movimiento" : "movimientos"} por conciliar {comparativo ? "en el año" : "en el mes"} ({pesos(alcance.porConciliar.entradas)} de entradas, {pesos(-alcance.porConciliar.salidas)} de salidas). <Link href={`/banca?${new URLSearchParams({ vista: "conciliacion", desde, hasta: d.mes.hasta })}`}>Conciliar en Banca →</Link></> },
+    alcance.porConciliar.n > 0 && { clase: "aviso-info", texto: <>{alcance.porConciliar.n} {alcance.porConciliar.n === 1 ? "movimiento" : "movimientos"} sin categorizar {comparativo ? "en el año" : "en el mes"} ({pesos(alcance.porConciliar.entradas)} de entradas, {pesos(-alcance.porConciliar.salidas)} de salidas). <Link href={enBanca}>Categorizar en Banca →</Link></> },
     alcance.diferencia !== 0 && { clase: "aviso-error", texto: <>El saldo final del banco difiere del calculado en {pesos(alcance.diferencia)}: hay huecos en los reportes importados.</> },
   ].filter((a) => a !== false);
 
