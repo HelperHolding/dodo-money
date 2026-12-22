@@ -2687,6 +2687,9 @@ html[data-luz="noche"] :is(.ap-gcal-evento, .ap-gcal-bloque, .ap-gcal-horas-even
 .cierre-dif { display:block; font-size:.75rem; color:var(--tinta-3); font-weight:400; }
 .cierre-dif[data-signo="menos"] { color:var(--alerta-texto); opacity:.8; }
 .cierre-aviso { font-size:.82rem; color:var(--tinta-3); font-style:italic; }
+/* Con Uber son 7 columnas: la primera cede ancho para que el Total quede a la vista. */
+.cierre-tabla td:first-child { min-width:0; }
+@media screen { .cierre-tabla td { font-size:.92rem; padding-inline:6px; } }
 .cierre-tabla td.monto { text-align:right; }
 .cierre-tabla td.monto .celda-pila { display:flex; flex-direction:column; align-items:flex-end; }
 .cierre-estado { padding:10px 14px; border-radius:var(--r-md); border:1px solid var(--linea); background:var(--superficie); }
