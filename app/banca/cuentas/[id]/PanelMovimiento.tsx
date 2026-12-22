@@ -45,8 +45,13 @@ function useEnvio(accion: (previo: EstadoPanel, fd: FormData) => Promise<EstadoP
 }
 
 export function PanelMovimiento(p: Props) {
-  const router = useRouter(), titulo = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { titulo.current?.focus(); }, []);
+  const router = useRouter(), titulo = useRef<HTMLHeadingElement>(null), origen = useRef<Element | null>(null);
+  useEffect(() => {
+    // Al cerrar, el teclado sigue en el renglón desde el que se abrió.
+    const antes = (origen.current ??= document.activeElement);
+    titulo.current?.focus();
+    return () => { if (antes instanceof HTMLElement && (!document.activeElement || document.activeElement === document.body)) antes.focus({ preventScroll: true }); };
+  }, []);
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !e.isComposing) router.push(p.cerrar, { scroll: false }); };
     document.addEventListener("keydown", tecla);

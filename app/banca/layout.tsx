@@ -8,5 +8,5 @@ export const dynamic = "force-dynamic";
 export default async function LayoutBanca({ children }: { children: React.ReactNode }) {
   const { perfil } = await obtenerPerfil();
   if (!puedeVerFinanzas(perfil.rol)) redirect("/");
-  return <Marco perfil={perfil} titulo="Banca" detalle="Bancos y plataformas · vista preliminar">{children}</Marco>;
+  return <Marco perfil={perfil} titulo="Banca" detalle="Cuentas y plataformas">{children}</Marco>;
 }

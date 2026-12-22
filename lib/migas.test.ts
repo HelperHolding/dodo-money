@@ -22,6 +22,12 @@ test("pantallas anidadas y altas", () => {
   assert.equal(texto(migas("/checklists/amasado", menuLateral("gerente"))), "Operación diaria › Checklists(/checklists) › Amasado de masa");
 });
 
+test("una cuenta bancaria regresa a Banca", () => {
+  const r = migas("/banca/cuentas/0c5d2f0e-0000-4000-8000-000000000003", admin);
+  assert.equal(texto(r), "Banca › Banca(/banca) › Cuenta bancaria");
+  assert.deepEqual(r.regresar, { texto: "Banca", href: "/banca" });
+});
+
 test("pantalla del menú: solo migas, sin botón de regresar", () => {
   const r = migas("/compras/facturas", admin);
   assert.equal(texto(r), "Compras › Compras y facturas(/compras/documentos) › Facturas");

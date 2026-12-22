@@ -11,7 +11,7 @@ export type RevisionBanregio = {
   archivo: string; sha: string; reporte: ReporteBanregio; empresa: string; nuevos: number; repetidos: number;
   sucursal: string; opciones: { id: string; nombre: string }[];
 };
-export type ResultadoBanregio = { tipo: "revision"; revision: RevisionBanregio } | { tipo: "error"; mensaje: string } | { tipo: "guardado"; id: string };
+export type ResultadoBanregio = { tipo: "revision"; revision: RevisionBanregio } | { tipo: "error"; mensaje: string } | { tipo: "guardado"; destino: string };
 const mensaje = (e: unknown) => e instanceof Error ? e.message : "No se pudo procesar el reporte.";
 
 async function preparar(fd: FormData) {
@@ -63,7 +63,10 @@ export async function guardarBanregio(fd:FormData):Promise<ResultadoBanregio> {
     if(!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(solicitud)) throw Error("Solicitud inválida. Revisa nuevamente el reporte.");
     const {data,error}=await supabase.rpc("importar_banregio",{p_solicitud:solicitud,p_archivo:r.archivo,p_original:bytes.toString("base64"),p_reporte:{...r.reporte,moneda:"MXN"},p_sucursal:r.sucursal||null});
     if(error) throw Error(error.message);
-    revalidatePath("/banca");
-    return {tipo:"guardado",id:String(data)};
+    revalidatePath("/banca","layout");
+    // Ya quedó guardado: si no se puede leer su cuenta, se regresa a Banca sin marcar error.
+    const {data:imp}=await supabase.from("banca_importaciones").select("cuenta_id").eq("id",String(data)).maybeSingle<{cuenta_id:string}>();
+    const ok=`Reporte guardado: ${r.nuevos} ${r.nuevos===1?"movimiento nuevo":"movimientos nuevos"} y ${r.repetidos} ya registrados.`;
+    return {tipo:"guardado",destino:`/banca${imp?`/cuentas/${imp.cuenta_id}`:""}?${new URLSearchParams({ok})}`};
   } catch(e){return {tipo:"error",mensaje:mensaje(e)};}
 }
