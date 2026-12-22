@@ -58,10 +58,28 @@ probar('repetir la solicitud no duplica; otros datos con la misma se rechazan',a
  const a=await r(x);assert.deepEqual(await r({...x,comprobante:'pagos/otro.pdf'}),a);
  await assert.rejects(r({...x,monto:900,a_favor:900}),/otro pago/);
 });
+probar('reintentar un registro ya anulado no responde como éxito',async db=>{
+ const x=datos(),r=()=>uno(db,'select registrar_pago_con_saldo($1) id',[JSON.stringify(x)]);
+ await uno(db,'select anular_pago($1,$2)',[(await r()).id,'Se registró mal']);
+ await assert.rejects(r(),/Ese pago ya se anuló/);
+ const y={solicitud:crypto.randomUUID(),referencia:'NC-ANULADA'},id=await recon(db,y);
+ assert.equal(await recon(db,{...y,motivo:' Bonificación '}),id);
+ await assert.rejects(recon(db,{...y,motivo:'Otro motivo'}),/otros datos/);
+ await uno(db,'select anular_saldo_reconocido($1,$2)',[id,'Error de captura']);
+ await assert.rejects(recon(db,y),/Ese saldo ya se anuló/);
+});
 probar('avisa del pago que Banca ya registró y de la referencia repetida',async db=>{
  const x=datos({referencia:'MISMA'});await uno(db,'select registrar_pago_con_saldo($1)',[JSON.stringify(x)]);
  await assert.rejects(pagar(db,{referencia:'misma',monto:10,a_favor:10}),/referencia ya está/);
  await assert.rejects(pagar(db,{}),/hace .* min/);
+ // Un cargo de la cuenta categorizado en Banca ya es un pago: pide confirmar y explicar por qué es otro.
+ const m=await mov(db,777,{fecha:'2026-12-11'});
+ await uno(db,'select categorizar_banca($1,$2,$3)',[crypto.randomUUID(),[m],JSON.stringify({categoria:'gasto',proveedor:P,cuenta_pl:'servicios',concepto:'Recibo de luz',iva:0})]);
+ const otro={monto:777,a_favor:777};
+ await assert.rejects(pagar(db,otro),e=>e.hint==='otro_pago'&&/Banca ya registró/.test(e.message));
+ await assert.rejects(pagar(db,{...otro,otro_pago:true}),/nota/);
+ await assert.rejects(pagar(db,{...otro,otro_pago:true,nota_otro_pago:' no '}),/nota/);
+ assert.ok(await pagar(db,{...otro,otro_pago:true,nota_otro_pago:'Segunda entrega'}));
 });
 probar('aplica por partes, no excede el saldo ni la factura y quitar lo devuelve',async db=>{
  const id=await pagar(db),f=await fac(db,600),g=await fac(db,900);
@@ -86,6 +104,12 @@ probar('aplicar: reenvío, otra razón social, otro proveedor, fecha y factura s
  await assert.rejects(aplicar(db,'pago',id,f,10,{fecha:'2999-01-01'}),/fecha/i);
  await db.query(`insert into reservas_boveda(sucursal_id,factura_id,monto,motivo,fecha_pago) values($1,$2,10,'Reserva','2026-12-12')`,[S,f]);
  await assert.rejects(aplicar(db,'pago',id,f,10),/reserva/);
+ // Factura que no cuadra con su orden: primero se revisa.
+ const g=await fac(db,300);
+ await db.exec("create or replace function cotejo_factura(p_id uuid) returns text language sql stable as $$select 'diferencia'$$");
+ await assert.rejects(aplicar(db,'pago',id,g,10),/revisada/);
+ await db.query('update facturas set revisada=true where id=$1',[g]);
+ await aplicar(db,'pago',id,g,10);assert.equal((await estado(db,g)).s,'290.00');
 });
 probar('anular el pago devuelve a por pagar todas las facturas que cubrió',async db=>{
  const f=await fac(db,900),g=await fac(db,100),id=await pagar(db,{a_favor:100,aplicaciones:[{factura_id:f,monto:900}]});
@@ -94,6 +118,10 @@ probar('anular el pago devuelve a por pagar todas las facturas que cubrió',asyn
  assert.equal((await estado(db,f)).e,'por_pagar');assert.equal((await estado(db,g)).e,'por_pagar');
  assert.equal(await saldo(db,id),undefined);
  assert.match((await uno(db,'select motivo_quitar m from saldo_aplicaciones')).m,/Pago anulado: Se registró/);
+ // Candados en el orden de sustituir_factura_manual: facturas y después sus aplicaciones.
+ const src=(await uno(db,`select prosrc s from pg_proc where oid='anular_pago'::regproc`)).s;
+ const donde=['from pagos where id=p_id for update','from banca_conciliacion_documentos','order by id for update','update saldo_aplicaciones','actualizar_estado_factura'].map(x=>src.indexOf(x));
+ assert.ok(donde.every((x,i)=>x>=0&&(!i||x>donde[i-1])),JSON.stringify(donde));
 });
 probar('saldo reconocido: no crea pago, se aplica, y no se anula mientras esté aplicado',async db=>{
  const id=await recon(db),f=await fac(db,404.91,{metodo:'PPD'});
@@ -131,10 +159,13 @@ probar('no se corrige la sucursal de una orden cuya factura tiene saldo aplicado
  await assert.rejects(uno(db,'select corregir_sucursal_orden($1,$2,null,$3,$4)',[crypto.randomUUID(),o,S,'Sucursal equivocada']),/saldo a favor aplicado/);
 });
 probar('permisos: corporativo consulta y no escribe; nadie escribe directo',async db=>{
- const id=await pagar(db);await ser(db,C);
+ const id=await pagar(db),f=await fac(db,100),a=await aplicar(db,'pago',id,await fac(db,100),10),r=await recon(db);await ser(db,C);
  await assert.rejects(pagar(db),/Corporativo/);await assert.rejects(recon(db),/Corporativo/);
+ await assert.rejects(aplicar(db,'pago',id,f,10),/Corporativo/);
+ await assert.rejects(uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'Sin permiso']),/Corporativo/);
+ await assert.rejects(uno(db,'select anular_saldo_reconocido($1,$2)',[r,'Sin permiso']),/Corporativo/);
  await db.exec('set role authenticated');
- assert.equal((await saldo(db,id)).disponible,'1000.00');
+ assert.equal((await saldo(db,id)).disponible,'990.00');
  await assert.rejects(db.exec('delete from saldo_aplicaciones'),/permission denied/);
  for(const f of ['registrar_pago_favor(uuid,date,numeric,text,text,text,text,jsonb,text,numeric)','validar_orden_anticipo(uuid,uuid,text)'])
   assert.equal((await uno(db,`select has_function_privilege('authenticated','public.${f}','execute') x`)).x,false);

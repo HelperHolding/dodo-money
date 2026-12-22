@@ -120,6 +120,7 @@ begin
  if found then
   -- Al reintentar se vuelve a subir el comprobante: su ruta cambia, el pago no.
   if previo.solicitud_datos-'comprobante' is distinct from p_datos-'comprobante' then raise exception 'Esta solicitud ya corresponde a otro pago.';end if;
+  if previo.anulado_en is not null then raise exception 'Ese pago ya se anuló. Recarga la página para registrar otro.';end if;
   return previo.id;
  end if;
  if v_origen is null or v_origen not in ('transferencia','tarjeta') then raise exception 'El saldo a favor solo se registra por transferencia o tarjeta.';end if;
@@ -168,7 +169,8 @@ begin
  perform pg_advisory_xact_lock(hashtextextended('saldo-reconocido:'||v_id,0));
  select * into previo from public.proveedor_saldos where id=v_id;
  if found then
-  if (previo.proveedor_id,previo.rfc,previo.fecha,previo.monto,previo.referencia) is distinct from (v_proveedor,v_rfc,v_fecha,v_monto,v_ref) then raise exception 'Esta solicitud ya se utilizó con otros datos.';end if;
+  if (previo.proveedor_id,previo.rfc,previo.fecha,previo.monto,previo.referencia,previo.motivo) is distinct from (v_proveedor,v_rfc,v_fecha,v_monto,v_ref,v_motivo) then raise exception 'Esta solicitud ya se utilizó con otros datos.';end if;
+  if previo.anulado_en is not null then raise exception 'Ese saldo ya se anuló. Recarga la página para registrar otro.';end if;
   return previo.id;
  end if;
  if not exists(select 1 from public.proveedores where id=v_proveedor) then raise exception 'Elige el proveedor.';end if;
@@ -251,6 +253,8 @@ begin
  if exists(select 1 from banca_conciliacion_documentos z where z.pago_id=p_id and z.activa) then raise exception 'Este pago está ligado a un movimiento bancario. Ábrelo en Banca y usa Deshacer.';end if;
  update pagos set anulado_por=auth.uid(),anulado_en=now(),motivo_anulacion=trim(p_motivo) where id=p_id and anulado_en is null;
  if not found then raise exception 'El pago no existe o ya estaba anulado';end if;
+ -- Facturas antes que sus aplicaciones, como sustituir_factura_manual: en el orden contrario se traban entre sí.
+ perform 1 from facturas where id in(select a.factura_id from pago_aplicaciones a where a.pago_id=p_id union select s.factura_id from saldo_aplicaciones s where s.pago_id=p_id and s.quitada_en is null) order by id for update;
  update saldo_aplicaciones set quitada_en=now(),quitada_por=auth.uid(),motivo_quitar='Pago anulado: '||trim(p_motivo) where pago_id=p_id and quitada_en is null;
  perform actualizar_estado_factura(x.factura_id) from(select a.factura_id from pago_aplicaciones a where a.pago_id=p_id union select s.factura_id from saldo_aplicaciones s where s.pago_id=p_id) x;
 end$$;
