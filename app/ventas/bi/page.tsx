@@ -14,6 +14,8 @@ import { claveOrigen, clavePago, MES_CORTO, nombre, NOMBRE_CANAL, NOMBRE_CATEGOR
 import { cambioRelativo } from "@/lib/ventas/tablero";
 import { Kpis, Medidores, Ranking, type Kpi } from "./Bloques";
 import { datosBI } from "./datos";
+import { Suspense } from "react";
+import { VentasFijasCargando, VentasFijasInicio } from "@/components/VentasFijasInicio";
 
 const n = (x: unknown) => Number(x ?? 0);
 const dividir = (a: number, b: number) => (b > 0 ? a / b : null);
@@ -151,6 +153,11 @@ export default async function VentasBI({ searchParams }: { searchParams: Promise
         <Bloque titulo="Ventas por mes y año" nota={notaHistorico}>
           <LineasAnios titulo="Ventas por mes y año" series={histMeses} eje={{ desde: 1, hasta: 12, rotulo: (x) => MES_CORTO[x] ?? String(x) }} />
         </Bloque>
+
+        {/* Al final: las gráficas fijas del inicio, de toda la red y con IVA; no siguen los filtros de BI. */}
+        <Suspense fallback={<VentasFijasCargando />}>
+          <VentasFijasInicio supabase={supabase} sucursal={null} nombre="Toda la red" />
+        </Suspense>
       </FiltrosBI>
     </>
   );

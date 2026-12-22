@@ -25,7 +25,7 @@ export async function VentasFijasInicio({ supabase, sucursal, nombre }: { supaba
         </div>
         <p className="saldo-nota">
           Venta con IVA: Dodo IS, Rappi (subtotal del restaurante, antes de comisiones, sin repetir los días que Dodo IS ya trae) y Uber Eats,
-          como el tablero de Ventas. Siempre muestran lo mismo; no cambian con los filtros de esta página.
+          como el tablero de Ventas. Siempre muestran todo lo registrado; no siguen las fechas ni los demás filtros de esta página.
         </p>
         <section className="ventas-fijas-grafica" aria-labelledby="ventas-fijas-semana">
           <h3 id="ventas-fijas-semana">Ventas por semana</h3>

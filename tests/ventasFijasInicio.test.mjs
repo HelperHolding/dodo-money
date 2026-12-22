@@ -23,3 +23,10 @@ test('usan la misma venta diaria del historial, una sola vez por petición, y no
   assert.match(leer('app/ventas/datos.ts'), /export const ventaDiariaCacheada = cache\(ventaDiariaDesde\);/);
   assert.match(leer('components/DashboardVentasInicio.tsx'), /ventaDiariaCacheada\(supabase,red\?null:seleccion,DESDE_HISTORIAL\)/);
 });
+
+test('también van al final del tablero de Ventas (sucursal elegida) y de BI (toda la red)', () => {
+  const v = leer('app/ventas/page.tsx');
+  assert.match(v, /<VentasFijasInicio supabase=\{supabase\} sucursal=\{sucursal\} nombre=\{titulo \?\? "Toda la red"\} \/>\s*<\/Suspense>\s*<\/>/);
+  const bi = leer('app/ventas/bi/page.tsx');
+  assert.match(bi, /<VentasFijasInicio supabase=\{supabase\} sucursal=\{null\} nombre="Toda la red" \/>\s*<\/Suspense>\s*<\/FiltrosBI>/);
+});
