@@ -30,6 +30,7 @@ export async function cerrarDia(formData: FormData) {
   const tarjeta = numero(formData.get("tarjeta"));
   const app = numero(formData.get("app"));
   const rappi = numero(formData.get("rappi"));
+  const uber = numero(formData.get("uber"));
   const { error } = await supabase.from("cierres_dia").insert({
     sucursal_id: sucursal.id,
     fecha,
@@ -37,8 +38,9 @@ export async function cerrarDia(formData: FormData) {
     tarjeta,
     app,
     rappi,
+    uber,
     descuentos: numero(formData.get("descuentos")),
-    iva: ivaDeVenta(Math.round((efectivo + tarjeta + app + rappi) * 100) / 100),
+    iva: ivaDeVenta(Math.round((efectivo + tarjeta + app + rappi + uber) * 100) / 100),
     transacciones: Math.round(numero(formData.get("transacciones"))),
     boveda_inicial: d.bovedaInicial,
     retiros_dia: d.retiros,
