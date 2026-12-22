@@ -901,3 +901,37 @@ html[data-luz="noche"]:has(.marco) .tablero-rejilla { --serie-2: #3d8bff; --seri
 .pastel-svg [data-serie="4"] { fill: var(--serie-4); }
 .pastel-svg [data-tenue] { opacity: .3; }
 .delivery-mezcla { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px 24px; }
+/* Gráficas fijas del inicio (venta por semana y por año): color por año, el más reciente con el de la marca. */
+.ventas-fijas { --serie-1: #ff4e00; --serie-2: #2a78d6; --serie-3: #1baf7a; --serie-4: #8b5cf6; display: grid; gap: 14px; }
+.ventas-fijas-grafica { display: grid; gap: 6px; min-width: 0; }
+.ventas-fijas-grafica h3 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; margin: 0; }
+.grafica-anios { display: grid; gap: 6px; min-width: 0; }
+.grafica-anios-cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
+.grafica-anios-detalle { margin: 0; min-height: 1.5em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--tinta); }
+.grafica-anios-leyenda { display: flex; flex-wrap: wrap; gap: 6px; }
+.grafica-anios-leyenda button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--linea); border-radius: 999px; background: transparent; color: var(--tinta); font: 600 .85rem var(--fuente, inherit); cursor: pointer; }
+.grafica-anios-leyenda button[aria-pressed="false"] { color: var(--tinta-3); }
+.grafica-anios-leyenda button[aria-pressed="false"] .grafica-anios-muestra { opacity: .3; }
+.grafica-anios-muestra { width: 10px; height: 10px; border-radius: 3px; background: var(--serie-1); }
+:is(.grafica-anios-muestra, .grafica-anios-barra)[data-serie="2"] { background: var(--serie-2); }
+:is(.grafica-anios-muestra, .grafica-anios-barra)[data-serie="3"] { background: var(--serie-3); }
+:is(.grafica-anios-muestra, .grafica-anios-barra)[data-serie="4"] { background: var(--serie-4); }
+/* En celular la gráfica se recorre de lado en lugar de apretar las barras. */
+.grafica-anios-marco { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 4px; }
+.grafica-anios-lienzo { display: grid; gap: 4px; }
+/* El espacio de arriba es para el monto de la barra más alta, que se sale de su columna hacia arriba. */
+.grafica-anios-barras { display: flex; align-items: stretch; gap: 6px; height: 250px; padding-top: 48px; box-sizing: border-box; border-bottom: 1px solid var(--linea); }
+.grafica-anios-grupo button > span { flex: none; }
+.grafica-anios-grupo { flex: 1 1 0; display: flex; align-items: stretch; gap: 1px; min-width: 0; }
+.grafica-anios-grupo button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.grafica-anios-grupo button:disabled { cursor: default; }
+.grafica-anios-grupo button:focus-visible { outline: 2px solid var(--accion); outline-offset: 1px; }
+.grafica-anios-monto { writing-mode: vertical-rl; transform: rotate(180deg); font-size: .68rem; font-weight: 600; color: var(--tinta-2); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+.grafica-anios-barra { display: block; width: 100%; max-width: 40px; min-height: 2px; border-radius: 3px 3px 1px 1px; background: var(--serie-1); opacity: .85; transition: opacity 120ms ease; }
+.grafica-anios-grupo button:hover .grafica-anios-barra, .grafica-anios-grupo button[aria-pressed="true"] .grafica-anios-barra { opacity: 1; }
+.grafica-anios-grupo button[aria-pressed="true"] .grafica-anios-monto { color: var(--tinta); }
+/* Periodo en curso: rayado, porque suma solo hasta hoy. */
+.grafica-anios-barra[data-en-curso] { background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / .45) 0 3px, transparent 3px 7px); }
+.grafica-anios-rotulos { display: flex; gap: 6px; }
+.grafica-anios-rotulos span { flex: 1 1 0; min-width: 0; text-align: center; font-size: .7rem; color: var(--tinta-2); white-space: nowrap; overflow: hidden; }
+.grafica-anios-eje { margin: 0; font-size: .78rem; color: var(--tinta-3); text-align: center; }

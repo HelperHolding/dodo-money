@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { aplicarConciliaciones } from "@/lib/ventas/conciliacion";
 import { leerConciliaciones } from "./conciliacion/datos";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -83,6 +84,9 @@ export async function ventaDiariaDesde(supabase: SupabaseClient, sucursal: strin
   for(const d of uber)venta[d.fecha]=Math.round(((venta[d.fecha]??0)+d.total)*100)/100;
   return venta;
 }
+
+/** La misma venta diaria, una sola vez por petición: el inicio la usa en las gráficas fijas y en el historial. */
+export const ventaDiariaCacheada = cache(ventaDiariaDesde);
 
 /** Días de un periodo con su desglose, en páginas ordenadas por la llave primaria. */
 function leerDias(supabase: SupabaseClient, sucursal: string | null, p: Periodo) {

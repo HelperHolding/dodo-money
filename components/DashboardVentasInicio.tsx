@@ -4,7 +4,7 @@ import {Dona} from "@/components/Dona";
 import {BarrasVerticales} from "@/components/BarrasVerticales";
 import {FiltrosDashboard} from "@/components/FiltrosDashboard";
 import {HistorialVentas} from "@/components/HistorialVentas";
-import {datosVentas,ventaDiariaDesde,type FilaDesglose} from "@/app/ventas/datos";
+import {datosVentas,ventaDiariaCacheada,type FilaDesglose} from "@/app/ventas/datos";
 import {periodoAnterior,resumenVentas,ventaPorDia} from "@/lib/ventas/calculos";
 import {DESDE_HISTORIAL,origenesPedidos,periodoInicioVentas,type ParametrosDashboard} from "@/lib/ventas/inicio";
 import {cambioRelativo} from "@/lib/ventas/tablero";
@@ -28,7 +28,7 @@ export async function DashboardVentasInicio({supabase,rol,mes,sucursal,porDefect
  // Historial: venta diaria de Dodo IS más el subtotal de Rappi desde el principio (los periodos se arman en el navegador),
  // de la sucursal elegida o de toda la red. Se pide junto con el periodo.
  const modo=hist==="semanal"||hist==="anual"?hist:"mensual",red=!seleccion||alcance==="red";
- const [d,ventaHist]=await Promise.all([datosVentas(supabase,seleccion,p,anterior),ventaDiariaDesde(supabase,red?null:seleccion,DESDE_HISTORIAL)]);
+ const [d,ventaHist]=await Promise.all([datosVentas(supabase,seleccion,p,anterior),ventaDiariaCacheada(supabase,red?null:seleccion,DESDE_HISTORIAL)]);
  const parametros:ParametrosDashboard={...(fecha?{fecha}:{}),ventas_mes:p.desde.slice(0,7),ventas_sucursal:seleccion??"todas",hist:modo,alcance:red?"red":"sucursal"};
  const actual=resumenVentas(d.dias),previo=resumenVentas(d.anterior.dias);
  const titulo=seleccion?opciones.find(s=>s.id===seleccion)?.nombre:"Todas las sucursales";
