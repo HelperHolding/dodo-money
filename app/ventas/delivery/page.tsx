@@ -138,7 +138,7 @@ export default async function Delivery({searchParams}:{searchParams:Promise<{mes
       <p className="serie-leyenda">{AGREGADORES.map(a=><span key={a.clave} data-serie={a.serie}>{a.nombre}</span>)}</p>
     </section>;
   }
-  const mezclaTarjeta=filtro==="todos"&&r.pedidos>0&&<TarjetaDetalle id="d-mezcla" titulo="Mezcla entre agregadores" resumen={`${AGREGADORES.filter(a=>mezcla.pedidos[a.clave]>0).length} agregadores`}>
+  const mezclaTarjeta=filtro==="todos"&&r.pedidos>0&&<TarjetaDetalle ancho="doble" id="d-mezcla" titulo="Mezcla entre agregadores" resumen={`${AGREGADORES.filter(a=>mezcla.pedidos[a.clave]>0).length} agregadores`}>
     <div className="delivery-mezcla">
       <Pastel titulo="Venta" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.venta[a.clave],detalle:pesos(mezcla.venta[a.clave]),serie:a.serie}))}/>
       <Pastel titulo="Pedidos" partes={AGREGADORES.map(a=>({clave:a.clave,etiqueta:a.nombre,valor:mezcla.pedidos[a.clave],detalle:cuantos(mezcla.pedidos[a.clave]),serie:a.serie}))}/>
