@@ -25,7 +25,7 @@ El concepto de flujo de un pago emparejado sale de su factura, con la misma regl
 
 Los montos y la diferencia los calcula la base; una diferencia distinta de cero exige nota. «Confirmar N exactas» solo empareja las coincidencias con documento y diferencia cero; nunca crea registros y se oculta mientras hay una búsqueda por texto.
 
-Un día de venta emparejado no se puede reemplazar desde Ventas → Importar hasta deshacerlo.
+Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el aviso dice qué fechas son. Después de usar Deshacer sí se puede (migración `20261222180000_reimportar_dia_desemparejado.sql`). El historial conserva el día y el monto que tenía al emparejarse; al volver a emparejar se usa el importe nuevo.
 
 ## Categorizar
 
