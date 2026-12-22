@@ -79,3 +79,33 @@ test('Ventas contra el cierre: Uber cuenta junto con Rappi, como lo trae Dodo IS
  const v={total:1392,efectivo:1000,tarjeta:0,en_linea:392,iva:137.93,pedidos:4},c={sucursal_id:S,fecha:'2026-12-20',efectivo:1000,tarjeta:0,app:0,iva:192,transacciones:4};
  for(const r of [{rappi:160,uber:232},{rappi:392,uber:0},{rappi:392}])assert.ok(compararConCierre(v,{...c,...r}).every(f=>!f.alerta));
 });
+
+test('gastos y gasolinas a bóveda: rechaza la reposición, mueve 11 gastos y es repetible; si falta uno no guarda nada',async()=>{
+ const db=new PGlite(),extraer=(f,re)=>leer(f).match(re)[0];
+ const editar=extraer('supabase/migrations/20261026155811_revision_octubre_cuentas.sql',/create or replace function public\.editar_anular_gasto_admin[\s\S]*?\nend \$\$;/);
+ const confirmar=extraer('supabase/migrations/0016_salida_sucursal.sql',/create or replace function confirmar_movimiento[\s\S]*?\nend \$\$;/);
+ await db.exec(`create schema auth;create table auth.users(id uuid,email text);
+  create function auth.uid() returns uuid language sql as $$select (current_setting('request.jwt.claims',true)::json->>'sub')::uuid$$;
+  create type tipo_movimiento as enum('retiro_boveda','salida_corporativo','reposicion_caja_chica');create type estado_movimiento as enum('pendiente','confirmado','rechazado');
+  create type origen_gasto as enum('caja_chica','boveda','empleado');create type tipo_comprobante as enum('cfdi','nota','sin_comprobante');
+  create table perfiles(id uuid primary key,rol text,activo bool,sucursal_id uuid);create table cajas(id uuid default gen_random_uuid(),sucursal_id uuid,tipo text);create table facturas(uuid uuid);
+  create table movimientos(id uuid primary key default gen_random_uuid(),sucursal_id uuid,tipo tipo_movimiento,monto numeric,nota text,estado estado_movimiento,registrado_por uuid,confirmado_por uuid,confirmado_en timestamptz,creado_en timestamptz default now(),check(confirmado_por<>registrado_por));
+  create table gastos_caja_chica(id uuid primary key default gen_random_uuid(),sucursal_id uuid,fecha date,fecha_capturada_original date,concepto text,proveedor text,monto numeric(12,2),origen origen_gasto,pagado_por uuid,comprobante tipo_comprobante default 'nota',uuid_cfdi text,cuenta_pl text default 'otros',informativo bool default false,
+   anulado_en timestamptz,anulado_por uuid,motivo_anulacion text,repuesto_en timestamptz,reposicion_id uuid,version bigint default 1,creado_en timestamptz default now(),check((origen='empleado')=(pagado_por is not null)));
+  create table gastos_historial(id uuid,gasto_id uuid,autor_id uuid,accion text,motivo text,solicitud jsonb,antes jsonb,despues jsonb);
+  create function mi_rol() returns text language sql set search_path=public as $$select rol from perfiles where id=auth.uid()$$;create function mi_sucursal() returns uuid language sql as $$select null::uuid$$;create function hoy_mx() returns date language sql as $$select '2026-12-22'::date$$;
+  create view saldos_cajas as select c.sucursal_id,c.tipo,case c.tipo when 'boveda' then 43611.52 else 4062 end-coalesce((select sum(monto) from gastos_caja_chica g where g.origen::text=c.tipo and anulado_en is null),0) saldo from cajas c;
+  create function disponibilidad_boveda(s uuid) returns jsonb language sql set search_path=public as $$select jsonb_build_object('saldo',(select saldo from saldos_cajas where tipo='boveda'),'fondo',5000,'reservado',0,'salidas',(select sum(monto) from movimientos where tipo='salida_corporativo' and estado='pendiente'))$$;
+  ${editar}${confirmar}
+  insert into auth.users values('${A}','scervera@dodopizza.mx');insert into perfiles values('${A}','admin',true,null),('${J}','gerente',true,'${S}');insert into cajas(sucursal_id,tipo) values('${S}','boveda'),('${S}','caja_chica');
+  insert into movimientos(id,sucursal_id,tipo,monto,nota,estado,registrado_por) values('7d0a5b1e-1422-4b3c-8e14-202612200014','${S}','salida_corporativo',30329.5,null,'pendiente','${A}'),
+   (gen_random_uuid(),'${S}','retiro_boveda',12937,'JUEVES-LA-CALMA-20261217: x','rechazado','${J}'),(gen_random_uuid(),'${S}','reposicion_caja_chica',3120.5,null,'pendiente','${J}');
+  insert into gastos_caja_chica(sucursal_id,fecha,concepto,monto,origen,pagado_por) select '${S}'::uuid,'2026-12-19'::date,'x',m,'caja_chica'::origen_gasto,null::uuid from unnest(array[14,28,30,42,2089.5]) m
+   union all select '${S}'::uuid,'2026-12-22'::date,'Gasolina',m,'empleado','${J}'::uuid from unnest(array[753.50,719.70,775.72,752.57,666.73,730.14]) m;`);
+ const sql=leer('supabase/correcciones/2026-12-22_gastos_y_gasolinas_a_boveda_la_calma.sql'),repo=async()=>(await db.query(`select estado from movimientos where tipo='reposicion_caja_chica'`)).rows[0].estado;
+ await db.exec(`update gastos_caja_chica set anulado_en=now() where monto=753.50`);
+ await assert.rejects(db.exec(sql),/se esperaban 6/);assert.equal(await repo(),'pendiente');
+ await db.exec(`update gastos_caja_chica set anulado_en=null where monto=753.50`);
+ for(let i=0;i<2;i++){const r=(await db.exec(sql)).at(-1).rows;assert.equal(r.length,11);assert.ok(r.every(x=>x.origen==='boveda'));assert.equal(Number(r[0].boveda_app),37009.66);assert.equal(Number(r[0].caja_chica_app),4062);}
+ assert.equal(await repo(),'rechazado');
+});
