@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { obtenerPerfil } from "@/lib/contexto";
 import { crearClienteAdmin,urlInvitacion } from "@/lib/supabase/admin";
+import { enviarLigaInvitacion,type InvitacionReservada } from "@/lib/invitaciones";
 const volver=(tipo:"ok"|"error",texto:string):never=>redirect(`/administracion/usuarios?${tipo}=${encodeURIComponent(texto)}`);
 export async function invitarUsuario(form:FormData) {
   const {supabase,perfil}=await obtenerPerfil();
@@ -16,20 +17,8 @@ export async function invitarUsuario(form:FormData) {
     p_rol:String(form.get("rol")??""),p_sucursal:String(form.get("sucursal_id")??"")||null
   });
   if(error) volver("error",error.message);
-  const invitacion=data as {id:string;correo:string;usuario_id:string|null};
-  let fallo:string|null=null;
-  try {
-    let recuperacion=false;
-    if(invitacion.usuario_id) {
-      const usuario=await admin.auth.admin.getUserById(invitacion.usuario_id);
-      if(usuario.error) throw new Error("No se pudo verificar la cuenta de la invitación.");
-      recuperacion=Boolean(usuario.data.user.email_confirmed_at);
-    }
-    const resultado=recuperacion
-      ? await admin.auth.resetPasswordForEmail(invitacion.correo,{redirectTo:destino})
-      : await admin.auth.admin.inviteUserByEmail(invitacion.correo,{redirectTo:destino,data:{dodo_invitacion_id:invitacion.id}});
-    if(resultado.error) fallo=resultado.error.message;
-  } catch {fallo="No se pudo confirmar el envío. Puedes reintentarlo en un minuto.";}
+  const invitacion=data as InvitacionReservada;
+  const fallo=await enviarLigaInvitacion(admin,invitacion,destino);
   const terminado=await admin.rpc("finalizar_envio_invitacion",{p_id:invitacion.id,p_envio:envio,p_error:fallo});
   revalidatePath("/administracion/usuarios");
   if(terminado.error) volver("error","No se pudo actualizar el estado del envío. Recarga y revisa antes de reintentar.");
