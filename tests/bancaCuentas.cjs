@@ -17,9 +17,10 @@ const destino=async p=>{try{await p}catch(e){if(e instanceof Salto)return e.a;th
 const sinViejos=h=>assert.doesNotMatch(h,/vista=(banregio|conciliacion)/);
 
 // ─── /banca ───
-function inicio({rol='admin',cuentas=[cuenta(1),cuenta(2)],pendientes=new Map([[U(1),7],[U(2),0]]),falla=false,tablas={}}={}){
+const EFECTIVO={filas:[{id:U(31),nombre:'Zapopan-1 La Calma',boveda:43611.52,cajaChica:4062,total:47673.52}],sinEfectivo:['Zapopan-3 Belenes'],boveda:43611.52,cajaChica:4062,total:47673.52};
+function inicio({rol='admin',cuentas=[cuenta(1),cuenta(2)],pendientes=new Map([[U(1),7],[U(2),0]]),falla=false,efectivo=EFECTIVO,tablas={}}={}){
  const Pagina=cargar('app/banca/page.tsx',{'next/navigation':navegacion,'@/lib/contexto':{obtenerPerfil:async()=>({supabase:base(tablas),perfil:{rol}})},
-  './datos':{leerCuentasBanca:async()=>cuentas,pendientesPorCuenta:async()=>{if(falla)throw Error('No se pudo consultar los movimientos sin categorizar.');return pendientes}},
+  './datos':{leerCuentasBanca:async()=>cuentas,pendientesPorCuenta:async()=>{if(falla)throw Error('No se pudo consultar los movimientos sin categorizar.');return pendientes},leerEfectivo:async()=>efectivo},
   './rappi/datos':{leerFinancierosRappi:async()=>[]},'./rappi/Panel':{PanelFinancieroRappi:p=>`rappi ${p.desde} a ${p.hasta}`},'./rappi/Formulario':{FormularioFinRappi:()=>'importar rappi'},'./rappi/Historial':{HistorialFinRappi:()=>'historial rappi'},
   '@/lib/compras/razonesSociales':{leerRazonesSociales:async()=>[]}}).default;
  return q=>Pagina({searchParams:Promise.resolve(q)});
@@ -29,6 +30,21 @@ test('inicio: una tarjeta por cuenta con saldo, fecha y pendientes, y las plataf
  assert.match(h,new RegExp(`href="/banca/cuentas/${U(1)}"`));assert.match(h,/Empresa 1/);assert.match(h,/••1234/);assert.match(h,/\$1,500\.50/);assert.match(h,/7 sin categorizar/);
  assert.match(h,/Todo categorizado/);assert.match(h,/Sin saldo reportado/);assert.match(h,/Plataformas por liquidar/);
  for(const v of ['rappi','netpay','dlocal'])assert.match(h,new RegExp(`/banca\\?vista=${v}`));sinViejos(h);
+});
+test('inicio: el efectivo por sucursal va junto al saldo de Banregio con su fecha, sin sumarlos (HD-21)',async()=>{
+ const h=renderToStaticMarkup(await inicio({cuentas:[cuenta(1),cuenta(2,{ultima_fecha:'2026-11-17'})]})({}));
+ assert.match(h,/En Banregio<\/h2><strong>\$3,001\.00/);assert.match(h,/Reportes del [^<]*17[^<]*20/);assert.match(h,/En efectivo<\/h2><strong>\$47,673\.52/);
+ assert.match(h,/Zapopan-1 La Calma/);assert.match(h,/Bóveda<\/dt><dd>\$43,611\.52/);assert.match(h,/Caja chica<\/dt><dd>\$4,062\.00/);
+ assert.match(h,/Sin efectivo registrado: Zapopan-3 Belenes/);assert.match(h,/href="\/efectivo"/);assert.doesNotMatch(h,/50,674\.52/);
+});
+test('inicio: si no se puede leer el efectivo se avisa y las cuentas siguen',async()=>{
+ const h=renderToStaticMarkup(await inicio({efectivo:null})({}));
+ assert.match(h,/No se pudieron consultar los saldos de efectivo/);assert.doesNotMatch(h,/En efectivo</);assert.match(h,/Empresa 1/);
+});
+test('efectivo: una lectura fallida da null, no ceros',async()=>{
+ const {leerEfectivo}=cargar('app/banca/datos.ts'),suc={data:[{id:U(31),nombre:'La Calma'}],error:null};
+ assert.equal(await leerEfectivo(base({saldos_cajas:{data:null,error:{message:'x'}},sucursales:suc})),null);
+ assert.equal((await leerEfectivo(base({saldos_cajas:{data:[{sucursal_id:U(31),tipo:'boveda',saldo:'10.50'}],error:null},sucursales:suc}))).total,10.5);
 });
 test('inicio: importar solo para administración; sin cuentas invita a importar',async()=>{
  assert.match(renderToStaticMarkup(await inicio()({})),/href="\/banca\/importar"/);assert.doesNotMatch(renderToStaticMarkup(await inicio({rol:'corporativo'})({})),/banca\/importar/);
