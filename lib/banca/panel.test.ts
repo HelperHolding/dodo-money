@@ -59,3 +59,9 @@ test("confirmaciones: una respuesta sobre datos que ya cambiaron no pide confirm
   const c = seguirConfirmaciones(SIN_CONFIRMACIONES, h({ proveedor: "q" }), { pide: "otro_pago", para: h() });
   assert.deepEqual([c.pedidas, c.vencida], [[], false]);
 });
+
+test("anticipo: un solo movimiento y solo proveedores activos", () => {
+  const ms = [{ id: "a" }, { id: "b" }];
+  assert.equal(movimientosDe({ movimientos: ms, elegido: "a", sugerencia: null, modo: "categorizar", categoria: "anticipo", juntos: true }).movimientos.length, 1);
+  assert.deepEqual(proveedoresPara("anticipo", [{ id: "p", activo: false }], [{ proveedor_id: "p" }]), []);
+});

@@ -36,6 +36,9 @@ import {
   asignarCuentaFactura, asignarDestino, cambiarPeriodoFactura, cambiarVencimientoFactura, cancelarFacturaAccion, guardarCuentasConceptos, ligarOrdenes, marcarRevisada,
   programarPagoFactura, programarRecepcionFactura, sustituirGastoManual,
 } from "../acciones";
+import { SaldoEnFactura } from "../../saldos/AplicarSaldo";
+import { AplicacionesSaldo } from "../../saldos/AplicacionesSaldo";
+import { leerAplicaciones, leerSaldos } from "../../saldos/datos";
 
 type Factura = {
   id: string; uuid: string | null; uuid_manual:string|null; origen: "cfdi" | "manual"; sustituido_por: string | null; serie: string | null; folio: string | null; tipo: "ingreso" | "egreso"; fecha_emision: string;
@@ -54,17 +57,21 @@ type Orden = { id: string; folio: string; estado: string; sucursales: { nombre: 
 type Renglon = { orden_id: string; descripcion: string; cantidad: number; precio: number; tasa_iva: TasaIva; recibido: number };
 type Relacionada = { id: string; serie: string | null; folio: string | null; uuid: string; tipo: string; total: number; estado: EstadoFactura };
 
-export default async function DetalleFactura({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liga?: string }> }) {
-  const [{ id }, { ok, error, liga }] = await Promise.all([params, searchParams]);
+export default async function DetalleFactura({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liga?: string; pestana?: string }> }) {
+  const [{ id }, { ok, error, liga, pestana }] = await Promise.all([params, searchParams]);
   const { supabase, perfil } = await obtenerPerfil();
   const { data: f } = await supabase.from("facturas_saldo")
     .select("id, uuid, uuid_manual, origen, sustituido_por, serie, folio, tipo, fecha_emision, rfc_receptor, rfc_emisor, nombre_emisor, regimen_emisor, metodo_pago, forma_pago, moneda, tipo_cambio, total_moneda, subtotal, descuento, iva, retenciones, total, saldo, proveedor_id, sucursal_id, cuenta_pl, cubre_desde, cubre_hasta, uuid_relacionado, vence_el, estado, revisada, revision_nota, pagado, falta_complemento, recepcion_programada_el,pago_programado_forma, pago_programado_el, xml_ruta, pdf_ruta, motivo_cancelacion, proveedores(razon_social, nombre_comercial, regimen_fiscal,dias_entrega)")
     .eq("id", id).maybeSingle<Factura>();
   if (!f) notFound();
 
-  const { data: pagosFactura } = await supabase.from("pago_aplicaciones")
-    .select("id, monto, pagos!inner(id, fecha, anulado_en,creado_en,motivo_anulacion,creador:perfiles!creado_por(nombre),anulador:perfiles!anulado_por(nombre))").eq("factura_id", id).order("id")
-    .returns<{ id: number; monto: number; pagos: { id: string; fecha: string; anulado_en: string | null;creado_en:string;motivo_anulacion:string|null;creador:{nombre:string}|null;anulador:{nombre:string}|null } }[]>();
+  const [{ data: pagosFactura }, saldos, deSaldo] = await Promise.all([
+    supabase.from("pago_aplicaciones")
+      .select("id, monto, pagos!inner(id, fecha, anulado_en,creado_en,motivo_anulacion,creador:perfiles!creado_por(nombre),anulador:perfiles!anulado_por(nombre))").eq("factura_id", id).order("id")
+      .returns<{ id: number; monto: number; pagos: { id: string; fecha: string; anulado_en: string | null;creado_en:string;motivo_anulacion:string|null;creador:{nombre:string}|null;anulador:{nombre:string}|null } }[]>(),
+    leerSaldos(supabase, { proveedor: f.proveedor_id, rfc: f.rfc_receptor }),
+    leerAplicaciones(supabase, { factura: id }),
+  ]);
   const [{ data: conceptos }, { data: ligas }, { data: candidatas }, { data: sucursales }, { data: relacionadas }, { data: sinCfdi }, { data: sustituye }] = await Promise.all([
     supabase.from("factura_conceptos").select("id, descripcion, cantidad, unidad, valor_unitario, importe, cuenta_pl").eq("factura_id", id).order("id").returns<Concepto[]>(),
     supabase.from("factura_ordenes").select("orden_id").eq("factura_id", id).returns<{ orden_id: string }[]>(),
@@ -139,7 +146,14 @@ export default async function DetalleFactura({ params, searchParams }: { params:
    eventos.push({id:`pago-${aplicacion.id}`,en:pago.creado_en,titulo:"Pago registrado",nota:`${pesos(aplicacion.monto)} aplicados · fecha del pago: ${fechaTexto(pago.fecha)}`,autor:pago.creador?.nombre,href:`/compras/pagos/${pago.id}`});
    if(pago.anulado_en)eventos.push({id:`anulacion-${aplicacion.id}`,en:pago.anulado_en,titulo:"Pago anulado",nota:pago.motivo_anulacion,autor:pago.anulador?.nombre,href:`/compras/pagos/${pago.id}`});
   }
+  for(const a of deSaldo??[]){
+   const href=a.pago_id?`/compras/pagos/${a.pago_id}`:undefined;
+   eventos.push({id:`saldo-${a.id}`,en:a.creado_en,titulo:"Saldo a favor aplicado",nota:`${pesos(a.monto)} · fecha de aplicación: ${fechaTexto(a.fecha)}`,autor:a.creador,href});
+   if(a.quitada_en)eventos.push({id:`saldo-quitado-${a.id}`,en:a.quitada_en,titulo:"Saldo a favor quitado",nota:`${pesos(a.monto)} · ${a.motivo_quitar??""}`,autor:a.quitador,href});
+  }
   const edita = puedeEditarCompras(perfil.rol) && f.estado !== "cancelada";
+  const debeAun = f.tipo === "ingreso" && f.estado !== "cancelada" && Number(f.saldo) > 0;
+  const aFavor = debeAun ? (saldos ?? []).reduce((s, x) => s + Math.round(x.disponible * 100), 0) / 100 : 0;
   const notasVigentes = f.tipo === "ingreso" ? (relacionadas ?? []).filter((n) => n.estado !== "cancelada").length : 0;
   const regimenDistinto = f.proveedores && f.regimen_emisor && f.regimen_emisor !== f.proveedores.regimen_fiscal;
   const hoy = hoyCalendarioMX();
@@ -244,6 +258,9 @@ export default async function DetalleFactura({ params, searchParams }: { params:
           </details>
       )}
       </div>
+      {/* Enlace normal: al recargar, las pestañas abren en Pagos. */}
+      {aFavor > 0 && <p className="aviso aviso-info"><a href={`/compras/facturas/${f.id}?pestana=pagos`}>{`Hay ${pesos(aFavor)} a favor con este proveedor · ver en Pagos`}</a></p>}
+      {(!deSaldo || (debeAun && !saldos)) && <p className="aviso aviso-error" role="alert">No se pudo consultar el saldo a favor; revisa la pestaña Pagos y recarga la página.</p>}
       <Aviso ok={ok} error={error} liga={liga} /><TareasDelDocumento supabase={supabase} tipo="factura" id={id} rol={perfil.rol} hoy={hoyCalendarioMX()} />
       {anteriores.length > 0 && <section className="seccion" aria-labelledby="t-cfdi-anteriores"><h2 id="t-cfdi-anteriores">CFDI anteriores</h2>
         <p className="saldo-nota">Esta factura cambió de CFDI. Pagos, órdenes y recepciones se conservaron en el mismo registro.</p>
@@ -254,7 +271,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       {f.estado === "cancelada" && <section className="seccion"><h2>Cancelación registrada</h2><p>{f.motivo_cancelacion}</p><p>Este registro ya no cuenta como gasto en el P&amp;L ni como pago pendiente.</p>{cancelacion && <><p>{cancelacion.perfiles?.nombre ?? "Administración"} · {new Date(cancelacion.creado_en).toLocaleString("es-MX", { timeZone: "America/Mexico_City" })}</p><p>Importe original: <strong>{pesos(f.total)}</strong></p>{cancelacion.ordenes.length > 0 && <p>Órdenes anteriormente vinculadas: {cancelacion.ordenes.map((orden, i) => <Fragment key={orden}>{i > 0 && " · "}<Link href={`/compras/ordenes/${orden}`}>Ver orden {i + 1}</Link></Fragment>)}</p>}</>}</section>}
 
       <div className="detalle-con-lado compra-ficha-lado"><div className="detalle-principal">
-      <FichaPestanas pestanas={[
+      <FichaPestanas inicial={pestana} pestanas={[
         {id:"conceptos", titulo:`Conceptos (${conceptos?.length ?? 0})`, contenido:<>      <section className="seccion" aria-labelledby="t-conceptos"><h2 id="t-conceptos">{f.origen === "manual" ? "Renglones" : "Conceptos del XML"}</h2>
         {edita && (conceptos ?? []).length > 0 ? (
           <form action={guardarCuentasConceptos} className="formulario">
@@ -340,13 +357,15 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       </section>
 
 </>},
-        {id:"pagos", titulo:`Pagos (${pagosFactura?.length ?? 0})`, contenido:<section className="seccion"><h2>Pagos aplicados</h2>{!(pagosFactura ?? []).length && <p className="vacio">Todavía no hay pagos registrados.</p>}        {(pagosFactura ?? []).length > 0 && (
+        {id:"pagos", titulo:`Pagos (${(pagosFactura?.length ?? 0) + (deSaldo?.length ?? 0)})`, contenido:<section className="seccion"><h2>Pagos aplicados</h2>{!(pagosFactura ?? []).length && deSaldo?.length === 0 && <p className="vacio">Todavía no hay pagos registrados.</p>}        {(pagosFactura ?? []).length > 0 && (
           <dl className="tarjeta-datos">
             {(pagosFactura ?? []).map((a) => (
               <Fragment key={a.id}><dt><Link href={`/compras/pagos/${a.pagos.id}`}>{fechaTexto(a.pagos.fecha)}</Link></dt><dd>{pesos(a.monto)}{a.pagos.anulado_en ? " · anulado" : ""}</dd></Fragment>
             ))}
           </dl>
         )}
+        <AplicacionesSaldo filas={deSaldo} edita={edita} volver={`/compras/facturas/${f.id}`} mira="factura" />
+        <SaldoEnFactura factura={f} proveedor={f.proveedores?.nombre_comercial ?? f.proveedores?.razon_social ?? "El proveedor"} saldos={saldos} ordenes={ligadas} rol={perfil.rol} hoy={hoy} />
         {edita && f.tipo === "ingreso" && Number(f.saldo) > 0 && (f.estado === "por_pagar" || f.estado === "parcial") && (
           <div className="acciones"><Link className="boton" href={`/compras/pagos/nuevo?proveedor=${f.proveedor_id}&factura=${f.id}`}>Registrar pago</Link></div>
         )}

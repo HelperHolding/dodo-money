@@ -35,6 +35,7 @@ const PAGINAS: readonly { patron: string; texto: string; sinRegresar?: boolean }
   { patron: "/compras/pagos/compromisos/nuevo", texto: "Nuevo compromiso" },
   { patron: "/compras/pagos/compromisos/:id", texto: "Compromiso" },
   { patron: "/compras/pagos/compromisos/:id/editar", texto: "Editar" },
+  { patron: "/compras/pagos/realizados", texto: "Pagos realizados" },
   { patron: "/compras/pagos/:id", texto: "Pago" },
   { patron: "/ventas/costos/calculadora", texto: "Calculadoras" },
   { patron: "/ventas/costos/cargar", texto: "Cargar costos" },

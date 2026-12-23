@@ -48,7 +48,7 @@ test('registrarPago: si la base pide confirmar, responde sin salir del formulari
  assert.deepEqual(r.estado,{error:PIDE.message,pide:'otro_pago',para:'H1'});assert.equal(r.destino,null);assert.equal(r.subidos.length,1);assert.deepEqual(r.borrados,r.subidos);
 });
 test('registrarPago: cualquier otro error regresa como antes',async()=>{
- const r=await registrar({},{message:'La factura cambió de saldo.',hint:null});
+ const r=await registrar({},{code:'P0001',message:'La factura cambió de saldo.',hint:null});
  assert.match(decodeURIComponent(r.destino),/^\/compras\/pagos\/nuevo\?proveedor=.*&error=La factura cambió de saldo\.$/);assert.equal(r.borrados.length,1);
 });
 

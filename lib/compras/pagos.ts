@@ -93,6 +93,13 @@ export function pagadoDelMes(aplicaciones: readonly { pago_id: string; fecha: st
   return { monto: delMes.reduce((s, a) => s + centavos(a.monto), 0) / 100, pagos: new Set(delMes.map((a) => a.pago_id)).size };
 }
 
+/** Lo que quedó a favor al pagar, con la forma de pagadoDelMes. No es de ninguna sucursal: con ese filtro no cuenta. */
+export function aFavorDelFiltro(pagos: readonly { id: string; fecha: string; a_favor: number; anulado_en: string | null; proveedor_id: string; rfc_pagador: string | null }[], f: { proveedor: string; empresa: string; sucursal: string }) {
+  if (f.sucursal) return [];
+  return pagos.filter((p) => Number(p.a_favor) > 0 && (!f.proveedor || p.proveedor_id === f.proveedor) && (!f.empresa || p.rfc_pagador === f.empresa))
+    .map((p) => ({ pago_id: p.id, fecha: p.fecha, monto: Number(p.a_favor), anulado: !!p.anulado_en }));
+}
+
 /**
  * Facturas por día de pago, con su total. Lo programado en una fecha que ya pasó o lo vencido sin programar cae en
  * `proximo` (el próximo día de pago desde hoy). `atrasada`: ya venció o su fecha programada pasó (aunque se vuelva a

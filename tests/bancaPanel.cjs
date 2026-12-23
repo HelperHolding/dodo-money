@@ -8,7 +8,7 @@ function cargar(archivo,dobles={}){
 const {PanelMovimiento}=cargar('app/banca/cuentas/[id]/PanelMovimiento.tsx',{'next/navigation':{useRouter:()=>({push(){},refresh(){}}),unstable_rethrow(){}},'./acciones':{guardarMovimiento(){},deshacerMovimiento(){}}});
 const mov=(id,x={})=>({id,fecha:'2026-12-15',fila:1,descripcion:'SPEI QUESOS',referencia:'48213',cargo:100,abono:0,...x});
 const libre={tipo:'libre',elegido:'m',sugerencia:null,movimientos:[mov('m')],proveedores:[{id:'p',nombre:'Quesos',activo:true},{id:'baja',nombre:'Dado de baja',activo:false}],proveedorSugerido:'p',proveedorBanco:null,
- facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[]};
+ facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[],ordenes:[],saldosFavor:{}};
 const com=mov('m',{descripcion:'*Com. por SPEI',cargo:10}),iva=mov('i',{descripcion:'*IVA de Com. por SPEI',cargo:1.6});
 const comision={...libre,movimientos:[com,iva],proveedorSugerido:null,proveedorBanco:'b',proveedores:[...libre.proveedores,{id:'b',nombre:'Banregio',activo:true}],
  sugerencia:{tipo:'comision_bancaria',movimientos:['m','i'],movimientoIva:'i',documentos:[],concepto:'comisiones_bancarias',diferencia:null,exacta:false,nota:'Comisión bancaria.'}};
@@ -19,7 +19,7 @@ const oculto=(h,name)=>h.match(new RegExp(`<input type="hidden" name="${name}" v
 test('panel: avisa de un pago parecido a ±7 días, aunque sea de otro proveedor',()=>{const c=(fecha,monto)=>pintar({...libre,candidatos:[{clave:'pago:z',texto:'Harinas',fecha,monto}]});
  assert.match(c('2026-12-08',100),/Ya hay un pago.*Harinas/);assert.ok(!c('2026-12-07',100).includes('Ya hay un pago'));assert.ok(!c('2026-12-15',99).includes('Ya hay un pago'));});
 test('panel: corporativo consulta sin formularios',()=>{assert.ok(!pintar(libre,false).includes('<form'));assert.ok(!pintar(hecho(),false).includes('<form'));});
-const hecho=(x={})=>({tipo:'hecho',movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'gasto',concepto:'servicios',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:'pg',factura_creada_id:'fx',perfiles:{nombre:'Ana'},banca_conciliacion_documentos:[],...x}});
+const hecho=(x={})=>({tipo:'hecho',liberadas:{pago:[],saldo:[]},movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'gasto',concepto:'servicios',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:'pg',factura_creada_id:'fx',perfiles:{nombre:'Ana'},banca_conciliacion_documentos:[],...x}});
 test('panel: lo hecho enlaza al pago y permite deshacer',()=>{const h=pintar(hecho());
  assert.match(h,/\/compras\/pagos\/pg/);assert.match(h,/\/compras\/facturas\/fx/);assert.match(h,/Deshacer/);assert.match(h,/CFDI, la factura se conserva por pagar/);});
 test('panel: deshacer un emparejado no promete borrar nada',()=>{const h=pintar(hecho({tipo:'pago_proveedor',pago_creado_id:null,factura_creada_id:null,banca_conciliacion_documentos:[{tipo_documento:'pago',pago_id:'viejo',lote:null,monto:-100,ventas_dia:null}]}));
@@ -47,7 +47,7 @@ class Redireccion extends Error{constructor(a){super('NEXT_REDIRECT');this.a=a}}
 /** `tablas` da los renglones que devuelve cada lectura; `rpc` contesta a la base. */
 function montar({rol='admin',tablas={},fallan=[],lee,rpc=()=>({error:null}),sugerencias=[]}={}){
  const llamadas=[],lecturas=[];
- const from=t=>{let id;const error=fallan.includes(t)?{code:'42501',message:'permission denied'}:null,filas=()=>error?null:(tablas[t]??[]).filter(x=>!id||!x.id||x.id===id);const b={then:(ok,mal)=>Promise.resolve({data:filas(),error}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:filas()?.[0]??null,error})};for(const k of ['select','in','limit','returns'])b[k]=()=>b;b.eq=(k,v)=>{if(k==='id')id=v;return b};return b};
+ const from=t=>{let id;const error=fallan.includes(t)?{code:'42501',message:'permission denied'}:null,filas=()=>error?null:(tablas[t]??[]).filter(x=>!id||!x.id||x.id===id);const b={then:(ok,mal)=>Promise.resolve({data:filas(),error}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:filas()?.[0]??null,error})};for(const k of ['select','in','order','limit','returns'])b[k]=()=>b;b.eq=(k,v)=>{if(k==='id')id=v;return b};return b};
  const db={from,rpc:async(n,a)=>{llamadas.push([n,a]);return rpc(n,a)}};
  const a=cargar('app/banca/cuentas/[id]/acciones.ts',{'next/cache':{revalidatePath(){}},'next/navigation':{redirect:x=>{throw new Redireccion(x)},unstable_rethrow:e=>{if(e instanceof Redireccion)throw e}},
   '@/lib/contexto':{obtenerPerfil:async()=>{if(rol==='nadie')throw new Redireccion('/login');return {supabase:db,perfil:{rol}}}},'@/app/banca/datos':{leerCuentasBanca:async()=>[{id:U(9),rfc:'X'}]},
@@ -68,6 +68,10 @@ test('acción: el lado sale del banco, no del formulario',async()=>{
 });
 test('acción: el concepto de un pago emparejado sale de sus facturas',async()=>{
  const pagos=[{pago_aplicaciones:[{factura_id:U(20),monto:10,facturas:{cuenta_pl:'insumos',factura_conceptos:[]}},{factura_id:U(21),monto:90,facturas:{cuenta_pl:null,factura_conceptos:[{id:1,importe:90,cuenta_pl:'renta'}]}}]}],m=montar({tablas:{...cargo,pagos}});
+ await m.ir('guardarMovimiento',{modo:'emparejar',documento:`pago:${U(4)}`,concepto_flujo:'nomina'});assert.equal(m.llamadas[0][1].p_concepto,'renta');
+});
+test('acción: el concepto de un anticipo sin facturas sale de la cuenta del proveedor',async()=>{
+ const m=montar({tablas:{...cargo,pagos:[{pago_aplicaciones:[],proveedores:{cuenta_pl:'renta'}}]}});
  await m.ir('guardarMovimiento',{modo:'emparejar',documento:`pago:${U(4)}`,concepto_flujo:'nomina'});assert.equal(m.llamadas[0][1].p_concepto,'renta');
 });
 test('acción: el error regresa con la confirmación que pide y para qué datos',async()=>{

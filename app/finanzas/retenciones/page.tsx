@@ -38,9 +38,9 @@ export default async function Retenciones({ searchParams }: { searchParams: Prom
     for (const d of data ?? []) if (d.path && d.signedUrl) enlaces.set(d.path, d.signedUrl);
   }
   return <>
-    <EncabezadoPagina titulo="Retenciones" info="IVA e ISR retenidos al pagar a proveedores. Fecha límite: el 17 del mes siguiente al pago." />
+    <EncabezadoPagina titulo="Retenciones" info="IVA e ISR retenidos al pagar a proveedores o al aplicar saldo a favor a sus facturas. Fecha límite: el 17 del mes siguiente al pago o a la aplicación." />
     <Aviso ok={q.ok} error={q.error} />
-    {!meses.length && <EstadoVacio icono="banco" titulo="Sin retenciones todavía" descripcion="Aquí aparecerán los meses con pagos que retienen IVA o ISR, y sus enteros al SAT." />}
+    {!meses.length && <EstadoVacio icono="banco" titulo="Sin retenciones todavía" descripcion="Aquí aparecerán los meses con pagos o saldo aplicado que retienen IVA o ISR, y sus enteros al SAT." />}
     {meses.map((m) => <section className="seccion" key={m.mes}>
       <div className="seccion-cabecera">
         <div><h2>{nombreMes(m.mes)}</h2><span className="insignia" data-tono={m.estado === "enterado" ? "exito" : m.estado === "sin_retenciones" ? undefined : m.estado === "por_vencer" ? "aviso" : "peligro"}>{aviso(m)}</span></div>
@@ -51,12 +51,12 @@ export default async function Retenciones({ searchParams }: { searchParams: Prom
         <div className="indicador"><span className="indicador-etiqueta">ISR retenido</span><strong className="indicador-valor">{pesos(m.isr)}</strong><span className="indicador-detalle">Enterado {pesos(m.enteradoIsr)}</span></div>
         <div className="indicador" data-alerta={m.estado === "vencido" || (m.estado === "falta" && m.vencido) ? "peligro" : undefined}><span className="indicador-etiqueta">Enterar a más tardar</span><strong className="indicador-valor">{fecha(m.limite)}</strong></div>
       </div></div>
-      <details><summary>Detalle de pagos ({m.renglones.length})</summary>
+      <details><summary>Detalle de pagos y saldo aplicado ({m.renglones.length})</summary>
         <ul className="lista-filas" style={{ "--columnas": 4 } as React.CSSProperties}>
-          <li className="fila fila-encabezado" aria-hidden="true"><span>Proveedor / Factura</span><span>Pago</span><span>Pagado</span><span>IVA retenido</span><span>ISR retenido</span></li>
+          <li className="fila fila-encabezado" aria-hidden="true"><span>Proveedor / Factura</span><span>Pago o aplicación</span><span>Pagado</span><span>IVA retenido</span><span>ISR retenido</span></li>
           {m.renglones.map((r, i) => <li className="fila" key={`${r.pagoId}-${r.facturaId}-${i}`}>
             <div className="fila-nombre"><strong>{r.proveedor}</strong><small>{r.rfc}</small><Link href={`/compras/facturas/${r.facturaId}`}>{r.factura}</Link></div>
-            <div className="fila-datos"><span><Link href={`/compras/pagos/${r.pagoId}`}>{fecha(r.fecha)}</Link></span><span>{pesos(r.pagado)}</span><span>IVA {pesos(r.iva)}</span><span>ISR {pesos(r.isr)}</span></div>
+            <div className="fila-datos"><span><Link href={r.enlace}>{fecha(r.fecha)}</Link></span><span>{pesos(r.pagado)}</span><span>IVA {pesos(r.iva)}</span><span>ISR {pesos(r.isr)}</span></div>
           </li>)}
         </ul>
       </details>

@@ -42,7 +42,7 @@ function abrir(datos,{guardar=async()=>({}),deshacer=async()=>({}),solicitud='s1
 }
 const mov=(id,x={})=>({id,fecha:'2026-12-15',fila:1,descripcion:'SPEI QUESOS',referencia:'48213',cargo:100,abono:0,...x});
 const libre={tipo:'libre',elegido:'m',sugerencia:null,movimientos:[mov('m')],proveedores:[{id:'p',nombre:'Quesos',activo:true}],proveedorSugerido:'p',proveedorBanco:null,
- facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[]};
+ facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[],ordenes:[],saldosFavor:{}};
 const pagoZ={clave:'pago:z',texto:'Harinas',fecha:'2026-12-10',monto:90};
 const sug=(x)=>({tipo:'sin_documento',movimientos:['m'],documentos:[],concepto:'imss_impuestos',diferencia:null,exacta:false,nota:'Pago SUA/SIPARE (regla de texto).',...x});
 const conPago={...libre,candidatos:[pagoZ],sugerencia:sug({tipo:'pago_proveedor',concepto:'proveedores',nota:'',documentos:[{tipo:'pago',id:'z',monto:90,texto:''}]})};
@@ -99,7 +99,7 @@ test('uso: Escape tampoco cierra mientras se deshace; si se pierde la respuesta,
  assert.match(p.avisos()[0],/Recarga la página para ver si se deshizo/);assert.doesNotMatch(p.avisos()[0],/no se registra dos veces/);p.tecla(null,'Escape');assert.deepEqual(p.visitas,['/lista']);
  const g=abrir(conPago,{guardar:async()=>{throw new TypeError('Failed to fetch')}});await g.enviar();assert.match(g.avisos()[0],/no se registra dos veces/);
 });
-const hecho=(x={})=>({tipo:'hecho',movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'pago_proveedor',concepto:'renta',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:null,factura_creada_id:null,perfiles:null,banca_conciliacion_documentos:[],...x}});
+const hecho=(x={})=>({tipo:'hecho',liberadas:{pago:[],saldo:[]},movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'pago_proveedor',concepto:'renta',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:null,factura_creada_id:null,perfiles:null,banca_conciliacion_documentos:[],...x}});
 test('uso: la diferencia tiene el mismo signo antes y después de guardar',()=>{
  // La base guarda movimientos − documentos con signo: un cargo de 100 contra un pago de 90 queda en −10.
  const signo=p=>p.texto().match(/[Dd]iferencia\s?([−-]?\$[\d.]+)/)[1];
@@ -123,4 +123,81 @@ test('uso: pago de factura propone al proveedor de la CLABE con sus facturas, y 
  const baja={id:'baja',nombre:'Dado de baja',activo:false},ver=x=>{const p=abrir({...libre,proveedores:[...libre.proveedores,baja],...x});p.cambiar(p.campo('categoria'),'pago_factura');return p};
  const p=ver();assert.equal(p.campo('proveedor').p.value,'p');assert.match(p.texto(),/77/);assert.match(p.texto(),/la factura ya cuenta/);assert.doesNotMatch(p.texto(),/Dado de baja/);
  assert.match(ver({facturas:[{...libre.facturas[0],proveedor_id:'baja'}]}).texto(),/Dado de baja/);
+});
+
+const factura950={...libre.facturas[0],saldo:950};
+const deMil={...libre,movimientos:[mov('m',{cargo:1000})],facturas:[factura950,{...factura950,id:'g',folio:'88',saldo:20}]};
+const conFactura=(datos=deMil,o)=>{const p=abrir(datos,o);p.cambiar(p.campo('categoria'),'pago_factura');p.cambiar(factura(p,'77'),true);return p};
+const factura=(p,folio)=>p.todos(x=>x.tipo==='label'&&p.todos(y=>y.p.type==='checkbox',x.hijos).length===1&&x.hijos[1]?.tipo==='span'&&JSON.stringify(x.hijos[1].hijos).includes(folio))[0].hijos[0];
+const favor=p=>p.todos(x=>x.tipo==='input'&&x.p.name==='dejar_a_favor');
+test('uso: con las facturas liquidadas se puede dejar la diferencia a favor; se envía el mismo importe que se ve',async()=>{
+ const p=conFactura();assert.match(p.texto(),/Dejar \$50\.00 a favor de este proveedor/);assert.match(p.texto(),/Márcala para poder guardar, o ajusta los montos\./);assert.match(p.texto(),/faltan \$50\.00/);
+ assert.equal(favor(p)[0].p.checked,false);assert.equal(p.oculto('a_favor'),undefined);
+ await p.enviar();assert.ok(!('dejar_a_favor' in p.enviados[0])&&!('a_favor' in p.enviados[0]),'sin marcar no viaja nada: la base lo rechaza como hoy');
+ p.cambiar(p.casilla('Dejar $50.00 a favor'),true);assert.doesNotMatch(p.texto(),/faltan|Márcala/);assert.match(p.texto(),/Aplicado \$950\.00 de \$1,000\.00 · \$50\.00 a favor/);
+ assert.match(p.texto(),/\$950\.00 a la factura y \$50\.00 a favor del proveedor/);assert.equal(p.oculto('a_favor'),'50.00');
+ // La nota no cambia cuánto queda a favor.
+ p.cambiar(p.campo('nota'),'Pagué de más');assert.equal(favor(p)[0].p.checked,true);
+ await p.enviar();assert.deepEqual([p.enviados[1].dejar_a_favor,p.enviados[1].a_favor],['si','50.00']);
+});
+test('uso: cambiar monto, facturas o proveedor desmarca lo que queda a favor, y no regresa',()=>{
+ const monto=p=>p.todos(x=>x.p.name==='aplicar_f')[0],marcado=()=>{const p=conFactura({...deMil,proveedores:[...deMil.proveedores,{id:'q',nombre:'Otro',activo:true}]});p.cambiar(p.casilla('a favor'),true);return p};
+ let p=marcado();p.cambiar(monto(p),'940');assert.equal(favor(p).length,0);p.cambiar(monto(p),'950');assert.equal(favor(p)[0].p.checked,false);assert.equal(p.oculto('a_favor'),undefined);
+ p=marcado();p.cambiar(factura(p,'88'),true);assert.match(p.texto(),/Dejar \$30\.00 a favor/);assert.equal(favor(p)[0].p.checked,false);p.cambiar(p.casilla('a favor'),true);assert.match(p.texto(),/\$970\.00 a las facturas y \$30\.00 a favor/);p.cambiar(factura(p,'88'),false);assert.equal(favor(p)[0].p.checked,false);
+ p=marcado();p.cambiar(p.campo('proveedor'),'q');assert.equal(favor(p).length,0);p.cambiar(p.campo('proveedor'),'p');assert.equal(favor(p)[0].p.checked,false);
+});
+test('uso: sin facturas o con una sin liquidar no se ofrece dejar dinero a favor',()=>{
+ const p=abrir(deMil);p.cambiar(p.campo('categoria'),'pago_factura');assert.equal(favor(p).length,0);
+ p.cambiar(factura(p,'77'),true);p.cambiar(p.todos(x=>x.p.name==='aplicar_f')[0],'900');assert.equal(favor(p).length,0);assert.match(p.texto(),/faltan \$100\.00/);
+ assert.equal(favor(conFactura(libre)).length,0,'sin sobrante');
+});
+const conOrdenes={...libre,proveedores:[...libre.proveedores,{id:'q',nombre:'Otro',activo:true}],ordenes:[{id:'o1',folio:'OC-1',proveedor_id:'p'},{id:'o2',folio:'OC-2',proveedor_id:'q'}]};
+const opciones=c=>c.hijos.map(o=>o.p.value);
+test('uso: el anticipo pide motivo y ofrece solo las órdenes del proveedor elegido; cambiarlo borra la orden',async()=>{
+ const p=abrir(conOrdenes);p.cambiar(p.campo('categoria'),'anticipo');
+ assert.equal(p.campo('motivo_anticipo').p.required,true);assert.deepEqual(opciones(p.campo('orden')),['','o1']);assert.equal(p.campo('orden').p.required,undefined);
+ assert.match(p.texto(),/pago de \$100\.00 a favor de este proveedor/);assert.equal(p.todos(x=>x.p.name==='sucursal').length,0);
+ p.cambiar(p.campo('orden'),'o1');p.cambiar(p.campo('proveedor'),'q');assert.deepEqual(opciones(p.campo('orden')),['','o2']);assert.equal(p.campo('orden').p.value,'');
+ p.cambiar(p.campo('proveedor'),'p');assert.equal(p.campo('orden').p.value,'','no regresa');
+ p.cambiar(p.campo('orden'),'o1');p.cambiar(p.campo('motivo_anticipo'),'Anticipo de obra');await p.enviar();
+ const {categoria,proveedor,orden,motivo_anticipo}=p.enviados[0];assert.deepEqual({categoria,proveedor,orden,motivo_anticipo},{categoria:'anticipo',proveedor:'p',orden:'o1',motivo_anticipo:'Anticipo de obra'});
+ // Al cambiar de categoría no se arrastran los campos del anticipo, ni al revés.
+ p.cambiar(p.campo('categoria'),'gasto');p.cambiar(p.campo('cuenta_pl'),'renta');await p.enviar();assert.ok(!('orden' in p.enviados[1])&&!('motivo_anticipo' in p.enviados[1]));
+ p.cambiar(p.campo('categoria'),'anticipo');await p.enviar();assert.ok(!('cuenta_pl' in p.enviados[2])&&!('sucursal' in p.enviados[2]));
+});
+test('uso: si no se pudieron leer las órdenes, el anticipo sigue disponible y lo dice',()=>{
+ const p=abrir({...libre,ordenes:null});p.cambiar(p.campo('categoria'),'anticipo');
+ assert.match(p.texto(),/No se pudieron cargar las órdenes de compra/);assert.equal(p.todos(x=>x.p.name==='orden').length,0);assert.ok(p.campo('motivo_anticipo'));
+});
+test('uso: un pago de anticipo ya registrado se sigue ofreciendo para emparejar',()=>{
+ const p=abrir({...libre,candidatos:[{...pagoZ,monto:100}]});p.cambiar(p.campo('categoria'),'anticipo');
+ assert.match(p.texto(),/Ya hay un pago de \$100\.00 a Harinas/);p.pulsar('Emparejar con ese pago');assert.equal(p.campo('documento').p.checked,true);
+});
+test('uso: Deshacer dice de qué facturas se quita el saldo aplicado, o que no se pudo confirmar',()=>{
+ const ver=x=>abrir({...hecho({tipo:'anticipo',pago_creado_id:'pg'}),...x}).texto();
+ assert.match(ver({liberadas:{pago:[],saldo:['F-22','A7']}}),/También se quita el saldo a favor que se aplicó después a: F-22, A7\. Esas facturas vuelven a deber ese monto\./);
+ assert.match(ver({}),/Se anula el pago y se quita su saldo a favor\./);assert.doesNotMatch(ver({}),/recupera|También se quita|No se pudo/);
+ assert.match(ver({liberadas:null}),/No se pudo consultar qué facturas vuelven a quedar por pagar\. Recarga la página antes de deshacer\./);
+ // Pago de factura: todas las que pagó y, aparte, a las que se les aplicó el saldo después.
+ const pago=l=>abrir({...hecho({tipo:'pago_factura',pago_creado_id:'pg'}),liberadas:l}).texto();
+ assert.match(pago({pago:['F-10','F-11'],saldo:['F-22']}),/Se anula el pago\. Recuperan el saldo que cubrió este pago: F-10, F-11\. También se quita el saldo a favor que se aplicó después a: F-22\./);
+ assert.match(pago({pago:['F-10'],saldo:[]}),/Recupera el saldo que cubrió este pago: F-10\./);
+ assert.match(pago(null),/No se pudo consultar qué facturas/);assert.doesNotMatch(abrir({...hecho(),liberadas:null}).texto(),/Se anula el pago/);
+});
+
+test('uso: al elegir proveedor en Pago de factura avisa del saldo a favor que ya hay, sin bloquear',async()=>{
+ const con={...deMil,proveedores:[...deMil.proveedores,{id:'q',nombre:'Otro',activo:true}],saldosFavor:{p:30.5}},p=abrir(con),TEXTO=/Este proveedor tiene \$30\.50 a favor\. Aplícalo a la factura antes de pagar\./;
+ const liga=()=>p.todos(x=>x.tipo==='a'&&/^Ver (la factura|el proveedor) en otra pestaña$/.test(x.hijos.join(''))).map(x=>[x.p.href,x.p.target]);
+ assert.doesNotMatch(p.texto(),TEXTO);p.cambiar(p.campo('categoria'),'pago_factura');assert.match(p.texto(),TEXTO);
+ assert.deepEqual(liga(),[['/compras/proveedores/p','_blank']]);p.cambiar(factura(p,'88'),true);assert.deepEqual(liga(),[['/compras/facturas/g?pestana=pagos','_blank']]);
+ await p.enviar();assert.equal(p.enviados.length,1);
+ p.cambiar(p.campo('proveedor'),'q');assert.doesNotMatch(p.texto(),/tiene .* a favor/);p.cambiar(p.campo('proveedor'),'p');
+ p.cambiar(p.campo('categoria'),'anticipo');assert.doesNotMatch(p.texto(),TEXTO);
+ // Una sola factura pendiente: ya se sabe a cuál aplicarlo.
+ const u=abrir({...libre,saldosFavor:{p:1}});u.cambiar(u.campo('categoria'),'pago_factura');assert.equal(u.todos(x=>x.tipo==='a'&&x.p.href==='/compras/facturas/f?pestana=pagos').length,1);
+});
+test('uso: si no se pudo leer el saldo a favor lo dice y el panel sigue en uso',()=>{
+ const p=abrir({...deMil,saldosFavor:null});p.cambiar(p.campo('categoria'),'pago_factura');
+ assert.deepEqual(p.avisos(),['No se pudo consultar el saldo a favor. Recarga la página.']);assert.ok(p.boton('Guardar'));assert.ok(factura(p,'77'));
+ p.cambiar(p.campo('categoria'),'anticipo');assert.deepEqual(p.avisos(),[]);
 });

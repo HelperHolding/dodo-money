@@ -5,7 +5,7 @@ import {leerRazonesSociales} from '@/lib/compras/razonesSociales';
 import {ventanaCompromisos} from '@/lib/compras/compromisos';
 import {importesDe,leerCompromisos,leerFechas} from '@/app/compras/pagos/compromisos/datos';
 import {elegirProveedores,mapaSucursales,resumenPorPagar,resumenPagosHechos,resumenCompras,resumenOrdenes,
- type ContextoCompras,type FacturaPorPagar,type AplicacionPago,type FacturaEmitida,type OrdenMCP,type RenglonMCP} from './compras';
+ type ContextoCompras,type FacturaPorPagar,type AplicacionPago,type PagoAFavor,type FacturaEmitida,type OrdenMCP,type RenglonMCP} from './compras';
 import type {Argumentos} from './herramientas';
 
 type ArgsCompras=Extract<Argumentos,{herramienta:'por_pagar'|'ordenes'|'pagos'|'compras'}>;
@@ -62,11 +62,17 @@ export async function ejecutarCompras(supabase:SupabaseClient,a:ArgsCompras):Pro
     fuente:params('/compras/pagos')};
   }
   case 'pagos':{
-   const aplicaciones=await leer('los pagos',()=>leerTodo<AplicacionPago>((d,h)=>supabase.from('pago_aplicaciones')
-    .select('pago_id,factura_id,monto,facturas(sucursal_id,rfc_receptor),pagos!inner(fecha,anulado_en,proveedor_id,forma,origen_fondos)')
-    .gte('pagos.fecha',a.desde).lte('pagos.fecha',a.hasta).order('id').range(d,h).returns<AplicacionPago[]>()));
-   return {periodo:{desde:a.desde,hasta:a.hasta},filtro,...resumenPagosHechos(aplicaciones,nombres,ctx),
-    nota:`Pagos por fecha del pago, sin anulados, atribuidos por lo aplicado a cada factura. forma: transferencia, efectivo, tarjeta o cheque; origenFondos: de dónde salió el dinero (transferencia bancaria, bóveda, ventas del día, tarjeta o histórico). ${NOTA_COMUN}`,
+   const [aplicaciones,favor]=await Promise.all([
+    leer('los pagos',()=>leerTodo<AplicacionPago>((d,h)=>supabase.from('pago_aplicaciones')
+     .select('pago_id,factura_id,monto,facturas(sucursal_id,rfc_receptor),pagos!inner(fecha,anulado_en,proveedor_id,forma,origen_fondos)')
+     .gte('pagos.fecha',a.desde).lte('pagos.fecha',a.hasta).order('id').range(d,h).returns<AplicacionPago[]>())),
+    leer('lo pagado a favor',()=>leerTodo<{id:string;fecha:string;a_favor:number|string;proveedor_id:string}>((d,h)=>supabase.from('pagos')
+     .select('id,fecha,a_favor,proveedor_id').gt('a_favor',0).is('anulado_en',null)
+     .gte('fecha',a.desde).lte('fecha',a.hasta).order('id').range(d,h).returns<{id:string;fecha:string;a_favor:number|string;proveedor_id:string}[]>())),
+   ]);
+   const aFavor:PagoAFavor[]=favor.map(x=>({id:x.id,fecha:x.fecha,monto:x.a_favor,proveedor_id:x.proveedor_id}));
+   return {periodo:{desde:a.desde,hasta:a.hasta},filtro,...resumenPagosHechos(aplicaciones,nombres,ctx,aFavor),
+    nota:`Pagos por fecha del pago, sin anulados, atribuidos por lo aplicado a cada factura. forma: transferencia, efectivo, tarjeta o cheque; origenFondos: de dónde salió el dinero (transferencia bancaria, bóveda, ventas del día, tarjeta o histórico). total es lo aplicado a facturas al registrar el pago. aFavor es dinero pagado que aún no correspondía a una factura al registrarse; no está en total, en pagos ni en los desgloses, y no se cuenta al filtrar por sucursal. totalPagado = total + aFavor: es lo que salió y lo que se compara con "Pagado este mes" en Pagos (esa pantalla muestra una razón social a la vez). ${NOTA_COMUN}`,
     fuente:params('/compras/pagos')};
   }
   case 'compras':{
