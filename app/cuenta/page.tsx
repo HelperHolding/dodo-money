@@ -4,10 +4,14 @@ import { BotonEnviar } from "@/components/BotonEnviar";
 import { MIN_CARACTERES } from "@/lib/contrasena";
 import { obtenerPerfil } from "@/lib/contexto";
 import { cambiarContrasena } from "./actions";
+import { silenciarResumen } from "@/app/tareas/resumen/acciones";
 
 export default async function PaginaCuenta({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { ok, error } = await searchParams;
-  const { user, perfil } = await obtenerPerfil({ permitirCambioPendiente: true });
+  const { supabase, user, perfil } = await obtenerPerfil({ permitirCambioPendiente: true });
+  // Solo quien lo tiene activado por un admin ve el interruptor; si la consulta falla, la página sigue.
+  const { data: resumen } = perfil.debe_cambiar_contrasena ? { data: null }
+    : await supabase.from("resumen_diario_destinatarios").select("silenciado").eq("perfil_id", perfil.id).eq("activo", true).maybeSingle<{ silenciado: boolean }>();
   return (
     <>
       <EncabezadoPagina titulo={<>{perfil.debe_cambiar_contrasena ? "Cambia tu contraseña" : "Mi contraseña"}</>} descripcion={<>{perfil.debe_cambiar_contrasena
@@ -30,6 +34,10 @@ export default async function PaginaCuenta({ searchParams }: { searchParams: Pro
         </div>
         <BotonEnviar pendiente="Cambiando…">Cambiar contraseña</BotonEnviar>
       </form>
+      {resumen && <section className="seccion"><h2>Resumen diario por correo</h2>
+        <p>{resumen.silenciado ? "Lo tienes apagado." : `Te llega cada mañana a las 7:30 a ${user.email}, si tienes pendientes.`}</p>
+        <form action={silenciarResumen}><input type="hidden" name="silenciado" value={resumen.silenciado ? "0" : "1"} />
+          <BotonEnviar className="boton boton-secundario">{resumen.silenciado ? "Volver a recibirlo" : "Dejar de recibirlo"}</BotonEnviar></form></section>}
     </>
   );
 }

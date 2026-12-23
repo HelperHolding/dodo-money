@@ -12,8 +12,8 @@ test("rutas sin sesión: login, invitación, reportes automáticos, la sincroniz
 });
 
 test("correos: seguimiento, n8n y baja sin sesión; la sección no", () => {
-  for (const r of ["/api/correos/siguiente", "/api/correos/resultado", "/api/correos/a/tok", "/api/correos/c/tok", "/baja/tok", "/api/soporte/avisos", "/api/soporte/avisos/resultado", "/api/soporte/resumen"]) assert.equal(rutaSinSesion(r), true, r);
-  for (const r of ["/correos", "/correos/contactos", "/bajas"]) assert.equal(rutaSinSesion(r), false, r);
+  for (const r of ["/api/correos/siguiente", "/api/correos/resultado", "/api/correos/a/tok", "/api/correos/c/tok", "/baja/tok", "/api/soporte/avisos", "/api/soporte/avisos/resultado", "/api/soporte/resumen", "/api/resumen-diario", "/api/resumen-diario/resultado"]) assert.equal(rutaSinSesion(r), true, r);
+  for (const r of ["/correos", "/correos/contactos", "/bajas", "/api/resumen-diario/x", "/tareas/resumen"]) assert.equal(rutaSinSesion(r), false, r);
 });
 
 test("el calendario .ics de aperturas pasa sin sesión (se autentica por token)", () => {
