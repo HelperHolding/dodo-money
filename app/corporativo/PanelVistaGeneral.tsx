@@ -41,13 +41,14 @@ function textoAlerta(d: DatosSucursal, a: Alerta): string {
  * Presentación de la Vista general: recibe lo que la página ya consultó y calculó (no consulta nada).
  * ventas: el tablero de ventas del mes, que hace sus propias consultas.
  */
-export function PanelVistaGeneral({ fecha, hoy, filas, efectivo, proveedoresResumen, ventas }: {
+export function PanelVistaGeneral({ fecha, hoy, filas, efectivo, proveedoresResumen, ventas, avisos }: {
   fecha: string;
   hoy: string;
   filas: readonly FilaSemaforo[];
   efectivo: { cuantas: number; total: number; porRecoger: number };
   proveedoresResumen: { vencido: number; semana: number };
   ventas?: React.ReactNode;
+  avisos?: React.ReactNode;
 }) {
   const conAlertas = filas.filter((f) => f.alertas.length > 0).length;
   const venta = filas.reduce((suma, f) => suma + (f.cierre?.ventaTotal ?? 0), 0);
@@ -76,6 +77,8 @@ export function PanelVistaGeneral({ fecha, hoy, filas, efectivo, proveedoresResu
           </form>
         }
       />
+
+      {avisos}
 
       <div className="indicadores-marco"><section className="indicadores panel-pulso" aria-label="Pulso del día">
         <div className="indicador">

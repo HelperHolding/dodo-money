@@ -131,8 +131,8 @@ const NOMBRES_BLOQUE: Partial<Record<BloqueApertura, Record<string, string>>> = 
   apertura: { en_curso: 'En curso', por_cerrar: 'Casi listo', completado: 'Listo' },
 };
 /** Nombre visible del estado: las actividades usan el paso de su bloque; lo demás, ESTADOS. */
-export const nombreEstado = (i: Pick<ItemApertura,'tipo'|'etapa'|'categoria'|'estado'>) =>
-  (i.tipo === 'actividad' || i.tipo === 'tecnico' ? NOMBRES_BLOQUE[bloqueDe(i)]?.[i.estado] : undefined) ?? ESTADOS[i.estado] ?? i.estado;
+export const nombreEstado = (i: Pick<ItemApertura,'tipo'|'etapa'|'categoria'|'estado'> & {tarea?:{estado:string}}) =>
+  i.tarea?.estado ?? (i.tipo === 'actividad' || i.tipo === 'tecnico' ? NOMBRES_BLOQUE[bloqueDe(i)]?.[i.estado] : undefined) ?? ESTADOS[i.estado] ?? i.estado;
 export function conteoEtapasEquipo(items: Pick<ItemApertura,'tipo'|'estado'>[]) {
   const r = { sinCotizar: 0, cotizados: 0, pedidos: 0, entregados: 0, instalados: 0 };
   for (const i of items) {

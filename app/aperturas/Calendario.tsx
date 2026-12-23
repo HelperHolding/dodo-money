@@ -19,18 +19,24 @@ import {fechasVisita,ocultarPorVisitas,pendientesDeVisita,responsablesConVisita,
 const fechaCorta=(d:string)=>new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(`${d}T00:00:00Z`));
 const fechaLarga=(d:string)=>new Intl.DateTimeFormat('es-MX',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(`${d}T00:00:00Z`));
 const rangoTexto=(i:ItemCalendario)=>{const r=rangoItem(i);return !r?'Sin fecha':r.desde===r.hasta?fechaCorta(r.desde):`${fechaCorta(r.desde)} – ${fechaCorta(r.hasta)}`;};
-const grupoTexto=(i:ItemCalendario)=>`${i.etapa} · ${ETAPAS[i.etapa]}${i.categoria?` · ${CATEGORIAS[i.categoria]?.nombre??i.categoria}`:''}`;
+const grupoTexto=(i:ItemCalendario)=>i.tarea?'Tarea de la sucursal':`${i.etapa} · ${ETAPAS[i.etapa]}${i.categoria?` · ${CATEGORIAS[i.categoria]?.nombre??i.categoria}`:''}`;
+const ruta=(proyecto:string,i:ItemCalendario)=>i.tarea?`/tareas/${i.tarea.numero}`:`/aperturas/${proyecto}/items/${i.id}`;
 type Abierta = {tipo:'dia';dia:string}|{tipo:'item';item:ItemCalendario}|{tipo:'visita';evento:EventoVisita}|null;
-type Props = {proyecto:string;items:ItemCalendario[];modo:ModoCalendario;mes:string;semana:string;persona:string;todos:boolean;hoy:string;edita:boolean;
+type Props = {proyecto:string;items:ItemCalendario[];tareas:ItemCalendario[]|null;modo:ModoCalendario;mes:string;semana:string;persona:string;todos:boolean;hoy:string;edita:boolean;
  visitas:Visita[]|null;catalogo:{id:string;nombre:string;activo:boolean}[]};
 
 // Calendario de la apertura estilo Google Calendar: panel (programar, mini mes, responsables con su color, qué mostrar),
 // barra (☰, Hoy, ‹ ›, Mes/Semana) y la vista. Color por responsable; el estado va encima (listo tachado, alerta con «!»).
-export function Calendario({proyecto,items,modo,mes,semana,persona,todos,hoy,edita,visitas,catalogo}:Props) {
+export function Calendario({proyecto,items,tareas,modo,mes,semana,persona,todos,hoy,edita,visitas,catalogo}:Props) {
  const [abierta,setAbierta]=useState<Abierta>(null);
  const [mas,setMas]=useState<{dia:string;ancla:DOMRect}|null>(null);
  const [panel,setPanel]=useState(true),[cajon,setCajon]=useState(false);
- const personas=useMemo(()=>personasDe(items.filter(enCalendario)),[items]);
+ // Tareas de «Mis tareas» de esta sucursal (HD-25): siempre en su día, sin agruparse en la visita ni poder moverse desde aquí.
+ const [verTareas,setVerTareas]=useState(true);
+ useEffect(()=>{try{setVerTareas(localStorage.getItem(`calTareas:${proyecto}`)!=='no');}catch{/* sin almacenamiento */}},[proyecto]);
+ const alternarTareas=()=>setVerTareas(v=>{try{localStorage.setItem(`calTareas:${proyecto}`,v?'no':'si');}catch{/* solo esta visita */}return !v;});
+ const propias=useMemo(()=>tareas??[],[tareas]),mostradas=useMemo(()=>verTareas?propias:[],[verTareas,propias]);
+ const personas=useMemo(()=>personasDe([...items.filter(enCalendario),...propias]),[items,propias]);
  const claves=useMemo(()=>personas.map(p=>p.clave),[personas]);
  const porClave=useMemo(()=>new Map(personas.map(p=>[p.clave,p])),[personas]);
  const personaDe=(i:ItemCalendario)=>porClave.get(claveResponsable(i));
@@ -71,7 +77,7 @@ export function Calendario({proyecto,items,modo,mes,semana,persona,todos,hoy,edi
  // Sin visitas (null: la consulta falló) no se oculta nada.
  const activas=useMemo(()=>(visitas??[]).filter(v=>catalogo.some(r=>r.id===v.responsable_id&&r.activo)),[visitas,catalogo]);
  const conVisita=useMemo(()=>responsablesConVisita(activas,proyecto,hoy),[activas,proyecto,hoy]);
- const visibles=useMemo(()=>filtrarOcultos(ocultarPorVisitas(delTipo.filter(enCalendario),conVisita,porFechas),ocultos),[delTipo,conVisita,porFechas,ocultos]);
+ const visibles=useMemo(()=>filtrarOcultos([...ocultarPorVisitas(delTipo.filter(enCalendario),conVisita,porFechas),...mostradas],ocultos),[delTipo,conVisita,porFechas,mostradas,ocultos]);
  const dias7=semanaDe(semana);
  const periodo=modo==='semana'?{desde:dias7[0].dia,hasta:dias7[6].dia}:{desde:`${mes}-01`,hasta:`${mes}-31`};
  // En mes, las visitas cubren también los días de fuera del mes que se ven en la rejilla.
@@ -84,7 +90,7 @@ export function Calendario({proyecto,items,modo,mes,semana,persona,todos,hoy,edi
  const abrirVisita=(e:EventoVisita)=>setAbierta({tipo:'visita',evento:e});
  const visitasPeriodo=eventosVisita.filter(e=>e.fecha>=periodo.desde&&e.fecha<=periodo.hasta)
   .sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.visita.hora_inicio.localeCompare(b.visita.hora_inicio));
- const conteo=useMemo(()=>conteoPorPersona(delTipo,periodo.desde,periodo.hasta),[delTipo,periodo.desde,periodo.hasta]);
+ const conteo=useMemo(()=>conteoPorPersona([...delTipo,...mostradas],periodo.desde,periodo.hasta),[delTipo,mostradas,periodo.desde,periodo.hasta]);
  const delPeriodo=visibles.filter(i=>{const r=rangoItem(i)!;return r.desde<=periodo.hasta&&r.hasta>=periodo.desde;})
   .sort((a,b)=>rangoItem(a)!.desde.localeCompare(rangoItem(b)!.desde)||a.nombre.localeCompare(b.nombre));
  const sinFecha=delTipo.filter(i=>i.estado!=='no_aplica'&&!rangoItem(i)).length;
@@ -118,10 +124,11 @@ export function Calendario({proyecto,items,modo,mes,semana,persona,todos,hoy,edi
    <PanelCalendario key={modo==='semana'?semana:mes} hoy={hoy} modo={modo} mes={mes} semana={semana} personas={personas} ocultos={ocultos} conteo={conteo} todos={todos} edita={edita}
     irA={irA} alternar={alternar} enlaceTipos={enlace({tipos:todos?'':'todos'})} alElegir={()=>setCajon(false)}
     visitas={visitas===null?undefined:<PanelVisitas proyecto={proyecto} visitas={visitas} catalogo={catalogo} edita={edita} hoy={hoy}/>}
-    porFechas={porFechas} alternarPorFechas={alternarPorFechas} hayVisitas={conVisita.size>0}
+    porFechas={porFechas} alternarPorFechas={alternarPorFechas} verTareas={verTareas} alternarTareas={alternarTareas} hayTareas={propias.length>0} hayVisitas={conVisita.size>0}
     programar={()=>{setCajon(false);setAbierta({tipo:'dia',dia:hoy>=periodo.desde&&hoy<=periodo.hasta?hoy:periodo.desde});}}/>
    <div className="ap-gcal-vista">
     {visitas===null&&<p className="aviso aviso-error">No se pudieron consultar las visitas.</p>}
+    {tareas===null&&<p className="aviso aviso-error">No se pudieron consultar las tareas de la sucursal.</p>}
     {sinFecha>0&&<p className="ap-nota">{sinFecha} {sinFecha===1?'tarea sin fecha':'tareas sin fecha'}.{edita?' Prográmalas con «+ Programar tarea».':''}</p>}
     {todosOcultos?<p className="aviso">Ocultaste a todos los responsables. Marca alguno en el panel.</p>
      :modo==='mes'?<VistaMes mes={mes} hoy={hoy} items={visibles} colorDe={colorDe} tono={tono} abrirDia={dia=>setAbierta({tipo:'dia',dia})} abrirItem={item=>setAbierta({tipo:'item',item})} abrirMas={(dia,ancla)=>setMas({dia,ancla})}
@@ -184,14 +191,14 @@ function Dia({dia,items,visibles,personas,proyecto,tono,edita,abrir,listo}:{dia:
   <div className="ap-dia-grupos">{grupos.map(g=><section key={g.persona.clave} className="ap-dia-grupo">
    <h3 className="ap-cal-sub"><span className="ap-cal-chip">{g.persona.iniciales}</span>{g.persona.nombre} · {g.tareas.length}</h3>
    <ul className="ap-dia-tarjetas">{g.tareas.map(({item:i,momento})=><li key={i.id} className="ap-dia-tarjeta" data-tono={tono(i)}>
-    <Link href={`/aperturas/${proyecto}/items/${i.id}`} className="ap-dia-nombre">{i.nombre}</Link>
+    <Link href={ruta(proyecto,i)} className="ap-dia-nombre">{i.nombre}</Link>
     <div className="ap-dia-datos">
      <span className="ap-estado" data-tono={tono(i)}>{nombreEstado(i)}</span>
      <span className="ap-momento" data-momento={momento}>{MOMENTOS[momento]}</span>
      <small>{rangoTexto(i)}</small>
     </div>
     {i.responsable&&i.responsable!==g.persona.nombre&&<small className="ap-nota">Responsable: {i.responsable}</small>}
-    <div className="ap-dia-acciones"><Link href={`/aperturas/${proyecto}/items/${i.id}`}>Abrir actividad</Link>{edita&&<button type="button" className="boton-texto" onClick={()=>abrir(i)}>Cambiar fechas</button>}</div>
+    <div className="ap-dia-acciones"><Link href={ruta(proyecto,i)}>{i.tarea?'Abrir tarea':'Abrir actividad'}</Link>{edita&&!i.tarea&&<button type="button" className="boton-texto" onClick={()=>abrir(i)}>Cambiar fechas</button>}</div>
    </li>)}</ul>
   </section>)}</div>
   {edita&&<details className="ap-dia-programar"><summary>Programar una tarea desde este día</summary><form className="formulario" onSubmit={e=>{e.preventDefault();if(!elegida){setError('Elige una tarea.');return;}void guardar(()=>fijarFechasApertura(formulario({item_id:elegida,inicio:dia,fin})));}}>
@@ -212,13 +219,13 @@ function Tarea({item:i,persona,proyecto,edita,listo}:{item:ItemCalendario;person
  const enviar=(a:string,b:string)=>guardar(()=>fijarFechasApertura(formulario({item_id:i.id,inicio:a,fin:b})));
  return <>
   <p className="ap-nota">{grupoTexto(i)} · {nombreEstado(i)} · {i.responsable??persona?.nombre??'Sin asignar'}</p>
-  {edita?<form className="formulario" onSubmit={e=>{e.preventDefault();void enviar(inicio,fin);}}>
+  {edita&&!i.tarea?<form className="formulario" onSubmit={e=>{e.preventDefault();void enviar(inicio,fin);}}>
    <div className="rejilla"><div className="campo"><label htmlFor="ap-cal-inicio">Inicio</label><input id="ap-cal-inicio" type="date" value={inicio} onChange={e=>{setInicio(e.target.value);if(!fin||e.target.value>fin)setFin(e.target.value);}} required disabled={ocupado}/></div>
    <div className="campo"><label htmlFor="ap-cal-fin2">Fin</label><input id="ap-cal-fin2" type="date" min={inicio} value={fin} onChange={e=>setFin(e.target.value)} required disabled={ocupado}/></div></div>
    {error&&<p role="alert" className="aviso aviso-error">{error}</p>}
    <div className="acciones"><button type="submit" className="boton" disabled={ocupado}>{ocupado?'Guardando…':'Guardar fechas'}</button>
     {r&&<button type="button" className="boton boton-secundario" disabled={ocupado} onClick={()=>void enviar('','')}>Quitar fechas</button>}
     <Link className="boton boton-secundario" href={`/aperturas/${proyecto}/items/${i.id}`}>Abrir tarea</Link></div>
-  </form>:<><p>{rangoTexto(i)}</p><Link href={`/aperturas/${proyecto}/items/${i.id}`}>Abrir tarea</Link></>}
+  </form>:<><p>{i.tarea&&'Vence '}{rangoTexto(i)}</p><Link href={ruta(proyecto,i)}>Abrir tarea</Link></>}
  </>;
 }

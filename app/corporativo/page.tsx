@@ -37,6 +37,6 @@ export default async function Corporativo({ searchParams }: { searchParams: Prom
   const proveedoresResumen = resumenPagos(conSugerido, (pagosMes ?? []).map((p) => ({ fecha: p.fecha, monto: Number(p.monto), anulado: !!p.anulado_en })), hoyCalendario);
   const filas = ordenarSucursales(datos.map((d) => ({ ...d, alertas: alertasDeSucursal(d, fecha < hoy) })));
 
-  return <>{alertasCumplimiento && <FranjaAlertas alertas={alertasCumplimiento} />}<PanelVistaGeneral fecha={fecha} hoy={hoy} filas={filas} efectivo={efectivo} proveedoresResumen={proveedoresResumen}
+  return <><PanelVistaGeneral avisos={alertasCumplimiento && <FranjaAlertas alertas={alertasCumplimiento} />} fecha={fecha} hoy={hoy} filas={filas} efectivo={efectivo} proveedoresResumen={proveedoresResumen}
     ventas={<><Suspense fallback={<VentasFijasCargando />}><VentasFijasInicio supabase={supabase} sucursal={null} nombre="Toda la red" /></Suspense><DashboardVentasInicio supabase={supabase} rol={perfil.rol} mes={ventas_mes} sucursal={ventas_sucursal} porDefecto={null} ruta="/corporativo" fecha={fecha} hist={hist} alcance={alcance}/></>} /></>;
 }

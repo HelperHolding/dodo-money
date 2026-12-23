@@ -125,6 +125,11 @@ a, a:hover { text-decoration: none !important; }
 .pagina > .pagina-cabeza { margin-bottom: -14px; }
 .pagina > .encabezado-pagina { margin-bottom: -8px; }
 
+/* Alertas de cumplimiento en un renglón bajo el encabezado, sin tarjeta (HD-24). */
+.franja-alertas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.franja-alertas h2 { margin: 0; font-size: var(--t-sm); font-weight: 650; color: var(--tinta-2); }
+.franja-alertas-ligas { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+
 /* ─── Botones: los de globals (planos). Secundario elegido: tinte naranja con borde de marca ─── */
 .boton-secundario:is([aria-pressed="true"], [aria-current="page"]), .costeo-rapidos button[aria-pressed="true"] {
   border-color: var(--accion); background: var(--accion-tinte);
