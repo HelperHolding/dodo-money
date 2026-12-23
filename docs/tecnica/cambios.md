@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## 2026-12-22 · Compras: pagos realizados y saldo a favor · migración `20261223120000_pagos_saldo_favor.sql`
+
+Anticipos, pagos de más y saldos que reconoce el proveedor, con aplicación a facturas y sin repetir el gasto en el P&L. Nueva lista de todos los pagos en `/compras/pagos/realizados`, que sustituye la pestaña «pagado» de Pagos (su dirección redirige). Banca gana la categoría «Anticipo a proveedor» y «Pago de factura» puede dejar la diferencia a favor. Lo pagado de una factura, los candados de cancelación y de sucursal, CAPEX, Retenciones y el asistente cuentan el saldo a favor. No cambia pagos ni facturas anteriores: quedan con $0.00 a favor. Las retenciones del saldo aplicado van en el mes de la aplicación; **falta que el contador lo confirme**.
+
+**Pendiente de activar:** Sebastián ejecuta la migración y enseguida `supabase/pruebas/20261223120000_pagos_saldo_favor.sql` (siempre revierte y debe responder «PRUEBAS OK»); las pantallas no se publican antes. Guía en `docs/pagos-saldo-favor.md`. Pruebas: `tests/pagosSaldoFavor.test.mjs`, `tests/pagosAnticipo.cjs`, `tests/pagosRealizados.cjs` y `tests/saldosVista.cjs`.
+
 ## 2026-12-22 · Ventas: reimportar un día que se desemparejó en Banca · migración `20261222180000_reimportar_dia_desemparejado.sql`
 
 Un día de ventas que alguna vez se emparejó con un depósito no se podía volver a importar, aunque se hubiera usado Deshacer: el vínculo deshecho se conserva como historial y la importación borraba la fila del día al que apunta. Ahora `importar_datos_brutos` actualiza esa fila, como la sincronización con Dodo IS, y su `id` no cambia. Con un vínculo activo se sigue rechazando y el mensaje dice las fechas. No cambia tablas ni datos. Es independiente de `20261222120000_banca_categorizar.sql`. Pruebas: `tests/reimportarDiaDesemparejado.test.mjs` y `supabase/pruebas/20261222180000_reimportar_dia_desemparejado.sql`.

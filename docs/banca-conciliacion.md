@@ -21,7 +21,7 @@ Estados de la lista: **Coincidencia** (hay un documento sugerido), **Reconocido*
 - **Cobro con tarjeta:** el depósito de NetPay (venta bruta), con su comisión e IVA del mismo día, contra la venta con tarjeta de Dodo IS de días anteriores, en un lapso de hasta 7 días.
 - **Cobro de Rappi:** depósitos contra paidlots de reportes financieros vigentes.
 
-El concepto de flujo de un pago emparejado sale de su factura, con la misma regla que «Pago de factura».
+El concepto de flujo de un pago emparejado sale de su factura, con la misma regla que «Pago de factura». Un anticipo registrado en Compras también se empareja; como no tiene factura, usa la cuenta de su proveedor.
 
 Los montos y la diferencia los calcula la base; una diferencia distinta de cero exige nota. «Confirmar N exactas» solo empareja las coincidencias con documento y diferencia cero; nunca crea registros y se oculta mientras hay una búsqueda por texto.
 
@@ -31,7 +31,8 @@ Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el
 
 | Categoría | Lado | Campos | Qué crea | Concepto de flujo | P&L |
 |---|---|---|---|---|---|
-| Pago de factura | cargo | proveedor, facturas y monto por factura | Pago aplicado a las facturas | Según la cuenta de la factura (ver abajo) | No cambia |
+| Pago de factura | cargo | proveedor, facturas y monto por factura; si sobra, «Dejar $… a favor» | Pago aplicado a las facturas, con la diferencia a favor si se marca | Según la cuenta de la factura (ver abajo) | No cambia |
+| Anticipo a proveedor | cargo | proveedor, motivo, orden de compra opcional | Pago sin factura, todo a favor | Según la cuenta del proveedor (ver abajo) | No cambia |
 | Gasto sin factura | cargo | proveedor, cuenta del P&L, sucursal, concepto, IVA (0 por omisión) | Documento manual y pago | Según la cuenta del P&L | Importe sin IVA |
 | Comisión bancaria | cargo | proveedor del banco, sucursal, nota opcional | Documento manual y pago, con comisión e IVA juntos | Comisiones bancarias | Comisión sin IVA, en «Otros gastos» |
 | Comisión de cobro (NetPay) | cargo | nota | Nada | Comisiones de cobro | No cambia: se calcula por porcentaje |
@@ -46,8 +47,10 @@ Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el
 | Otro movimiento | ambos | concepto de flujo, nota | Nada | El elegido | No entra |
 
 - Sin sugerencia, la categoría empieza en «Elige…» y es obligatoria. La nota sugerida solo vale para su categoría: al cambiarla se borra, salvo que ya se haya escrito otra.
-- **Pago de factura:** facturas de un proveedor y de la razón social de la cuenta. La suma debe ser exactamente el cargo; se permiten abonos. «Ver factura» abre su detalle en otra pestaña, por ejemplo para marcarla como revisada si no cuadra con su orden.
+- **Pago de factura:** facturas de un proveedor y de la razón social de la cuenta. La suma debe ser exactamente el cargo y se permiten abonos. La excepción es un cargo mayor: si las facturas elegidas quedan liquidadas, se marca «Dejar $… a favor» y la diferencia queda como pago de más. «Ver factura» abre su detalle en otra pestaña, por ejemplo para marcarla como revisada si no cuadra con su orden.
 - **Concepto de flujo de un pago:** la cuenta del renglón de mayor monto de la factura que recibe más dinero; si ese renglón no trae cuenta, la del encabezado, como en el P&L. Una factura con cuentas mezcladas va completa a un solo concepto. La regla está en `categorizar_banca` y en `cuentaDePago` (`lib/banca/conciliacion.ts`): deben cambiar juntas.
+- **Anticipo a proveedor:** el proveedor debe estar activo y el motivo lleva de 5 a 500 caracteres. La orden es opcional; debe estar confirmada o cerrada y ser del proveedor y de la razón social de la cuenta. El pago queda emparejado con el movimiento. El saldo se aplica después a las facturas (`docs/pagos-saldo-favor.md`).
+- **Concepto de flujo de un anticipo:** la cuenta del proveedor, con la misma equivalencia que la de una factura; sin cuenta, «Proveedores». Está en `categorizar_banca` y en `cuentaDelPago` (`lib/banca/conciliacion.ts`): deben cambiar juntas.
 - **Gasto sin factura:** con insumos, inversiones o regalías queda como dato informativo y no afecta el EBITDA. Si después llega el CFDI, se usa «Convertir con XML».
 - **Sucursal:** Oficina solo existe para la razón social principal, donde es la opción por omisión. Las demás eligen una de sus sucursales.
 - **Comisión e IVA:** se proponen juntos si son del mismo día y concepto, y el IVA es el 16 % de la comisión (±2 centavos). Si no, cada cargo se propone por separado, con IVA 0; un IVA suelto lleva una nota para revisarlo.
@@ -74,9 +77,12 @@ Está en el panel del movimiento y exige un motivo de 5 a 1,000 caracteres.
 | Qué se hizo | Al deshacer |
 |---|---|
 | Emparejado o solo movimiento | Se separa; los documentos no cambian |
-| Pago de factura | Se anula el pago y la factura recupera su saldo |
+| Pago de factura | Se anula el pago y la factura recupera su saldo. Si dejó saldo a favor, también se quita de las facturas donde se aplicó |
+| Anticipo a proveedor | Se anula el pago y se quita su saldo a favor; las facturas donde se aplicó recuperan su saldo |
 | Gasto o comisión | Se anula el pago y se cancela el documento manual |
 | Gasto ya convertido a CFDI, o sustituido por uno | Se anula el pago; el CFDI se conserva por pagar y se avisa |
+
+Antes de deshacer, el panel dice a qué facturas se les quita saldo a favor; si no pudo consultarlo, lo advierte.
 
 Un pago ligado a Banca no se anula desde Compras: su detalle enlaza al movimiento, y ahí se usa Deshacer. Si el pago solo estaba emparejado, después de deshacer se anula en Compras.
 
@@ -90,3 +96,5 @@ Un pago ligado a Banca no se anula desde Compras: su detalle enlaza al movimient
 2. Ejecutar `supabase/pruebas/20261222120000_banca_categorizar.sql`. El error final `PRUEBAS OK` es intencional y revierte los datos de ensayo; puede listar conciliaciones anteriores con un pago anulado, para revisarlas. `FALLÓ` o `FALTAN DATOS` tampoco guardan nada: copiar el mensaje completo y no publicar. Si menciona `lock timeout`, ejecutarla otra vez.
 3. Con ese resultado, integrar el PR que publica las pantallas.
 4. Categorizar una comisión pequeña y elegir el proveedor del banco. Revisar el pago, el P&L y el Flujo de efectivo, y deshacerla.
+
+El anticipo y el pago de más requieren además `20261223120000_pagos_saldo_favor.sql` y su prueba, con los pasos de `docs/pagos-saldo-favor.md`.
