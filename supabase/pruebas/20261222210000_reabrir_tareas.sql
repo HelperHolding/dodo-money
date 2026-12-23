@@ -18,7 +18,8 @@ begin
  perform public.mover_tarea(n,4,'hecho','');
  ok:=false;begin perform public.mover_tarea(n,5,'por_hacer','');exception when others then ok:=sqlerrm like 'No puedes hacer%';end;
  if not ok then raise exception 'FALLÓ: se reabrió una tarea hecha';end if;
- if has_function_privilege('anon','public.mover_tarea(bigint,integer,text,text)','execute') then raise exception 'FALLÓ: anon puede mover tareas';end if;
- if not has_function_privilege('authenticated','public.mover_tarea(bigint,integer,text,text)','execute') then raise exception 'FALLÓ: los usuarios no pueden mover tareas';end if;
+ if (select count(*) from pg_proc where proname='mover_tarea' and pronamespace='public'::regnamespace)<>1 then raise exception 'FALLÓ: hay más de una mover_tarea';end if;
+ if has_function_privilege('anon','public.mover_tarea(bigint,integer,text,text,boolean)','execute') then raise exception 'FALLÓ: anon puede mover tareas';end if;
+ if not has_function_privilege('authenticated','public.mover_tarea(bigint,integer,text,text,boolean)','execute') then raise exception 'FALLÓ: los usuarios no pueden mover tareas';end if;
  raise exception 'PRUEBAS OK — cancelar, reabrir y seguimiento';
 end $$;
