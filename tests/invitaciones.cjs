@@ -8,6 +8,7 @@ function cargar(archivo,mocks) {
  new Function('require','module','exports',js)(id=>id in mocks?mocks[id]:require(id),mod,mod.exports);
  return mod.exports;
 }
+const compartida=cargar('lib/invitaciones.ts',{});
 function escenario({rol='admin',confirmado=false,existente=false,fallo=null,reservaError=null}={}) {
  const llamadas=[];
  const admin={auth:{admin:{getUserById:async()=>({data:{user:{email_confirmed_at:confirmado?'2026-10-13':null}}}),inviteUserByEmail:async(email,options)=>{llamadas.push(['invite',email,options]);return {error:fallo?{message:fallo}:null};}},resetPasswordForEmail:async(email,options)=>{llamadas.push(['recovery',email,options]);return {error:null};}},rpc:async(n,p)=>{llamadas.push([n,p]);return {error:null};}};
@@ -15,6 +16,7 @@ function escenario({rol='admin',confirmado=false,existente=false,fallo=null,rese
  const acciones=cargar('app/administracion/usuarios/invitaciones.ts',{
   'next/navigation':{redirect:url=>{throw {redirect:url};}},'next/cache':{revalidatePath:()=>{}},
   '@/lib/contexto':{obtenerPerfil:async()=>({supabase,perfil:{rol}})},
+  '@/lib/invitaciones':compartida,
   '@/lib/supabase/admin':{crearClienteAdmin:()=>{llamadas.push(['admin']);return admin;},urlInvitacion:()=> 'https://dodo.invalid/invitacion'}
  });
  return {acciones,llamadas};
@@ -55,31 +57,68 @@ test('contraseña solo se establece con invitación validada en servidor',async(
  let actualizaciones=0;
  const acciones=cargar('app/invitacion/acciones.ts',{
   'next/navigation':{redirect:url=>{throw {redirect:url};}},
+  '@/lib/invitaciones':compartida,'@/lib/supabase/admin':{},
   '@/lib/supabase/server':{crearClienteServidor:async()=>({auth:{getUser:async()=>({data:{user:{id:'u'}}}),updateUser:async()=>{actualizaciones++;return {error:null};}},rpc:async()=>({data:false,error:null})})}
  });
  const f=new FormData();f.set('nueva','Password123');f.set('confirmar','Password123');
  await assert.rejects(acciones.establecerContrasena(f),e=>e.redirect.startsWith('/invitacion?error='));assert.equal(actualizaciones,0);
 });
-test('token de invitación válido redirige a ruta fija y no reexpone el token',async()=>{
- let verificado;
- const ruta=cargar('app/auth/confirm/route.ts',{
-  'next/server':{NextResponse:{redirect:(url,options)=>({url:String(url),options})}},
-  '@/lib/ruta':{BASE:'/dodopizza'},
-  '@/lib/supabase/server':{crearClienteServidor:async()=>({auth:{verifyOtp:async(p)=>{verificado=p;return {error:null};}}})}
+const formulario=o=>{const f=new FormData();for(const [k,v] of Object.entries(o))f.set(k,v);return f;};
+const redirige=async(p,url)=>assert.rejects(p,e=>{assert.equal(e.redirect,url);return true;});
+function confirmar(error=null) {
+ const verificados=[];
+ const {confirmarLiga}=cargar('app/auth/confirm/acciones.ts',{
+  'next/navigation':{redirect:url=>{throw {redirect:url};}},'@/lib/invitaciones':compartida,
+  '@/lib/supabase/server':{crearClienteServidor:async()=>({auth:{verifyOtp:async p=>{verificados.push(p);return {error};}}})}
  });
- const url='https://dodo.invalid/auth/confirm?token_hash=secreto&type=invite&next=https://evil.invalid';
- const respuesta=await ruta.GET({url,nextUrl:new URL(url)});
- assert.deepEqual(verificado,{token_hash:'secreto',type:'invite'});
- assert.equal(respuesta.url,'https://dodo.invalid/dodopizza/invitacion');assert.equal(respuesta.options.headers['Referrer-Policy'],'no-referrer');
+ return {confirmarLiga,verificados};
+}
+test('abrir la liga no la gasta: solo hay página, sin GET que verifique',()=>{
+ assert.equal(fs.existsSync('app/auth/confirm/route.ts'),false);
+ assert.doesNotMatch(fs.readFileSync('app/auth/confirm/page.tsx','utf8'),/verifyOtp|crearClienteServidor/);
 });
-test('callback rechaza otros tipos de token sin ejecutar Auth',async()=>{
- let llamadas=0;
- const ruta=cargar('app/auth/confirm/route.ts',{
-  'next/server':{NextResponse:{redirect:(url)=>({url:String(url)})}},
-  '@/lib/ruta':{BASE:'/dodopizza'},
-  '@/lib/supabase/server':{crearClienteServidor:async()=>{llamadas++;return {};}}
+test('el botón gasta la liga y lleva a ruta fija sin reexponer el token',async()=>{
+ const {confirmarLiga,verificados}=confirmar();
+ await redirige(confirmarLiga(formulario({token_hash:'secreto',type:'invite',next:'https://evil.invalid'})),'/invitacion');
+ assert.deepEqual(verificados,[{token_hash:'secreto',type:'invite'}]);
+});
+test('otros tipos de token o token vacío no llegan a Auth',async()=>{
+ const {confirmarLiga,verificados}=confirmar();
+ await redirige(confirmarLiga(formulario({token_hash:'secreto',type:'signup'})),'/invitacion?error=enlace');
+ await redirige(confirmarLiga(formulario({token_hash:'',type:'invite'})),'/invitacion?error=enlace');
+ assert.equal(verificados.length,0);
+});
+test('liga vencida manda a pedir otra; falla de conexión conserva la liga',async()=>{
+ await redirige(confirmar({status:403}).confirmarLiga(formulario({token_hash:'a b',type:'invite'})),'/invitacion?error=enlace');
+ for(const status of [undefined,0,429,503])
+  await redirige(confirmar({status}).confirmarLiga(formulario({token_hash:'a b',type:'recovery'})),'/auth/confirm?token_hash=a+b&type=recovery&aviso=reintenta');
+});
+function otraLiga({reserva=null,error=null,confirmado=false,sinConfig=false}={}) {
+ const llamadas=[];
+ const admin={rpc:async(n,p)=>{llamadas.push([n,p]);return n==='reservar_reenvio_invitacion'?{data:reserva,error}:{error:null};},
+  auth:{admin:{getUserById:async()=>({data:{user:{email_confirmed_at:confirmado?'2026-12-23':null}}}),inviteUserByEmail:async c=>{llamadas.push(['invite',c]);return {error:null};}},resetPasswordForEmail:async c=>{llamadas.push(['recovery',c]);return {error:null};}}};
+ const {pedirOtraLiga}=cargar('app/invitacion/acciones.ts',{
+  'next/navigation':{redirect:url=>{throw {redirect:url};}},'@/lib/invitaciones':compartida,'@/lib/supabase/server':{},
+  '@/lib/supabase/admin':{crearClienteAdmin:()=>{if(sinConfig)throw Error('sin llave');return admin;},urlInvitacion:()=>'https://dodo.invalid/invitacion'}
  });
- const url='https://dodo.invalid/auth/confirm?token_hash=secreto&type=signup';
- const respuesta=await ruta.GET({url,nextUrl:new URL(url)});
- assert.equal(llamadas,0);assert.equal(respuesta.url,'https://dodo.invalid/dodopizza/invitacion?error=enlace');
+ return {pedirOtraLiga,llamadas};
+}
+const RESERVA={id:'i',correo:'persona@example.invalid',usuario_id:'u'};
+test('otra liga: envía invitación o recuperación y cierra con el mismo envío',async()=>{
+ for(const [confirmado,tipo] of [[false,'invite'],[true,'recovery']]) {
+  const {pedirOtraLiga,llamadas}=otraLiga({reserva:RESERVA,confirmado});
+  await redirige(pedirOtraLiga(formulario({correo:' Persona@Example.invalid '})),'/invitacion?ok=liga');
+  assert.deepEqual(llamadas.map(l=>l[0]),['reservar_reenvio_invitacion',tipo,'finalizar_envio_invitacion']);
+  assert.equal(llamadas[0][1].p_correo,'persona@example.invalid');assert.equal(llamadas[2][1].p_envio,llamadas[0][1].p_envio);
+ }
+});
+test('otra liga: correo sin invitación recibe la misma respuesta y no manda nada',async()=>{
+ const {pedirOtraLiga,llamadas}=otraLiga();
+ await redirige(pedirOtraLiga(formulario({correo:'nadie@example.invalid'})),'/invitacion?ok=liga');assert.equal(llamadas.length,1);
+});
+test('otra liga: correo inválido, base caída o sin configuración no dicen que se envió',async(t)=>{
+ t.mock.method(console,'error',()=>{});
+ const malo=otraLiga();await redirige(malo.pedirOtraLiga(formulario({correo:'nada'})),'/invitacion?error=correo');assert.equal(malo.llamadas.length,0);
+ await redirige(otraLiga({error:{message:'x'}}).pedirOtraLiga(formulario({correo:'a@b.mx'})),'/invitacion?error=servicio');
+ await redirige(otraLiga({sinConfig:true}).pedirOtraLiga(formulario({correo:'a@b.mx'})),'/invitacion?error=servicio');
 });
