@@ -46,8 +46,11 @@ const CIERRE: Partial<Record<EstadoTarea, EstadoTarea[]>> = { en_revision: ["hec
 
 /** Estados a los que esta persona puede mover la tarea, en el orden de los botones. La base de datos vuelve a validar. */
 export function siguientes(t: Tarea, q: Quien): EstadoTarea[] {
-  if (q.rol === "corporativo" || !abierta(t.estado)) return [];
+  if (q.rol === "corporativo") return [];
   const manda = administra(t, q), out: EstadoTarea[] = [];
+  // Una cancelada se puede reabrir (HD-34); una hecha no.
+  if (t.estado === "cancelada") return manda ? ["por_hacer"] : [];
+  if (!abierta(t.estado)) return [];
   if (manda || t.asignado_a === q.id) out.push(...(AVANCE[t.estado] ?? []));
   if (manda) out.push(...(CIERRE[t.estado] ?? []), "cancelada");
   return out;

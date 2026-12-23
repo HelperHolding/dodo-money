@@ -12,7 +12,7 @@ import {
 import { actualizarTarea, comentarTarea, moverTarea } from "../acciones";
 import { leerHilo, leerPersonas, leerTareas } from "../datos";
 
-const BOTON: Record<EstadoTarea, string> = { por_hacer: "", en_curso: "Empezar", en_revision: "Mandar a revisión", hecho: "Aprobar", cancelada: "Cancelar tarea" };
+const BOTON: Record<EstadoTarea, string> = { por_hacer: "Reabrir tarea", en_curso: "Empezar", en_revision: "Mandar a revisión", hecho: "Aprobar", cancelada: "Cancelar tarea" };
 
 export default async function DetalleTarea({ params, searchParams }: { params: Promise<{ numero: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const [{ numero: n }, avisos] = await Promise.all([params, searchParams]);
@@ -28,7 +28,9 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
   let hilo, personas;
   try { [hilo, personas] = await Promise.all([leerHilo(supabase, numero), edita ? leerPersonas(supabase, t.sucursal_id) : Promise.resolve([])]); }
   catch { return <p className="aviso aviso-error">No se pudo consultar el seguimiento de la tarea. Vuelve a intentar en un momento.</p>; }
-  const pasos = siguientes(t, quien);
+  const todos = siguientes(t, quien);
+  // Cancelar va aparte, al final: junto a «Mover» se confundía con el cuadro de comentarios (HD-34).
+  const pasos = todos.filter((a) => a !== "cancelada");
   const abrir = t.documento_tipo && t.documento_ruta && puedeAbrirDocumento(perfil.rol, t.documento_tipo);
   // Si el asignado actual ya no es elegible (baja), igual se muestra para poder reasignar.
   const opciones = personas.some((p) => p.id === t.asignado_a) ? personas : [{ id: t.asignado_a, nombre: `${t.asignado} (actual)`, rol: "" }, ...personas];
@@ -50,9 +52,9 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
       {pasos.map((a) => (
         <form key={a} action={moverTarea} className="formulario">
           <input type="hidden" name="numero" value={t.numero} /><input type="hidden" name="revision" value={t.revision} /><input type="hidden" name="estado" value={a} />
-          {pideComentario(t.estado, a) && <div className="campo"><label htmlFor={`c-${a}`}>{a === "cancelada" ? "Motivo de cancelación" : "Qué falta"}</label>
+          {pideComentario(t.estado, a) && <div className="campo"><label htmlFor={`c-${a}`}>Qué falta</label>
             <textarea id={`c-${a}`} name="comentario" rows={2} minLength={5} maxLength={4000} required /></div>}
-          <BotonEnviar className={a === "cancelada" ? "boton boton-secundario" : "boton"}>{a === "en_curso" && t.estado === "en_revision" ? "Regresar" : BOTON[a]}</BotonEnviar>
+          <BotonEnviar>{a === "en_curso" && t.estado === "en_revision" ? "Regresar" : BOTON[a]}</BotonEnviar>
         </form>
       ))}
     </div></section>}
@@ -82,5 +84,13 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
         <BotonEnviar pendiente="Enviando…">Comentar</BotonEnviar>
       </form>}
     </section>
+    {todos.includes("cancelada") && <details className="seccion"><summary>Cancelar tarea</summary>
+      <form action={moverTarea} className="formulario">
+        <input type="hidden" name="numero" value={t.numero} /><input type="hidden" name="revision" value={t.revision} /><input type="hidden" name="estado" value="cancelada" />
+        <p>La tarea sale de los pendientes. Para dejar una nota sin cancelarla, usa «Comentar».</p>
+        <div className="campo"><label htmlFor="motivo">Motivo de cancelación</label><textarea id="motivo" name="comentario" rows={2} minLength={5} maxLength={1000} required /></div>
+        <BotonEnviar className="boton boton-secundario" pendiente="Cancelando…" confirmar={`¿Cancelar ${clave(t.numero)}? Saldrá de los pendientes.`}>Cancelar tarea</BotonEnviar>
+      </form>
+    </details>}
   </>;
 }
