@@ -571,8 +571,8 @@ begin
   and (v_estado<>'sin_emparejar' or (p.anulado_en is null and p.forma='transferencia' and p.fecha>=b.desde and not exists(select 1 from public.banca_conciliacion_documentos z where z.pago_id=p.id and z.activa)))
   and (v_q='' or p.monto=v_monto
    or strpos(translate(lower(v.razon_social||' '||coalesce(v.nombre_comercial,'')||' '||coalesce(p.referencia,'')),'áéíóúüñ','aeiouun'),v_q)>0
-   or exists(select 1 from public.facturas f where strpos(lower(coalesce(f.serie,'')||coalesce(f.folio,'')),v_q)>0
-    and (exists(select 1 from public.pago_aplicaciones a where a.pago_id=p.id and a.factura_id=f.id) or exists(select 1 from public.saldo_aplicaciones s where s.pago_id=p.id and s.factura_id=f.id and s.quitada_en is null))));
+   or exists(select 1 from public.pago_aplicaciones a join public.facturas f on f.id=a.factura_id where a.pago_id=p.id and strpos(translate(lower(coalesce(f.serie,'')||coalesce(f.folio,'')),'áéíóúüñ','aeiouun'),v_q)>0)
+   or exists(select 1 from public.saldo_aplicaciones s join public.facturas f on f.id=s.factura_id where s.pago_id=p.id and s.quitada_en is null and strpos(translate(lower(coalesce(f.serie,'')||coalesce(f.folio,'')),'áéíóúüñ','aeiouun'),v_q)>0));
  v_pagina:=least(greatest(coalesce(p_pagina,1),1),greatest(1,ceil(v_total::numeric/v_por)::integer));
  select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'fecha',p.fecha,'proveedor',coalesce(nullif(v.nombre_comercial,''),v.razon_social),'referencia',p.referencia,'forma',p.forma,'monto',p.monto,'a_favor',p.a_favor,
    'disponible',coalesce((select s.disponible from public.saldos_favor s where s.origen='pago' and s.id=p.id),0),'anulado',p.anulado_en is not null,

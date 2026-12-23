@@ -210,6 +210,61 @@ probar('buscar_pagos: sin emparejar solo cuenta desde que hay movimientos de esa
  await mov(db,1,{fecha:'2026-12-05'});const id=await pagar(db);
  assert.deepEqual((await buscar(db,{estado:'sin_emparejar'})).filas.map(x=>x.id),[id]);
 });
+probar('buscar_pagos: el folio aplicado después se encuentra, con o sin acentos',async db=>{
+ const id=await pagar(db),f=await fac(db,100);await db.query(`update facturas set serie='Ñ',folio='901' where id=$1`,[f]);
+ assert.equal((await buscar(db,{q:'n901'})).total,0);
+ const a=await aplicar(db,'pago',id,f,100);
+ for(const q of ['n901','Ñ901'])assert.deepEqual((await buscar(db,{q})).filas.map(x=>x.id),[id],q);
+ await uno(db,'select quitar_saldo_aplicado($1,$2)',[a,'Factura equivocada']);
+ assert.equal((await buscar(db,{q:'n901'})).total,0);
+});
+probar('buscar_pagos: el folio se busca desde las aplicaciones del pago, sin recorrer todas las facturas por cada uno',async db=>{
+ const N=600;
+ await db.exec(`insert into facturas(uuid,xml_ruta,tipo,fecha_emision,rfc_emisor,nombre_emisor,regimen_emisor,rfc_receptor,subtotal,total,proveedor_id,vence_el,folio)
+  select 'vol-'||i,'x','ingreso','2026-12-01','R','N','601','${E}',1,1,'${P}','2026-12-10','V'||i from generate_series(1,${N}) i;
+  insert into pagos(proveedor_id,fecha,monto,forma,referencia) select '${P}','2026-12-11',1,'transferencia','vol-'||i from generate_series(1,${N}) i;
+  insert into pago_aplicaciones(pago_id,factura_id,monto) select p.id,f.id,1 from pagos p join facturas f on f.uuid=p.referencia;
+  analyze;`);
+ // Se cuentan las filas de facturas leídas, no el tiempo: la forma cuadrática lee cerca de N×N.
+ await db.exec('begin;set local role authenticated');
+ const leidas=async()=>(await uno(db,`select (seq_tup_read+coalesce(idx_tup_fetch,0))::int n from pg_stat_xact_user_tables where relname='facturas'`)).n;
+ // La cuenta trae lo leído al preparar los datos: solo vale la diferencia.
+ const antes=await leidas();
+ assert.equal((await buscar(db,{q:'sin coincidencias'})).total,0);
+ const total=await leidas()-antes;
+ await db.exec('rollback');
+ assert.ok(total>0&&total<=N*3,'filas de facturas leídas: '+total);
+});
+probar('buscar_pagos: sin emparejar excluye lo anterior al primer movimiento y lo ya emparejado',async db=>{
+ await mov(db,1,{fecha:'2026-12-05'});
+ const antes=await pagar(db,{fecha:'2026-12-04'}),suelto=await pagar(db,{monto:10,a_favor:10});
+ const k=await cat(db,await mov(db,500),{categoria:'anticipo',proveedor:P,motivo_anticipo:'Anticipo de obra'});
+ const ligado=(await uno(db,'select pago_creado_id p from banca_conciliaciones where id=$1',[k])).p;
+ assert.deepEqual((await buscar(db,{estado:'sin_emparejar'})).filas.map(x=>x.id),[suelto]);
+ const por=Object.fromEntries((await buscar(db)).filas.map(x=>[x.id,x.emparejado]));
+ assert.deepEqual([por[antes],por[suelto],por[ligado]],[null,false,true]);
+});
+probar('buscar_pagos: con más de 50 filas pagina en orden y sin repetir',async db=>{
+ await db.exec(`insert into pagos(proveedor_id,fecha,monto,forma) select '${P}',date '2026-10-01'+i,1,'transferencia' from generate_series(1,54) i`);
+ const uno_=await buscar(db),dos=await buscar(db,{},2),todas=[...uno_.filas,...dos.filas];
+ assert.deepEqual([uno_.total,uno_.filas.length,dos.pagina,dos.filas.length,dos.suma],[55,50,2,5,104]);
+ assert.equal(new Set(todas.map(x=>x.id)).size,55);
+ const fechas=todas.map(x=>x.fecha);assert.deepEqual(fechas,[...fechas].sort().reverse());
+});
+probar('buscar_pagos: corporativo consulta con los permisos de la app',async db=>{
+ const f=await fac(db,100),id=await pagar(db,{a_favor:900,aplicaciones:[{factura_id:f,monto:100}]});await mov(db,1,{fecha:'2026-12-05'});
+ await ser(db,C);await db.exec('set role authenticated');
+ const r=await buscar(db,{proveedor:P});
+ assert.deepEqual(r.filas.map(x=>[x.id,x.disponible,x.emparejado,x.facturas.length]),[[id,900,false,1]]);
+ assert.equal((await buscar(db,{estado:'saldo'})).total,1);assert.equal((await buscar(db,{estado:'sin_emparejar'})).total,1);
+});
+probar('Banca: el anticipo guarda su orden y rechaza la de otra razón social',async db=>{
+ const o=async(rfc)=>(await uno(db,`insert into ordenes_compra(folio,proveedor_id,rfc_receptor,estado) values($1,$2,$3,'confirmada') returning id`,['OC-'+(++n),P,rfc])).id;
+ const m=await mov(db,500),d={categoria:'anticipo',proveedor:P,motivo_anticipo:'Anticipo de obra'};
+ await assert.rejects(cat(db,m,{...d,orden:await o(E2)}),/orden debe estar/);
+ const buena=await o(E),k=await cat(db,m,{...d,orden:buena});
+ assert.equal((await uno(db,'select p.orden_id from banca_conciliaciones z join pagos p on p.id=z.pago_creado_id where z.id=$1',[k])).orden_id,buena);
+});
 
 const PRUEBA=()=>load('supabase/pruebas/'+NUEVA);
 // El bloque siempre termina en error para revertirse: su mensaje es el resultado.
