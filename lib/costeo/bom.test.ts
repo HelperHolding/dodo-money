@@ -33,6 +33,15 @@ test("BOM: no confunde Thin y normal; nombres ambiguos requieren vínculo",()=>{
   assert.equal(emparejarBOM([receta],[...c,{dodo_id:44,nombre:"Pepperoni Mediano T"}],new Map())[0].dodo_id,null);
   assert.equal(emparejarBOM([receta],c,new Map([[receta.clave,0]]))[0].dodo_id,null);
 });
+test("BOM: reconoce la Thin con la T antes o después del tamaño y Crema champiñones",()=>{
+  const recetas=(JSON.parse(readFileSync(new URL('./uc-mexico.json',import.meta.url),'utf8')) as ModeloBOM).recetas;
+  const c=[{dodo_id:1,nombre:"Cheeseburger Grande"},{dodo_id:2,nombre:"Cheeseburger T Grande"},{dodo_id:3,nombre:"Pollo BBQ T Mediano"},{dodo_id:4,nombre:"Crema champiñones Grande"},{dodo_id:5,nombre:"Crema champiñones T Mediano"},{dodo_id:6,nombre:"Carbonara Grande T"}];
+  const ligas=Object.fromEntries(emparejarBOM(recetas,c,new Map()).filter(r=>r.dodo_id).map(r=>[r.dodo_id,r.clave]));
+  assert.deepEqual(ligas,{1:"cheeseburger|8",2:"cheeseburger|7",3:"pollo bbq|5",4:"crema champinonas|8",5:"crema champinonas|5",6:"carbonara|7"});
+  // El mismo producto escrito de las dos formas es ambiguo: no se elige por él.
+  const thin=recetas.filter(r=>r.clave==="cheeseburger|7");
+  assert.equal(emparejarBOM(thin,[...c,{dodo_id:7,nombre:"Cheeseburger Grande T"}],new Map())[0].dodo_id,null);
+});
 test("UC Mexico adjunto: suma independiente de componentes y recetas con errores en cuarentena",()=>{
   const m=JSON.parse(readFileSync(new URL('./uc-mexico.json',import.meta.url),'utf8')) as ModeloBOM;
   assert.equal(m.insumos.length,62);assert.equal(m.recetas.length,129);assert.equal(m.recetas.filter(r=>r.costo!==null).length,119);
