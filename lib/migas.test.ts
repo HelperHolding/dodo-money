@@ -53,3 +53,7 @@ test("compromisos fijos quedan bajo Mantenimiento", () => {
   assert.equal(texto(migas("/compras/pagos/compromisos", admin)), "Mantenimiento › Compromisos fijos");
   assert.equal(texto(migas("/compras/pagos/compromisos/nuevo", admin)), "Mantenimiento › Compromisos fijos(/compras/pagos/compromisos) › Nuevo compromiso");
 });
+
+test("pagos realizados queda bajo Pagos", () => {
+  assert.equal(texto(migas("/compras/pagos/realizados", admin)), "Compras › Pagos(/compras/pagos) › Pagos realizados");
+});

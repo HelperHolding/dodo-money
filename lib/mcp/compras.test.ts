@@ -150,3 +150,11 @@ test('ordenes: las atrasadas de hace más de 30 días van al final y se cuentan 
  assert.deepEqual(r.ordenes.map(o=>[o.folio,o.diasAtraso]),[['OC-ayer',1],['OC-nuevo',null],['OC-sin',null],['OC-viejo',110]]);
  assert.deepEqual([r.resumen.atrasadas,r.resumen.atrasadasMas30Dias],[2,1]);
 });
+
+test("pagos hechos: lo que quedó a favor suma aparte y no se atribuye a una sucursal", () => {
+  const proveedores = new Map([["prov", "Proveedor de prueba"]]), sinFiltros = ctx();
+  const aFavor = [{ id: "p9", fecha: "2026-12-01", monto: 50, proveedor_id: "prov", rfc_pagador: "AAA010101AA1" }];
+  assert.deepEqual(resumenPagosHechos([], proveedores, sinFiltros, aFavor).aFavor, { monto: 50, pagos: 1 });
+  assert.deepEqual(resumenPagosHechos([], proveedores, ctx({ sucursal: "s1" }), aFavor).aFavor, { monto: 0, pagos: 0 });
+  assert.deepEqual(resumenPagosHechos([], proveedores, ctx({ proveedores: new Set(["otro"]) }), aFavor).aFavor, { monto: 0, pagos: 0 });
+});

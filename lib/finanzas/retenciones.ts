@@ -6,14 +6,22 @@ export type Aplicacion = {
   facturas: { id: string; serie: string | null; folio: string | null; uuid: string | null; total: number | string;
     tipo: string; estado: string; retencion_iva: number | string; retencion_isr: number | string;
     proveedores: { razon_social: string; nombre_comercial: string | null; rfc: string } | null };
+  /** A dónde lleva el renglón; sin dato, al pago. */
+  enlace?: string;
 };
-export type RenglonRetencion = { pagoId: string; facturaId: string; factura: string; proveedor: string; rfc: string; fecha: string; pagado: number; iva: number; isr: number };
+export type RenglonRetencion = { pagoId: string; facturaId: string; factura: string; proveedor: string; rfc: string; fecha: string; pagado: number; iva: number; isr: number; enlace: string };
 export type Entero = { id: string; mes: string; fecha: string; iva: number | string; isr: number | string; operacion: string | null;
   acuse_ruta: string | null; anulado_en: string | null; motivo_anulacion: string | null };
 export type Estado = "enterado" | "de_mas" | "falta" | "vencido" | "por_vencer" | "pendiente" | "sin_retenciones";
 export type MesRetenciones = { mes: string; limite: string; renglones: RenglonRetencion[]; enteros: Entero[]; iva: number; isr: number;
   enteradoIva: number; enteradoIsr: number; faltaIva: number; faltaIsr: number; excesoIva: number; excesoIsr: number;
   estado: Estado; vencido: boolean; dias: number; ultimoEntero: string | null };
+export type AplicacionSaldo = { id: string; monto: number | string; fecha: string; pago_id: string | null; facturas: Aplicacion["facturas"] };
+/** El saldo a favor retiene cuando se aplica a la factura, no cuando salió el dinero. */
+export const aplicacionDeSaldo = (s: AplicacionSaldo): Aplicacion => ({
+  pago_id: s.pago_id ?? s.id, monto: s.monto, pagos: { fecha: s.fecha, anulado_en: null }, facturas: s.facturas,
+  enlace: s.pago_id ? `/compras/pagos/${s.pago_id}` : `/compras/facturas/${s.facturas.id}`,
+});
 const centavos = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const mesReal = (mes: string) => /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(mes);
 const fechaReal = (fecha: string) => /^\d{4}-\d{2}-\d{2}$/.test(fecha) && Number.isFinite(Date.parse(`${fecha}T00:00:00Z`)) && new Date(`${fecha}T00:00:00Z`).toISOString().slice(0, 10) === fecha;
@@ -38,7 +46,7 @@ export function retencionesDePagos(aplicaciones: readonly Aplicacion[]): Renglon
     if (!(iva > 0 || isr > 0)) return [];
     return [{ pagoId: a.pago_id, facturaId: f.id, factura: [f.serie, f.folio].filter(Boolean).join(" ") || f.uuid || "Sin CFDI",
       proveedor: f.proveedores?.nombre_comercial || f.proveedores?.razon_social || "Sin proveedor", rfc: f.proveedores?.rfc || "",
-      fecha: a.pagos.fecha, pagado: Number(a.monto), iva, isr }];
+      fecha: a.pagos.fecha, pagado: Number(a.monto), iva, isr, enlace: a.enlace ?? `/compras/pagos/${a.pago_id}` }];
   });
 }
 export function porMes(renglones: readonly RenglonRetencion[], enteros: readonly Entero[], hoy: string): MesRetenciones[] {
@@ -75,8 +83,8 @@ export function leerEntero(valor: (campo: string) => string, hoy: string): { dat
 export function hojaRetenciones(mes: MesRetenciones, generado: string): HojaXlsx[] {
   const pesos = (valor: number): Celda => ({ valor, formato: "pesos" });
   const filas: Celda[][] = [[`Retenciones · ${nombreMes(mes.mes)}`], [`Generado por ${generado}`], [`Fecha límite: ${mes.limite}`], [],
-    ["Proveedor", "RFC", "Factura", "Fecha de pago", "Pagado", "IVA retenido", "ISR retenido"],
+    ["Proveedor", "RFC", "Factura", "Fecha de pago o aplicación", "Pagado", "IVA retenido", "ISR retenido"],
     ...mes.renglones.map((r): Celda[] => [r.proveedor, r.rfc, r.factura, { fecha: r.fecha }, pesos(r.pagado), pesos(r.iva), pesos(r.isr)]),
     ["TOTAL", "", "", "", pesos(centavos(mes.renglones.reduce((s, r) => s + r.pagado, 0))), pesos(mes.iva), pesos(mes.isr)]];
-  return [{ nombre: "Retenciones", filas, negritas: [0, 4, filas.length - 1], anchos: [35, 18, 25, 18, 20, 20, 20] }];
+  return [{ nombre: "Retenciones", filas, negritas: [0, 4, filas.length - 1], anchos: [35, 18, 25, 28, 20, 20, 20] }];
 }

@@ -48,3 +48,13 @@ test("comisión: viajan la sucursal, el proveedor y cuál es el IVA", () => {
   assert.deepEqual(r.args.p_datos, { categoria: "comision_bancaria", nota: "", proveedor: U + "3", sucursal: "", movimiento_iva: U + "8" });
   assert.deepEqual(r.args.p_movimientos, [U + "2", U + "8"]);
 });
+test("anticipo: manda motivo y orden; el pago de más solo si se confirmó", () => {
+  assert.deepEqual(armarSolicitud(fd({ categoria: "anticipo", proveedor: U + "3", motivo_anticipo: " Anticipo de obra ", orden: "" })).args.p_datos, { categoria: "anticipo", nota: "", proveedor: U + "3", motivo_anticipo: "Anticipo de obra" });
+  assert.throws(() => armarSolicitud(fd({ categoria: "anticipo", proveedor: U + "3", motivo_anticipo: "x" })), /motivo/);
+  // La orden elegida viaja; una sucursal que sobró de otra categoría, no.
+  assert.deepEqual(armarSolicitud(fd({ categoria: "anticipo", proveedor: U + "3", motivo_anticipo: "Anticipo de obra", orden: U + "9", sucursal: U + "7" })).args.p_datos, { categoria: "anticipo", nota: "", proveedor: U + "3", motivo_anticipo: "Anticipo de obra", orden: U + "9" });
+  const pago = { categoria: "pago_factura", proveedor: U + "3", ["aplicar_" + U + "4"]: "950", a_favor: "50.00" };
+  assert.equal((armarSolicitud(fd({ ...pago, dejar_a_favor: "si" })).args.p_datos as { a_favor: number }).a_favor, 50);
+  assert.ok(!("a_favor" in (armarSolicitud(fd(pago)).args.p_datos as object)));
+  for (const a_favor of ["", "0"]) assert.throws(() => armarSolicitud(fd({ ...pago, a_favor, dejar_a_favor: "si" })), /queda a favor/);
+});

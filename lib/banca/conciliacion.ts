@@ -80,6 +80,10 @@ export function cuentaDePago(aplicaciones: readonly AplicacionPago[]): CuentaPl 
   return renglon?.cuenta_pl ?? factura?.cuenta_pl ?? null;
 }
 
+/** Un anticipo no tiene factura: su cuenta es la del proveedor. Misma regla que categorizar_banca. */
+export const cuentaDelPago = (p: { pago_aplicaciones: readonly AplicacionPago[]; proveedores: { cuenta_pl: CuentaPl | null } | null }): CuentaPl | null =>
+  p.pago_aplicaciones.length ? cuentaDePago(p.pago_aplicaciones) : p.proveedores?.cuenta_pl ?? null;
+
 const REGLAS_TEXTO: readonly { patron: RegExp; lado: "cargo" | "abono" | "ambos"; concepto: Concepto; nota: string }[] = [
   { patron: /PAGO SUA|SIPARE/i, lado: "cargo", concepto: "imss_impuestos", nota: "Pago SUA/SIPARE (regla de texto)." },
   { patron: /Traspaso a cuenta/i, lado: "ambos", concepto: "traspaso_interno", nota: "Traspaso entre cuentas (regla de texto)." },

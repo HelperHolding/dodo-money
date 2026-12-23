@@ -8,8 +8,8 @@ const {ejecutarHerramienta}=cargar(path.join(root,'lib/mcp/ejecutar.ts'));
 const valor=(f,k)=>k.split('.').reduce((o,p)=>o?.[p],f);
 function cliente(tablas,rpcs={}){const consultas=[];return {consultas,async rpc(n,a){const r=rpcs[n];return typeof r==='function'?r(a):r??{data:[],error:null};},from(t){let filas=[...(tablas[t]??[])],unico=false;const q={
  select(c){consultas.push(t+':'+c);return q;},eq(k,v){filas=filas.filter(f=>valor(f,k)===v);return q;},neq(k,v){filas=filas.filter(f=>valor(f,k)!==v);return q;},
- in(k,vs){filas=filas.filter(f=>vs.includes(valor(f,k)));return q;},gte(k,v){filas=filas.filter(f=>valor(f,k)>=v);return q;},lte(k,v){filas=filas.filter(f=>valor(f,k)<=v);return q;},
- is(){return q;},not(){return q;},order(){return q;},range(){return q;},limit(){return q;},returns(){return q;},maybeSingle(){unico=true;return q;},
+ in(k,vs){filas=filas.filter(f=>vs.includes(valor(f,k)));return q;},gt(k,v){filas=filas.filter(f=>Number(valor(f,k))>v);return q;},gte(k,v){filas=filas.filter(f=>valor(f,k)>=v);return q;},lte(k,v){filas=filas.filter(f=>valor(f,k)<=v);return q;},
+ is(k,v){filas=filas.filter(f=>(valor(f,k)??null)===v);return q;},not(){return q;},order(){return q;},range(){return q;},limit(){return q;},returns(){return q;},maybeSingle(){unico=true;return q;},
  then(ok,fail){return Promise.resolve({data:unico?filas[0]??null:filas,error:null}).then(ok,fail);}};return q;}};}
 
 const S1='11111111-0000-4000-8000-000000000001',P1='aaaaaaaa-0000-4000-8000-00000000000a',P2='bbbbbbbb-0000-4000-8000-00000000000b',ORIGEN='https://dodo.test';
@@ -47,9 +47,16 @@ test('pagos: filtra por fecha del pago y atribuye lo aplicado',async()=>{
  const db=cliente({...BASE,pago_aplicaciones:[
   {pago_id:'p1',factura_id:'f1',monto:'1000',facturas:{sucursal_id:S1,rfc_receptor:'HCM260306B93'},pagos:pago('2026-10-10')},
   {pago_id:'p2',factura_id:'f2',monto:'300',facturas:{sucursal_id:S1,rfc_receptor:'HCM260306B93'},pagos:pago('2026-09-30')},
-  {pago_id:'p3',factura_id:'f3',monto:'50',facturas:{sucursal_id:S1,rfc_receptor:'HCM260306B93'},pagos:pago('2026-10-20',{proveedor_id:P2})}]});
+  {pago_id:'p3',factura_id:'f3',monto:'50',facturas:{sucursal_id:S1,rfc_receptor:'HCM260306B93'},pagos:pago('2026-10-20',{proveedor_id:P2})}],
+  pagos:[{id:'p9',fecha:'2026-10-02',a_favor:'80',anulado_en:null,proveedor_id:P1},{id:'p8',fecha:'2026-09-02',a_favor:'7',anulado_en:null,proveedor_id:P1},{id:'p7',fecha:'2026-10-03',a_favor:'0',anulado_en:null,proveedor_id:P1},{id:'p6',fecha:'2026-10-04',a_favor:'500',anulado_en:'2026-10-05T00:00:00Z',proveedor_id:P1}]});
  const r=await ejecutarHerramienta(db,'corporativo',{herramienta:'pagos',desde:'2026-10-01',hasta:'2026-10-31',sucursal:null,proveedor:null},ORIGEN);
  assert.deepEqual([r.total,r.pagos],[1050,2]);
+ assert.deepEqual(r.aFavor,{monto:80,pagos:1},'un pago anulado no cuenta');assert.match(r.nota,/aFavor/);
+ assert.equal(r.totalPagado,1130);assert.match(r.nota,/totalPagado.*Pagado este mes/);
+ const s=await ejecutarHerramienta(db,'corporativo',{herramienta:'pagos',desde:'2026-10-01',hasta:'2026-10-31',sucursal:S1,proveedor:null},ORIGEN);
+ assert.deepEqual([s.total,s.totalPagado,s.aFavor.monto],[1050,1050,0]);
+ const {HERRAMIENTAS}=cargar(path.join(root,'lib/mcp/herramientas.ts'));
+ assert.match(HERRAMIENTAS.find(h=>h.name==='pagos').description,/totalPagado[^.]*Pagado este mes/);
  assert.deepEqual(r.porProveedor.map(x=>x.proveedor),['Lácteos Bajío','Harinas Finas SA']);
  assert.deepEqual(r.periodo,{desde:'2026-10-01',hasta:'2026-10-31'});
  sinSecretos(r);

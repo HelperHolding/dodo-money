@@ -1,9 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CuentaBanca } from "@/app/banca/datos";
 import { leerConciliacion } from "@/app/banca/sugerencias";
+import { leerAplicaciones, leerSaldos } from "@/app/compras/saldos/datos";
 import { clabeDestino, type MovimientoBanco } from "@/lib/banca/conciliacion";
 import { filtroBusqueda, paginaValida, POR_PAGINA, renglones, type Filtros } from "@/lib/banca/lista";
+import { nombreFactura } from "@/lib/compras/facturas";
 import { leerRazonesSociales } from "@/lib/compras/razonesSociales";
+import { disponiblePorProveedor } from "@/lib/compras/saldos";
 import { leerTodo } from "@/lib/ventas/paginar";
 
 type Cuenta = Pick<CuentaBanca, "id" | "rfc">;
@@ -54,12 +57,29 @@ export async function leerLista(db: SupabaseClient, cuenta: Cuenta, f: Filtros) 
 }
 
 export type FacturaPendiente = { id: string; proveedor_id: string; serie: string | null; folio: string | null; uuid: string | null; saldo: number; vence_el: string };
+export type OrdenCompra = { id: string; folio: string; proveedor_id: string };
 type Proveedor = { id: string; razon_social: string; nombre_comercial: string | null; clabe: string | null; activo: boolean };
 type Registrado = {
   id: string; tipo: string; concepto: string; nota: string; diferencia: number | null; creado_en: string; pago_creado_id: string | null; factura_creada_id: string | null;
   perfiles: { nombre: string } | null;
   banca_conciliacion_documentos: { tipo_documento: string; pago_id: string | null; lote: string | null; monto: number | null; ventas_dia: { fecha: string } | null }[];
 };
+
+type Directa = { factura: { id: string; serie: string | null; folio: string | null; uuid: string | null } };
+/**
+ * Folios de las facturas que recuperan saldo si se anula el pago creado: las que pagó (`pago`) y las que recibieron después su saldo a
+ * favor (`saldo`). Null si algo no se pudo leer: no se enumera a medias. El gasto creado no va: se cancela junto con el pago.
+ */
+async function leerLiberadas(db: SupabaseClient, pago: string | null, gasto: string | null) {
+  if (!pago) return { pago: [], saldo: [] };
+  const [directas, despues] = await Promise.all([
+    leerTodo<Directa>((a, b) => db.from("pago_aplicaciones").select("id,factura:facturas(id,serie,folio,uuid)").eq("pago_id", pago).order("id").range(a, b).returns<Directa[]>())
+      .catch((e) => { console.error("Banca", e); return null; }),
+    leerAplicaciones(db, { pago }),
+  ]);
+  const folios = (fs: Directa["factura"][]) => [...new Set(fs.map(nombreFactura))];
+  return directas && despues && { pago: folios(directas.map((a) => a.factura).filter((f) => f.id !== gasto)), saldo: folios(despues.filter((a) => !a.quitada_en).map((a) => a.factura)) };
+}
 
 /** Lo que necesita el panel de un movimiento; null si no existe en la cuenta. */
 export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: string) {
@@ -76,10 +96,11 @@ export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: strin
       db.from("banca_conciliacion_movimientos").select(`banca_movimientos!inner(${COLS})`).eq("conciliacion_id", v.conciliacion_id).returns<{ banca_movimientos: Fila }[]>(),
     ]);
     if (c.error || ms.error) falla("lo registrado");
-    return { tipo: "hecho" as const, movimientos: ms.data.map((x) => aMov(x.banca_movimientos)).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.fila - b.fila), conciliacion: c.data };
+    return { tipo: "hecho" as const, movimientos: ms.data.map((x) => aMov(x.banca_movimientos)).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.fila - b.fila), conciliacion: c.data,
+      liberadas: await leerLiberadas(db, c.data.pago_creado_id, c.data.factura_creada_id) };
   }
 
-  const [d, provs, facturas, sucs, razones, cta] = await Promise.all([
+  const [d, provs, facturas, sucs, razones, cta, ordenes, saldos] = await Promise.all([
     leerConciliacion(db, cuenta, mov.fecha, mov.fecha),
     leerTodo<Proveedor>((a, b) => db.from("proveedores").select("id,razon_social,nombre_comercial,clabe,activo").order("razon_social").order("id").range(a, b).returns<Proveedor[]>())
       .catch((): never => falla("los proveedores")),
@@ -89,6 +110,12 @@ export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: strin
     db.from("sucursales").select("id,nombre").order("nombre").returns<{ id: string; nombre: string }[]>(),
     leerRazonesSociales(db),
     db.from("banca_cuentas").select("proveedor_banco_id").eq("id", cuenta.id).single<{ proveedor_banco_id: string | null }>(),
+    // La orden de un anticipo es opcional: si no se pueden leer, el panel abre y lo dice.
+    leerTodo<OrdenCompra>((a, b) => db.from("ordenes_compra").select("id,folio,proveedor_id").eq("rfc_receptor", cuenta.rfc).in("estado", ["confirmada", "cerrada"])
+      .order("creado_en", { ascending: false }).order("id").range(a, b).returns<OrdenCompra[]>())
+      .catch((e) => { console.error("Banca", e); return null; }),
+    // Todos los de la razón social de una vez: al elegir proveedor el panel ya sabe si tiene saldo a favor.
+    leerSaldos(db, { rfc: cuenta.rfc }),
   ]);
   if (sucs.error) falla("las sucursales");
   if (cta.error) falla("la cuenta");
@@ -102,7 +129,9 @@ export async function leerPanel(db: SupabaseClient, cuenta: Cuenta, movId: strin
     tipo: "libre" as const, sugerencia, elegido: movId, movimientos,
     proveedores: provs.map((p) => ({ id: p.id, nombre: p.nombre_comercial || p.razon_social, activo: p.activo })),
     proveedorSugerido: clabe ? provs.find((p) => p.clabe === clabe)?.id ?? null : null, proveedorBanco: cta.data.proveedor_banco_id,
-    facturas, sucursales: sucs.data.filter((s) => razon?.principal || propias.has(s.id)), admiteOficina: razon?.principal ?? false,
+    /** Disponible por proveedor; null si no se pudo leer. */
+    saldosFavor: saldos && disponiblePorProveedor(saldos),
+    facturas, ordenes, sucursales: sucs.data.filter((s) => razon?.principal || propias.has(s.id)), admiteOficina: razon?.principal ?? false,
     // Una comisión de NetPay se empareja junto con su depósito: manda el lado del grupo, no el del movimiento abierto.
     candidatos: movimientos.some((m) => m.abono > 0)
       ? [...d.ventas.map((x) => ({ clave: `venta_dia:${x.id}`, texto: `Venta con tarjeta · ${sucursal.get(x.sucursal_id) ?? "Sucursal"}`, fecha: x.fecha, monto: x.tarjeta })),

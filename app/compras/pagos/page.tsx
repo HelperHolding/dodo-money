@@ -4,6 +4,8 @@ import {subtotalesPorRazon} from '@/lib/compras/subtotalRazon';
 import {agruparPorProveedor} from '@/lib/compras/agruparProveedor';
 import {validarFiltroCorrida} from '@/lib/compras/corridaPagos';
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { queryPagos } from "@/lib/compras/pagosRealizados";
 import { BASE, publica } from "@/lib/ruta";
 import { Aviso } from "@/components/Aviso";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
@@ -11,7 +13,7 @@ import { EstadoVacio } from "@/components/EstadoVacio";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, pesos } from "@/lib/formato";
 import { nombreFactura, vencida, type EstadoFactura } from "@/lib/compras/facturas";
-import { fechaDePago, pagadoDelMes, pestanaDe, resumenPagos, textoCuenta } from "@/lib/compras/pagos";
+import { aFavorDelFiltro, fechaDePago, pagadoDelMes, pestanaDe, resumenPagos, textoCuenta } from "@/lib/compras/pagos";
 import { NOMBRE_FORMA_PAGO, type FormaPago } from "@/lib/compras/proveedores";
 import { textoMonedaOriginal } from "@/lib/compras/cfdi";
 import { puedeEditarCompras } from "@/lib/roles";
@@ -31,24 +33,34 @@ type Factura = {
   pago_programado_forma:FormaPago|null; estado: EstadoFactura; proveedor_id: string; sucursal_id: string | null; falta_complemento: boolean;
   proveedores: { razon_social: string; nombre_comercial: string | null } | null;
 };
-type Pago = { id: string; fecha: string; monto: number; forma: FormaPago; referencia: string | null; anulado_en: string | null; proveedores: { razon_social: string; nombre_comercial: string | null } | null };
+type Pago = { id: string; fecha: string; a_favor: number; anulado_en: string | null; proveedor_id: string; rfc_pagador: string | null };
 type Liga = { factura_id: string; ordenes_compra: { sucursal_id: string | null } | null };
 type Aplicacion = { pago_id: string; factura_id: string; monto: number; facturas: { sucursal_id: string | null; rfc_receptor: string | null } | null; pagos: { fecha: string; anulado_en: string | null; proveedor_id: string } };
+
+/** La lista de todos los pagos, ya filtrada. */
+const enlaceRealizados = (f: { desde?: string; hasta?: string; proveedor?: string; empresa: string }) => {
+  const q = queryPagos({ q: "", desde: "", hasta: "", proveedor: "", forma: "", estado: "", pagina: 1, ...f });
+  return `/compras/pagos/realizados${q ? `?${q}` : ""}`;
+};
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ proveedor?: string; sucursal?: string; empresa?: string; complemento?: string; ok?: string; error?: string;desde?:string;hasta?:string;pestana?:string }> }) {
   const { proveedor = "", sucursal = "", complemento, ok, error,desde,hasta,pestana: pestanaParam } = await searchParams;
   // Las ligas del Excel de Tesorería (también las ya entregadas, sin pestana) abren el calendario con su rango.
   const rangoEnLiga = !!(desde && hasta && !validarFiltroCorrida({ desde, hasta, fecha: hoyCalendarioMX() }));
-  const pestana = ["hoy","vencido","proximos","pagado","calendario","complementos"].includes(pestanaParam ?? "") ? pestanaParam! : rangoEnLiga ? "calendario" : "hoy";
+  const pestana = ["hoy","vencido","proximos","calendario","complementos"].includes(pestanaParam ?? "") ? pestanaParam! : rangoEnLiga ? "calendario" : "hoy";
   const empresaParam = ((await searchParams).empresa ?? "").trim().toUpperCase();
-  const { supabase, perfil } = await obtenerPerfil();
   const hoy = hoyCalendarioMX();
+  const delMes = { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy, proveedor };
+  // La pestaña «pagado» vive ahora en su propia pantalla (que no filtra por sucursal).
+  if (pestanaParam === "pagado") redirect(enlaceRealizados({ ...delMes, empresa: empresaParam }));
+  const { supabase, perfil } = await obtenerPerfil();
   const [facturasLeidas, pagos, ligas, { data: proveedores }, { data: sucursales }, { data: conComplemento }, aplicacionesMes] = await Promise.all([
     leerTodo<Factura>((d, h) => supabase.from("facturas_saldo")
       .select("rfc_receptor, id, uuid, uuid_manual, pdf_ruta, xml_ruta, serie, folio, saldo, moneda, tipo_cambio, total_moneda, vence_el, pago_programado_el,pago_programado_forma, estado, proveedor_id, sucursal_id, falta_complemento, proveedores(razon_social, nombre_comercial)")
       .eq("tipo", "ingreso").in("estado", ["por_pagar", "parcial"]).order("vence_el").order("id").range(d, h).returns<Factura[]>()),
-    leerTodo<Pago>((d, h) => supabase.from("pagos").select("id, fecha, monto, forma, referencia, anulado_en, proveedores(razon_social, nombre_comercial)")
-      .gte("fecha", `${hoy.slice(0, 7)}-01`).order("fecha", { ascending: false }).order("id").range(d, h).returns<Pago[]>()),
+    // Lo que quedó a favor en los pagos del mes: también se pagó, aunque no esté aplicado a una factura.
+    leerTodo<Pago>((d, h) => supabase.from("pagos").select("id, fecha, a_favor, anulado_en, proveedor_id, rfc_pagador")
+      .gte("fecha", `${hoy.slice(0, 7)}-01`).gt("a_favor", 0).order("id").range(d, h).returns<Pago[]>()),
     leerTodo<Liga>((d, h) => supabase.from("factura_ordenes").select("factura_id, ordenes_compra(sucursal_id)").order("factura_id").range(d, h).returns<Liga[]>()),
     supabase.from("proveedores").select("id, razon_social, nombre_comercial").order("razon_social").returns<{ id: string; razon_social: string; nombre_comercial: string | null }[]>(),
     supabase.from("sucursales").select("id, nombre").order("nombre").returns<{ id: string; nombre: string }[]>(),
@@ -86,7 +98,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   // La razón social que paga es obligatoria: la elegida o, sin elegir, la principal.
   const razones=await leerRazonesSociales(supabase);
   const activas = razones.filter((e) => e.activa);
-  const empresa = activas.some((e) => e.rfc === empresaParam) ? empresaParam : (activas.find((e) => e.principal) ?? activas[0])?.rfc ?? "";
+  const elegida = activas.some((e) => e.rfc === empresaParam) ? empresaParam : "";
+  const empresa = elegida || ((activas.find((e) => e.principal) ?? activas[0])?.rfc ?? "");
   const deEmpresa = (rfc: string | null | undefined) => (rfc ?? "").toUpperCase() === empresa;
   // Sin el filtro de razón social, para que las tarjetas de razón social muestren todas las opciones.
   const sinFiltroRazon = facturas.filter((f) => Number(f.saldo) > 0
@@ -112,12 +125,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const aplicadas = aplicacionesMes.filter((a) => (!proveedor || a.pagos.proveedor_id === proveedor)
     && (!sucursal || deSucursalId(a.factura_id, a.facturas?.sucursal_id ?? null, sucursal))
     && deEmpresa(a.facturas?.rfc_receptor));
-  const pagado = pagadoDelMes(aplicadas.map((a) => ({ pago_id: a.pago_id, fecha: a.pagos.fecha, monto: Number(a.monto), anulado: !!a.pagos.anulado_en })), hoy);
+  const pagado = pagadoDelMes([...aplicadas.map((a) => ({ pago_id: a.pago_id, fecha: a.pagos.fecha, monto: Number(a.monto), anulado: !!a.pagos.anulado_en })),
+    ...aFavorDelFiltro(pagos, { proveedor, empresa, sucursal })], hoy);
   const porRazon = (fs: Factura[]) => subtotalesPorRazon(fs.map((f) => ({ monto: Number(f.saldo), rfc: f.rfc_receptor, empresa: empresas.get(f.rfc_receptor) })));
-  const idsDelFiltro = new Set(aplicadas.map((a) => a.pago_id));
-  const pagosVisibles = proveedor || sucursal || empresa ? pagos.filter((p) => idsDelFiltro.has(p.id)) : pagos;
   const nombre = (f: Factura) => nombreFactura(f);
-  const proveedorDe = (f: { proveedores: { razon_social: string; nombre_comercial: string | null } | null }) => f.proveedores?.nombre_comercial ?? f.proveedores?.razon_social ?? "";
+  const proveedorDe = (f: Factura) => f.proveedores?.nombre_comercial ?? f.proveedores?.razon_social ?? "";
   const porDia: Record<string, FacturaDelDia[]> = {};
   for (const f of visibles) {
     const d = fechaDePago(f);
@@ -150,11 +162,15 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const atrasadas = porRevisar.filter((m) => m.tipo === "atrasada").length, enFeriado = porRevisar.length - atrasadas;
   const tarjetas = (fs: Factura[]) => agruparPorProveedor(fs.map((f) => ({ ...fila(f), proveedorId: f.proveedor_id, proveedor: proveedorDe(f), fechaPago: fechaDePago(f) })),
     { clave: (f) => f.proveedorId, nombre: (f) => f.proveedor, monto: (f) => f.saldo, fecha: (f) => f.fechaPago });
-  const enlacePestana = (p: string) => `?${new URLSearchParams({ empresa, pestana: p, ...(proveedor ? { proveedor } : {}), ...(sucursal ? { sucursal } : {}) })}`;
+  const enlacePestana = (p: string) => `?${new URLSearchParams({ ...(elegida ? { empresa: elegida } : {}), pestana: p, ...(proveedor ? { proveedor } : {}), ...(sucursal ? { sucursal } : {}) })}`;
 
   return (
     <>
-      <EncabezadoPagina titulo="Pagos" descripcion="Lo que hay que pagar a proveedores, por razón social." acciones={<MenuMas edita={edita} query={new URLSearchParams(Object.entries({ empresa, proveedor, sucursal }).filter(([, v]) => v) as [string, string][]).toString()} />} />
+      <EncabezadoPagina titulo="Pagos" descripcion="Lo que hay que pagar a proveedores, por razón social." acciones={<>
+        {/* Solo la que eligió la persona: con la predeterminada parecería que faltan los pagos de las demás. */}
+        <Link className="boton boton-secundario" href={enlaceRealizados({ empresa: elegida })}>Pagos realizados</Link>
+        <MenuMas edita={edita} query={new URLSearchParams(Object.entries({ empresa: elegida, proveedor, sucursal }).filter(([, v]) => v) as [string, string][]).toString()} />
+      </>} />
       <Aviso ok={ok} error={error ?? ((desde || hasta) && !rangoValido ? "El rango de fechas no es válido." : undefined)} />
       <SelectorRazon razones={activas.map((e) => ({ rfc: e.rfc, razon_social: e.razon_social, cuenta: textoCuenta(e) }))} actual={empresa} saldos={saldos} query={{ pestana, proveedor, sucursal }} />
       <div className="indicadores-marco"><section className="indicadores" aria-label="Resumen de pagos">
@@ -170,10 +186,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           <span className="indicador-etiqueta">Próximos 30 días</span><strong className="indicador-valor">{pesos(r.treinta)}</strong>
           <span className="indicador-detalle">sin contar lo vencido</span>
         </a>
-        <a className="indicador indicador-enlazado" href={enlacePestana("pagado")}>
+        <Link className="indicador indicador-enlazado" href={enlaceRealizados({ ...delMes, empresa })}>
           <span className="indicador-etiqueta">Pagado este mes</span><strong className="indicador-valor">{pesos(pagado.monto)}</strong>
-          <span className="indicador-detalle">{pagado.pagos} {pagado.pagos === 1 ? "pago" : "pagos"}</span>
-        </a>
+          <span className="indicador-detalle">{`${pagado.pagos} ${pagado.pagos === 1 ? "pago" : "pagos"}`}</span>
+          {sucursal && <span className="indicador-detalle">La lista muestra los pagos completos de todas las sucursales.</span>}
+        </Link>
       </section></div>
       {porRevisar.length > 0 && <p className="aviso aviso-error" role="status">
         {[atrasadas ? `${atrasadas} ${atrasadas === 1 ? "factura programada en una fecha que ya pasó" : "facturas programadas en fechas que ya pasaron"} sin registrar el pago` : "",
@@ -187,7 +204,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           </Link>))}
       </nav>
       <form className="barra-filtros pagos-filtros" role="search">
-        <input type="hidden" name="empresa" value={empresa} />
+        {elegida && <input type="hidden" name="empresa" value={elegida} />}
         <input type="hidden" name="pestana" value={pestana} />
         {rango&&<><input type="hidden" name="desde" value={rango.desde}/><input type="hidden" name="hasta" value={rango.hasta}/></>}
         <div className="barra-filtros">
@@ -214,20 +231,6 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
             ? tarjetas(porPestana[pestana]).map((g) => <TarjetaProveedor key={g.clave} grupo={g} empresa={empresa} hoy={hoy} edita={edita} />)
             : <EstadoVacio icono="ok" titulo="Nada por pagar aquí" descripcion="No hay facturas en esta pestaña con estos filtros." />)
         : null}
-      {pestana === "pagado" && <section className="seccion">
-        {!pagosVisibles.length && <p className="vacio">Aún no hay pagos este mes.</p>}
-        <ul className="pagos-renglones">
-          {pagosVisibles.map((p) => (
-            <li key={p.id} className="pagos-renglon pagos-renglon-pago" data-alerta={p.anulado_en ? "si" : undefined}>
-              <span className="pagos-renglon-folio">{proveedorDe(p)}</span>
-              <span className="pagos-renglon-fechas">{fechaTexto(p.fecha)}{p.referencia && <> · ref. {p.referencia}</>}</span>
-              <span className="pagos-renglon-estados"><span className="insignia">{NOMBRE_FORMA_PAGO[p.forma]}</span>{p.anulado_en && <span className="insignia" data-tono="peligro">Anulado</span>}</span>
-              <strong className="pagos-renglon-monto"><Link href={`/compras/pagos/${p.id}`}>{pesos(p.monto)}</Link></strong>
-              <span className="pagos-renglon-accion" />
-            </li>
-          ))}
-        </ul>
-      </section>}
       {pestana === "calendario" && <>
       {(avisosFijos.vencidosSinFactura > 0 || avisosFijos.serviciosSinComprobar > 0) && <p className="aviso aviso-error">
         <Link href="/compras/pagos/compromisos">{[avisosFijos.vencidosSinFactura ? `${avisosFijos.vencidosSinFactura} pagos fijos vencidos sin factura` : "", avisosFijos.serviciosSinComprobar ? `${avisosFijos.serviciosSinComprobar} servicios sin comprobar` : ""].filter(Boolean).join(" · ")}</Link></p>}
