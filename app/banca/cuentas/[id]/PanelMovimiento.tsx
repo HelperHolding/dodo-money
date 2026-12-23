@@ -92,7 +92,8 @@ function Hecho({ datos, edita, cuentaId, volver, antesDeCerrar }: Props & { dato
     </dl>
     {edita && <details><summary>Deshacer</summary><form {...form} className="formulario">
       <input type="hidden" name="id" value={c.id} /><input type="hidden" name="cuenta" value={cuentaId} /><input type="hidden" name="volver" value={volver} />
-      <p>{c.factura_creada_id ? "Se anula el pago y se cancela el gasto. Si ya se convirtió a CFDI, la factura se conserva por pagar." : c.pago_creado_id ? "Se anula el pago y la factura recupera su saldo." : "Solo se separa; no se borra ningún documento."}</p>
+      <p>{c.factura_creada_id ? "Se anula el pago y se cancela el gasto. Si ya se convirtió a CFDI, la factura se conserva por pagar." : c.tipo === "anticipo" ? "Se anula el pago y se quita su saldo a favor." : c.pago_creado_id ? "Se anula el pago y la factura recupera su saldo." : "Solo se separa; no se borra ningún documento."}
+        {datos.liberadas === null ? " No se pudo confirmar si su saldo a favor se aplicó a alguna factura; si se aplicó, también se quita." : datos.liberadas.length > 0 && ` También quita el saldo aplicado a: ${datos.liberadas.join(", ")}.`}</p>
       <label className="campo">Motivo<input name="motivo" required minLength={5} maxLength={1000} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
       {error && <p role="alert" className="aviso aviso-error">{error}</p>}
       <BotonEnviar className="boton boton-alerta" pendiente="Deshaciendo…">Deshacer</BotonEnviar>
@@ -112,7 +113,7 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
   const [propuesta] = useState<Categoria | "">(s && !s.documentos.length ? (s.tipo === "comision_bancaria" ? "comision_bancaria" : categoriaDeConcepto(s.concepto)) : "");
   const [elegida, setElegida] = useState(propuesta);
   const suc = sucursalesPara(datos.sucursales, datos.admiteOficina);
-  const [v, setV] = useState({ proveedor: datos.proveedorSugerido ?? "", banco: datos.proveedorBanco ?? "", sucursal: suc.inicial, cuenta_pl: "", concepto: "", iva: "", concepto_flujo: s?.concepto ?? "otros_operacion" });
+  const [v, setV] = useState({ proveedor: datos.proveedorSugerido ?? "", banco: datos.proveedorBanco ?? "", sucursal: suc.inicial, cuenta_pl: "", concepto: "", iva: "", concepto_flujo: s?.concepto ?? "otros_operacion", motivo_anticipo: "", orden: "" });
   /** Null mientras nadie la escriba: se muestra la sugerida, que solo vale para la categoría propuesta. */
   const [notaEscrita, setNota] = useState<string | null>(null);
   const [montos, setMontos] = useState<Record<string, string>>({}), [conf, setConf] = useState(SIN_CONFIRMACIONES);
@@ -131,6 +132,9 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
   const proveedor = def?.crea && proveedores.some((x) => x.id === v[campoProveedor]) ? v[campoProveedor] : "";
   const facturas = cat === "pago_factura" ? datos.facturas.filter((f) => f.proveedor_id === proveedor) : [], elegidas = facturas.filter((f) => f.id in montos);
   const aplicado = elegidas.reduce((t, f) => t + (aCentavos(montos[f.id]) ?? 0), 0);
+  // Solo con las facturas elegidas liquidadas puede quedar la diferencia a favor.
+  const sobra = cat === "pago_factura" && elegidas.length > 0 && elegidas.every((f) => aCentavos(montos[f.id]) === centavos(f.saldo)) ? Math.max(0, total - aplicado) : 0;
+  const ordenes = datos.ordenes?.filter((o) => o.proveedor_id === proveedor) ?? [], orden = ordenes.some((o) => o.id === v.orden) ? v.orden : "";
   const marcarFactura = (f: { id: string; saldo: number }, si: boolean) => {
     const resto = Math.min(centavos(f.saldo), total - aplicado), { [f.id]: _, ...otros } = montos;
     setMontos(si ? { ...otros, [f.id]: resto > 0 ? (resto / 100).toFixed(2) : "" } : otros);
@@ -139,6 +143,11 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
   const huella = huellaDe({ categoria: cat, proveedor, movimientos: movs.map((m) => m.id), aplicaciones: elegidas.map((f) => [f.id, aCentavos(montos[f.id])] as const) });
   const vigentes = seguirConfirmaciones(conf, huella, estado);
   if (vigentes !== conf) setConf(vigentes);
+  // La confirmación vale solo para el proveedor, las facturas, los montos y el total con que se marcó.
+  const claveFavor = JSON.stringify([huella, sobra]);
+  const [favorDe, setFavorDe] = useState<string | null>(null);
+  if (favorDe !== null && favorDe !== claveFavor) setFavorDe(null);
+  const aFavor = sobra > 0 && favorDe === claveFavor ? sobra : 0;
   const pideOtroPago = vigentes.pedidas.includes("otro_pago");
   const parecidos = def?.crea || (!def && neto(movs) < 0) ? pagosParecidos(datos.candidatos, total, movs[0].fecha) : [];
 
@@ -179,7 +188,7 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
       {campoNota(marcados.length > 0 && diferencia !== 0)}
     </> : <>
       <label className="campo">Categoría<select name="categoria" required value={cat} onChange={(e) => setElegida(e.target.value as Categoria | "")}><option value="">Elige…</option>{defs.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}</select></label>
-      {def?.crea && <><label className="campo">{esComision ? "Proveedor del banco" : "Proveedor"}<select name="proveedor" required value={proveedor} onChange={pon(campoProveedor)}><option value="">Elige…</option>{proveedores.map((x) => <option key={x.id} value={x.id}>{x.nombre}{!x.activo && " (inactivo)"}</option>)}</select></label>
+      {def?.crea && <><label className="campo">{esComision ? "Proveedor del banco" : "Proveedor"}<select name="proveedor" required value={proveedor} onChange={(e) => setV({ ...v, [campoProveedor]: e.target.value, orden: "" })}><option value="">Elige…</option>{proveedores.map((x) => <option key={x.id} value={x.id}>{x.nombre}{!x.activo && " (inactivo)"}</option>)}</select></label>
         <div className={styles.ayuda}><small>¿No aparece? <Link href="/compras/proveedores/nuevo" target="_blank">Agrégalo en otra pestaña</Link> y luego toca «Actualizar lista»: lo que ya escribiste se conserva.</small>
           <button type="button" className="boton boton-secundario boton-compacto" disabled={actualizando} onClick={() => actualizar(() => router.refresh())}>{actualizando ? "Actualizando…" : "Actualizar lista"}</button></div></>}
       {cat === "pago_factura" && <>
@@ -187,7 +196,13 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
         <ul className={styles.opciones}>{facturas.map((f) => <li key={f.id}><label><input type="checkbox" checked={f.id in montos} onChange={(e) => marcarFactura(f, e.target.checked)} /><span>{nombreFactura(f)}<small> · vence {fechaTexto(f.vence_el)} · saldo {pesos(f.saldo)}</small></span></label>
           <Link href={`/compras/facturas/${f.id}`} target="_blank" className={styles.detalle} aria-label={`Ver ${nombreFactura(f)} en otra pestaña`}>Ver factura</Link>
           {f.id in montos && <input aria-label={`Monto para ${nombreFactura(f)}`} name={`aplicar_${f.id}`} inputMode="decimal" required value={montos[f.id]} onChange={(e) => setMontos({ ...montos, [f.id]: e.target.value })} />}</li>)}</ul>
-        <p className={styles.previa}>{`Aplicado ${dinero(aplicado)} de ${dinero(total)}`}{aplicado !== total && ` · ${aplicado < total ? "faltan" : "sobran"} ${dinero(Math.abs(total - aplicado))}`}</p></>}
+        <p className={styles.previa}>{`Aplicado ${dinero(aplicado)} de ${dinero(total)}`}{aFavor > 0 ? ` · ${dinero(aFavor)} a favor` : aplicado !== total && ` · ${aplicado < total ? "faltan" : "sobran"} ${dinero(Math.abs(total - aplicado))}`}</p>
+        {sobra > 0 && <label className="casilla"><input type="checkbox" name="dejar_a_favor" value="si" checked={aFavor > 0} onChange={(e) => setFavorDe(e.target.checked ? claveFavor : null)} />Dejar {dinero(sobra)} a favor</label>}
+        {aFavor > 0 && <input type="hidden" name="a_favor" value={(aFavor / 100).toFixed(2)} />}</>}
+      {cat === "anticipo" && <>
+        <label className="campo">Motivo del anticipo<input name="motivo_anticipo" required minLength={5} maxLength={500} value={v.motivo_anticipo} onChange={pon("motivo_anticipo")} /></label>
+        {datos.ordenes === null ? <p className="aviso aviso-info">No se pudieron cargar las órdenes de compra. La orden es opcional: puedes guardar sin ella.</p>
+          : <label className="campo">Orden de compra (opcional)<select name="orden" value={orden} onChange={pon("orden")}><option value="">Sin orden</option>{ordenes.map((o) => <option key={o.id} value={o.id}>{o.folio}</option>)}</select></label>}</>}
       {cat === "gasto" && <>
         <label className="campo">Cuenta del P&amp;L<select name="cuenta_pl" required value={v.cuenta_pl} onChange={pon("cuenta_pl")}><option value="">Elige…</option>{[...CUENTAS_GASTO, ...CUENTAS_MEMO].map((c) => <option key={c} value={c}>{NOMBRE_CUENTA[c]}</option>)}</select></label>
         <label className="campo">Concepto<input name="concepto" required minLength={3} maxLength={300} value={v.concepto} onChange={pon("concepto")} /></label>
@@ -198,7 +213,7 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
       {parecidos.map((c) => <p key={c.clave} className="aviso aviso-info">{`Ya hay un pago de ${pesos(c.monto)} a ${c.texto} del ${fechaTexto(c.fecha!)}. `}<button type="button" className="boton boton-secundario boton-compacto" onClick={() => { setMarcados([c.clave]); setBuscar(""); setJuntos(movs.length === datos.movimientos.length); cambiarModo("emparejar"); }}>Emparejar con ese pago</button></p>)}
       {campoNota(!!def?.notaObligatoria || pideOtroPago, pideOtroPago ? 5 : undefined)}
       <p className={styles.previa}>{!cat ? "Elige una categoría para ver qué se registrará." : iva === null || (iva > 0 && iva >= total) ? "Revisa el IVA: escribe un importe menor que el cargo, por ejemplo 16.00."
-        : frasePrevia({ categoria: cat, total: total / 100, iva: iva / 100, cuenta: v.cuenta_pl || null, concepto: cat === "otro" ? v.concepto_flujo : null })}</p>
+        : frasePrevia({ categoria: cat, total: total / 100, iva: iva / 100, cuenta: v.cuenta_pl || null, concepto: cat === "otro" ? v.concepto_flujo : null, aFavor: aFavor / 100 })}</p>
     </>}
     {aviso && <p role="alert" className="aviso aviso-error">{aviso}</p>}
     {modo === "categorizar" && vigentes.pedidas.map((k) => <label key={k} className="casilla"><input type="checkbox" name={k} value="si" checked={vigentes.marcadas.includes(k)}

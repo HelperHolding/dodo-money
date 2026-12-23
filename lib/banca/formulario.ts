@@ -46,6 +46,16 @@ export function armarSolicitud(fd: FormData): Solicitud {
     if (!aplicaciones.length) throw new ErrorDeCaptura("Elige al menos una factura.");
     if (aplicaciones.some((a) => !(a.monto > 0))) throw new ErrorDeCaptura("Revisa el monto de cada factura.");
     datos.aplicaciones = aplicaciones;
+    if (txt(fd, "dejar_a_favor") === "si") {
+      const favor = aCentavos(txt(fd, "a_favor"));
+      if (!favor) throw new ErrorDeCaptura("Vuelve a revisar lo que queda a favor.");
+      datos.a_favor = favor / 100;
+    }
+  } else if (c.clave === "anticipo") {
+    const motivo = txt(fd, "motivo_anticipo"), orden = txt(fd, "orden");
+    if (motivo.length < 5 || motivo.length > 500) throw new ErrorDeCaptura("Escribe el motivo del anticipo (5 a 500 caracteres).");
+    datos.motivo_anticipo = motivo;
+    if (UUID.test(orden)) datos.orden = orden;
   } else {
     datos.sucursal = txt(fd, "sucursal");
     if (c.clave === "gasto") {

@@ -22,7 +22,7 @@ export function movimientosDe<M extends { id: string }>({ movimientos, elegido, 
   // Un depósito con sus comisiones se empareja completo; al categorizar, cada movimiento va por su lado.
   if (sugerencia?.documentos.length) return { movimientos: modo === "emparejar" ? [...movimientos] : uno, puedeJuntar: false };
   // La base liga cada pago o gasto a un solo movimiento; la comisión admite además su IVA.
-  if (modo === "categorizar" && (categoria === "pago_factura" || categoria === "gasto" || (categoria === "comision_bancaria" && !sugerencia?.movimientoIva))) return { movimientos: uno, puedeJuntar: false };
+  if (modo === "categorizar" && (categoria === "pago_factura" || categoria === "anticipo" || categoria === "gasto" || (categoria === "comision_bancaria" && !sugerencia?.movimientoIva))) return { movimientos: uno, puedeJuntar: false };
   return { movimientos: juntos ? [...movimientos] : uno, puedeJuntar: true };
 }
 

@@ -138,3 +138,18 @@ test('panel: si falla la lectura de cualquier tabla se avisa, no se abre incompl
  const hecho={banca_movimientos:[mov(1)],banca_conciliacion_movimientos:[{activa:true,movimiento_id:id(1),conciliacion_id:id(50),banca_movimientos:mov(1)}]};
  await assert.rejects(panel(hecho,id(1),{fallaEn:'banca_conciliaciones'}),/No se pudo consultar lo registrado/);
 });
+test('panel: las órdenes para un anticipo son las confirmadas o cerradas de la razón social, la más reciente primero',async()=>{
+ const oc=(n,x={})=>({id:id(n),folio:`OC-${n}`,proveedor_id:id(700),rfc_receptor:CTA.rfc,estado:'confirmada',creado_en:`2026-12-${n}`,...x});
+ const ordenes_compra=[oc(11),oc(13,{estado:'cerrada'}),oc(14,{estado:'borrador'}),oc(15,{rfc_receptor:'BBB010101BB1'}),oc(12)];
+ const p=await panel(base([mov(1)],{ordenes_compra}));assert.deepEqual(p.ordenes.map(o=>o.folio),['OC-13','OC-12','OC-11']);
+ const sin=await panel(base([mov(1)],{ordenes_compra}),id(1),{fallaEn:'ordenes_compra'});assert.deepEqual([sin.tipo,sin.ordenes],['libre',null]);
+});
+test('panel: lo registrado dice de qué facturas se liberaría saldo; si no se pudo leer, null',async()=>{
+ const m=mov(1),ap=(n,folio,x={})=>({id:id(n),pago_id:id(60),monto:'5',quitada_en:null,factura:{id:id(n),serie:'F-',folio,uuid:null},...x});
+ const tablas=pago_creado_id=>({banca_movimientos:[m],banca_conciliacion_movimientos:[{activa:true,movimiento_id:m.id,conciliacion_id:id(50),banca_movimientos:m}],banca_conciliaciones:[{id:id(50),tipo:'anticipo',pago_creado_id,banca_conciliacion_documentos:[]}],
+  saldo_aplicaciones:[ap(1,'22'),ap(2,'22'),ap(3,'23',{quitada_en:'2026-12-16'}),ap(4,'24',{pago_id:id(61)}),ap(5,'25')]});
+ assert.deepEqual((await panel(tablas(id(60)))).liberadas,['F-22','F-25']);
+ assert.deepEqual((await panel(tablas(null))).liberadas,[]);
+ const log=console.error;console.error=()=>{};
+ try{const p=await panel(tablas(id(60)),id(1),{fallaEn:'saldo_aplicaciones'});assert.deepEqual([p.tipo,p.liberadas],['hecho',null]);}finally{console.error=log}
+});
