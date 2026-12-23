@@ -14,6 +14,11 @@
 .tituloFuente :is(h2, h3) { font-size: 1.2rem; flex: 1; min-width: 0; margin: 0 0 .5rem; overflow-wrap: anywhere; }
 .saldo { color: var(--tinta); font-size: 1.5rem; letter-spacing: -.02em; }
 .subtitulo { font-size: 1.1rem; margin: 1.5rem 0 0; }
+.desglose { display: grid; gap: .35rem; margin: .8rem 0 0; font-size: .9rem; }
+.desglose div { display: flex; justify-content: space-between; gap: 1rem; }
+.desglose dt { color: var(--tinta-2); }
+.desglose dd { margin: 0; font-variant-numeric: tabular-nums; }
+.aclaracion { color: var(--tinta-2); font-size: .9rem; line-height: 1.6; margin: 0; }
 .fuente > span { color: var(--tinta-2); font-size: .8rem; }
 .panel h2 { margin: 0 0 .6rem; font-size: 1.2rem; }
 .nota { border-top: 1px solid var(--linea); padding-top: 1rem; margin-bottom: 0; }
