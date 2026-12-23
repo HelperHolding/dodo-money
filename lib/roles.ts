@@ -93,12 +93,13 @@ const ayuda = (rol: Rol): GrupoMenu[] => area("Ayuda", "alerta", "General", [
 export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean } = {}): Menu {
   const verAperturas = puedeVerAperturasCompleto(rol) || esAperturas(rol) || opciones.responsableApertura === true;
   const aperturas = area("Aperturas", "ubicacion", "Proyectos", verAperturas ? [{ href: "/aperturas", texto: "Aperturas" }] : []);
-  // El puesto aperturas solo ve Aperturas.
-  if (esAperturas(rol)) return { inicio: { href: "/aperturas", texto: "Aperturas" }, grupos: aperturas };
+  const misTareas = area("Tareas", "ok", "General", [{ href: "/tareas", texto: "Mis tareas" }]);
+  // El puesto aperturas solo ve Aperturas y las tareas que le asignen.
+  if (esAperturas(rol)) return { inicio: { href: "/aperturas", texto: "Aperturas" }, grupos: [...misTareas, ...aperturas] };
   const correos = area("Correos", "bandeja", "Marca", puedeVerCorreos(rol)
     ? [{ href: "/correos", texto: "Campañas" }, ...(puedeEditarCorreos(rol) ? [{ href: "/correos/contactos", texto: "Contactos" }] : [])] : []);
-  // Marketing solo usa Correos.
-  if (esMarketing(rol)) return { inicio: { href: "/correos", texto: "Campañas" }, grupos: [...ayuda(rol), ...correos] };
+  // Marketing usa Correos y las tareas que le asignen.
+  if (esMarketing(rol)) return { inicio: { href: "/correos", texto: "Campañas" }, grupos: [...misTareas, ...ayuda(rol), ...correos] };
   const corporativo = esCorporativo(rol);
   const inicio: Enlace = corporativo ? { href: "/corporativo", texto: "Vista general" } : { href: "/", texto: "Inicio" };
   const compras = puedeVerCompras(rol), finanzas = puedeVerFinanzas(rol);
@@ -174,6 +175,8 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
       { href: "/compras/razones-sociales", texto: "Razones sociales" },
     ] : []),
     ...aperturas,
+    // Los demás llegan a su proyecto desde la tarea.
+    ...area("Proyectos internos", "lista", "Proyectos", rol === "admin" || corporativo ? [{ href: "/proyectos", texto: "Proyectos internos" }] : []),
     ...area("Cumplimiento", "calendario", "Proyectos", compras ? [{ href: "/cumplimiento", texto: "Calendario de cumplimiento" }] : []),
     ...area("Usuarios y sucursales", "info", "Proyectos", rol === "admin" ? [{ href: "/administracion/usuarios", texto: "Usuarios y sucursales" }] : []),
     ...correos,
@@ -185,7 +188,7 @@ export function menuLateral(rol: Rol, opciones: { responsableApertura?: boolean 
 /** Barra inferior en celular: los 3 destinos que cada puesto usa más (el 4º botón abre el menú completo). */
 export function accesosRapidos(rol: Rol): Enlace[] {
   if (rol === "marketing") return [{ href: "/correos", texto: "Campañas" }, { href: "/correos/contactos", texto: "Contactos" }, { href: "/correos/nueva", texto: "Nueva" }];
-  if (rol === "aperturas") return [{ href: "/aperturas", texto: "Aperturas" }];
+  if (rol === "aperturas") return [{ href: "/aperturas", texto: "Aperturas" }, { href: "/tareas", texto: "Tareas" }];
   const inicio: Enlace = puedeVerVistaGeneral(rol) ? { href: "/corporativo", texto: "General" } : { href: "/", texto: "Inicio" };
   if (rol === "admin") return [inicio, { href: "/ventas", texto: "Ventas" }, { href: "/compras/documentos", texto: "Compras" }];
   if (rol === "corporativo") return [inicio, { href: "/ventas", texto: "Ventas" }, { href: "/finanzas", texto: "Finanzas" }];

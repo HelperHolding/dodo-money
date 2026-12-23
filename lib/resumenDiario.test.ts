@@ -17,7 +17,8 @@ test("reparte por fecha límite, por inicio y por visitas; ignora lo listo y lo 
       item({ nombre: "vieja", fin: "2026-12-01" }), item({ nombre: "reciente", inicio: "2026-12-20" }), item({ nombre: "lista", fin: "2026-12-01", estado: "completado" }), item({ nombre: "a medias", inicio: "2026-12-01", fin: "2027-01-05" }),
       item({ nombre: "con hora", inicio: "2026-12-22", fin: "2026-12-24", hora_inicio: "09:00", hora_fin: "10:00" })],
     visitas: [visita(3), visita(4), visita(1)],
-    tareas: [{ numero: 7, titulo: "tarea hoy", estado: "por_hacer", vence: HOY, sucursal: null }, { numero: 8, titulo: "tarea vencida", estado: "en_curso", vence: "2026-12-10", sucursal: "Centro" }] }), datos().proyectos, HOY);
+    tareas: [{ numero: 7, titulo: "tarea hoy", estado: "por_hacer", vence: HOY, sucursal: null, proyecto: "RH" }, { numero: 8, titulo: "tarea vencida", estado: "en_curso", vence: "2026-12-10", sucursal: "Centro" }] }), datos().proyectos, HOY);
+  assert.equal(r.hoy.at(-1)?.detalle, "DODO-7 · Por hacer · Proyecto RH");
   assert.deepEqual(r.hoy.map((l) => l.titulo), ["con hora", "Visita de obra", "vence hoy", "empieza hoy", "tarea hoy"]);
   assert.deepEqual(r.proximos.map((l) => l.titulo), ["Visita de obra", "en viernes"]);
   assert.deepEqual(r.vencidas.map((l) => l.titulo), ["reciente", "tarea vencida", "vieja"]);

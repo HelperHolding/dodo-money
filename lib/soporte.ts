@@ -40,7 +40,7 @@ export const SECCIONES: readonly { prefijo: string; nombre: string }[] = [
   { prefijo: "/", nombre: "Inicio" }, { prefijo: "/arqueo", nombre: "Arqueo" }, { prefijo: "/movimientos", nombre: "Movimientos" },
   { prefijo: "/caja-chica", nombre: "Gastos (caja chica)" }, { prefijo: "/cierre", nombre: "Cierre del día" }, { prefijo: "/checklists", nombre: "Checklists" },
   { prefijo: "/turnos", nombre: "Turnos" }, { prefijo: "/recepciones", nombre: "Recepciones" }, { prefijo: "/recolecciones", nombre: "Recolecciones" },
-  { prefijo: "/tareas", nombre: "Tareas" }, { prefijo: "/ventas", nombre: "Ventas" }, { prefijo: "/compras", nombre: "Compras" },
+  { prefijo: "/tareas", nombre: "Tareas" }, { prefijo: "/proyectos", nombre: "Tareas" }, { prefijo: "/ventas", nombre: "Ventas" }, { prefijo: "/compras", nombre: "Compras" },
   { prefijo: "/orden-compra", nombre: "Compras" }, { prefijo: "/inventario", nombre: "Inventario" }, { prefijo: "/activos", nombre: "Mantenimiento y activos" },
   { prefijo: "/finanzas", nombre: "Finanzas" }, { prefijo: "/banca", nombre: "Banca" }, { prefijo: "/efectivo", nombre: "Efectivo" },
   { prefijo: "/catalogos", nombre: "Catálogos" }, { prefijo: "/aperturas", nombre: "Aperturas" }, { prefijo: "/cumplimiento", nombre: "Cumplimiento" },

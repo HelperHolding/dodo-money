@@ -2019,6 +2019,37 @@ body { background: var(--papel-2); }
 .tarea-datos { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; margin: 0; color: var(--neutro-texto); font-size: 0.9rem; }
 .tarea-documento { margin: 0; font-size: 0.9rem; }
 
+/* Proyectos internos (HD-30) */
+.proyecto-nombre { font-size: 1.25rem; line-height: 1.2; overflow-wrap: anywhere; }
+.proyecto-resumen { display: grid; gap: 1rem; }
+.proyecto-resumen h2 { font-size: 1rem; margin: 0 0 0.35rem; }
+.proyecto-ligadas, .proyecto-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.proyecto-lista li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--linea); }
+.proyecto-lista li > div { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.proyecto-lista li[data-vencida] { border-left: 4px solid var(--alerta-texto); padding-left: 0.75rem; }
+.proyecto-lista li[data-hecha] a { text-decoration: line-through; color: var(--tinta-2); }
+.proyecto-mes { display: flex; align-items: center; gap: 0.6rem; }
+.proyecto-mes h2 { margin: 0; font-size: 1.1rem; min-width: 11rem; text-align: center; }
+.proyecto-calendario { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--linea); border-radius: var(--r-md); overflow: hidden; }
+.proyecto-dia-nombre { padding: 6px 8px; font-size: 0.75rem; font-weight: 700; color: var(--tinta-2); border-bottom: 1px solid var(--linea); }
+.proyecto-dia { min-height: 92px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border-right: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+.proyecto-dia:nth-child(7n) { border-right: 0; }
+.proyecto-dia[data-fuera] { opacity: 0.5; }
+.proyecto-dia time { font-size: 0.8rem; font-weight: 600; color: var(--tinta-2); }
+.proyecto-dia[data-hoy] time { color: var(--accion-oscuro); font-weight: 800; }
+.proyecto-dia-largo { display: none; }
+.proyecto-evento { display: block; padding: 3px 6px; border-radius: 6px; font-size: 0.78rem; line-height: 1.25; background: var(--info-fondo); color: var(--info); overflow-wrap: anywhere; text-decoration: none; }
+.proyecto-evento[data-vencida] { background: var(--alerta-fondo); color: var(--alerta-texto); }
+.proyecto-evento[data-estado="hecho"] { background: var(--cuadra-fondo); color: var(--cuadra-texto); text-decoration: line-through; }
+.proyecto-evento[data-tipo="apertura"] { background: var(--accion-suave); color: var(--accion-oscuro); font-weight: 700; }
+@media (max-width: 760px) {
+  .proyecto-calendario { display: block; }
+  .proyecto-dia-nombre, .proyecto-dia[data-vacio], .proyecto-dia[data-fuera], .proyecto-dia-corto { display: none; }
+  .proyecto-dia { min-height: 0; border-right: 0; padding: 10px; }
+  .proyecto-dia-largo { display: inline; }
+  .proyecto-evento { font-size: 0.95rem; padding: 10px; }
+}
+
 .acciones-tarea { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
 .hilo-tarea { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
 .hilo-tarea li { padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--neutro-fondo); }

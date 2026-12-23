@@ -80,8 +80,8 @@ test("menú lateral: cada puesto ve solo sus áreas", () => {
   assert.deepEqual(grupos("operacion"), ["Inicio", "Tareas", "Ayuda", "Operación diaria", "Conocimiento"]);
   assert.deepEqual(grupos("encargado"), ["Inicio", "Tareas", "Ayuda", "Operación diaria", "Conocimiento"]);
   assert.deepEqual(grupos("gerente"), ["Inicio", "Tareas", "Ayuda", "Ventas", "Menú Dodo", "Operación diaria", "Efectivo", "Conocimiento"]);
-  assert.deepEqual(grupos("admin"), ["Inicio", "Tareas", "Ayuda", "Ventas", "Menú Dodo", "Operación diaria", "Efectivo", "Compras", "Inventario", "Mantenimiento", "P&L", "Banca", "CAPEX", "Nómina", "Catálogos", "Aperturas", "Cumplimiento", "Usuarios y sucursales", "Correos", "Conocimiento"]);
-  assert.deepEqual(grupos("corporativo"), ["Vista general", "Tareas", "Ayuda", "Ventas", "Menú Dodo", "Operación diaria", "Efectivo", "Compras", "Inventario", "Mantenimiento", "P&L", "Banca", "CAPEX", "Nómina", "Catálogos", "Aperturas", "Cumplimiento", "Correos", "Conocimiento"]);
+  assert.deepEqual(grupos("admin"), ["Inicio", "Tareas", "Ayuda", "Ventas", "Menú Dodo", "Operación diaria", "Efectivo", "Compras", "Inventario", "Mantenimiento", "P&L", "Banca", "CAPEX", "Nómina", "Catálogos", "Aperturas", "Proyectos internos", "Cumplimiento", "Usuarios y sucursales", "Correos", "Conocimiento"]);
+  assert.deepEqual(grupos("corporativo"), ["Vista general", "Tareas", "Ayuda", "Ventas", "Menú Dodo", "Operación diaria", "Efectivo", "Compras", "Inventario", "Mantenimiento", "P&L", "Banca", "CAPEX", "Nómina", "Catálogos", "Aperturas", "Proyectos internos", "Cumplimiento", "Correos", "Conocimiento"]);
   assert.deepEqual(grupo("corporativo", "Inventario"), ["/inventario", "/inventario/conteos", "/inventario/comparativas", "/inventario/costos", "/inventario/uniformes"]);
   assert.deepEqual(grupo("operacion", "Tareas"), ["/tareas"]);
   assert.deepEqual(grupo("encargado", "Tareas"), ["/tareas", "/tareas/tablero"]);
@@ -98,10 +98,10 @@ const FOTO: Record<R, string[]> = {
   operacion: ["/","/arqueo","/caja-chica","/checklists","/cierre","/conocimiento","/movimientos","/soporte","/soporte/nuevo","/tareas"],
   encargado: ["/","/arqueo","/caja-chica","/checklists","/cierre","/conocimiento","/movimientos","/recepciones","/soporte","/soporte/nuevo","/tareas","/tareas/tablero","/turnos"],
   gerente: ["/","/arqueo","/asistente","/caja-chica","/checklists","/cierre","/conocimiento","/menu","/menu/diferencias","/movimientos","/recepciones","/recolecciones","/soporte","/soporte/nuevo","/tareas","/tareas/tablero","/turnos","/ventas","/ventas/conciliacion","/ventas/delivery"],
-  admin: ["/","/activos","/administracion/usuarios","/aperturas","/arqueo","/asistente","/banca","/caja-chica","/catalogos","/checklists","/cierre","/compras","/compras/articulos","/compras/cargar","/compras/documentos","/compras/pagos","/compras/pagos/compromisos","/compras/pagos/reservas","/compras/razones-sociales","/compras/recepciones","/conocimiento","/corporativo","/correos","/correos/contactos","/cumplimiento","/efectivo","/finanzas","/finanzas/asignacion","/finanzas/capex","/finanzas/catalogo","/finanzas/flujo","/finanzas/inventarios","/finanzas/mermas","/finanzas/nomina","/finanzas/parametros","/finanzas/personal","/finanzas/retenciones","/finanzas/transito","/inventario","/inventario/comparativas","/inventario/conteos","/inventario/costos","/inventario/uniformes","/menu","/menu/cargar","/menu/combos","/menu/diferencias","/movimientos","/recolecciones","/soporte","/soporte/ajustes","/soporte/nuevo","/tareas","/tareas/tablero","/turnos","/ventas","/ventas/bi","/ventas/cierre-semanal","/ventas/conciliacion","/ventas/costos","/ventas/delivery","/ventas/dodois","/ventas/importar"],
-  corporativo: ["/","/activos","/aperturas","/arqueo","/asistente","/banca","/caja-chica","/catalogos","/checklists","/cierre","/compras","/compras/articulos","/compras/documentos","/compras/pagos","/compras/pagos/compromisos","/compras/pagos/reservas","/compras/razones-sociales","/compras/recepciones","/conocimiento","/corporativo","/correos","/cumplimiento","/efectivo","/finanzas","/finanzas/asignacion","/finanzas/capex","/finanzas/catalogo","/finanzas/flujo","/finanzas/inventarios","/finanzas/mermas","/finanzas/nomina","/finanzas/parametros","/finanzas/personal","/finanzas/retenciones","/finanzas/transito","/inventario","/inventario/comparativas","/inventario/conteos","/inventario/costos","/inventario/uniformes","/menu","/menu/combos","/menu/diferencias","/movimientos","/recolecciones","/soporte","/soporte/nuevo","/tareas","/tareas/tablero","/turnos","/ventas","/ventas/bi","/ventas/cierre-semanal","/ventas/conciliacion","/ventas/costos","/ventas/delivery"],
-  marketing: ["/correos","/correos/contactos","/soporte","/soporte/nuevo"],
-  aperturas: ["/aperturas"],
+  admin: ["/","/activos","/administracion/usuarios","/aperturas","/arqueo","/asistente","/banca","/caja-chica","/catalogos","/checklists","/cierre","/compras","/compras/articulos","/compras/cargar","/compras/documentos","/compras/pagos","/compras/pagos/compromisos","/compras/pagos/reservas","/compras/razones-sociales","/compras/recepciones","/conocimiento","/corporativo","/correos","/correos/contactos","/cumplimiento","/efectivo","/finanzas","/finanzas/asignacion","/finanzas/capex","/finanzas/catalogo","/finanzas/flujo","/finanzas/inventarios","/finanzas/mermas","/finanzas/nomina","/finanzas/parametros","/finanzas/personal","/finanzas/retenciones","/finanzas/transito","/inventario","/inventario/comparativas","/inventario/conteos","/inventario/costos","/inventario/uniformes","/menu","/menu/cargar","/menu/combos","/menu/diferencias","/movimientos","/proyectos","/recolecciones","/soporte","/soporte/ajustes","/soporte/nuevo","/tareas","/tareas/tablero","/turnos","/ventas","/ventas/bi","/ventas/cierre-semanal","/ventas/conciliacion","/ventas/costos","/ventas/delivery","/ventas/dodois","/ventas/importar"],
+  corporativo: ["/","/activos","/aperturas","/arqueo","/asistente","/banca","/caja-chica","/catalogos","/checklists","/cierre","/compras","/compras/articulos","/compras/documentos","/compras/pagos","/compras/pagos/compromisos","/compras/pagos/reservas","/compras/razones-sociales","/compras/recepciones","/conocimiento","/corporativo","/correos","/cumplimiento","/efectivo","/finanzas","/finanzas/asignacion","/finanzas/capex","/finanzas/catalogo","/finanzas/flujo","/finanzas/inventarios","/finanzas/mermas","/finanzas/nomina","/finanzas/parametros","/finanzas/personal","/finanzas/retenciones","/finanzas/transito","/inventario","/inventario/comparativas","/inventario/conteos","/inventario/costos","/inventario/uniformes","/menu","/menu/combos","/menu/diferencias","/movimientos","/proyectos","/recolecciones","/soporte","/soporte/nuevo","/tareas","/tareas/tablero","/turnos","/ventas","/ventas/bi","/ventas/cierre-semanal","/ventas/conciliacion","/ventas/costos","/ventas/delivery"],
+  marketing: ["/correos","/correos/contactos","/soporte","/soporte/nuevo","/tareas"],
+  aperturas: ["/aperturas","/tareas"],
 };
 test("menú por áreas: cada puesto ve exactamente las mismas páginas que antes", () => {
   for (const rol of Object.keys(FOTO) as R[]) {
@@ -269,19 +269,19 @@ test("marketing: solo Ayuda y Correos; corporativo consulta", () => {
   for (const rol of ["gerente", "encargado", "operacion"] as const) assert.equal(puedeVerCorreos(rol), false);
   const menu = menuLateral("marketing");
   assert.deepEqual(menu.inicio, { href: "/correos", texto: "Campañas" });
-  assert.deepEqual(menu.grupos.map((g) => g.titulo), ["Ayuda", "Correos"]);
+  assert.deepEqual(menu.grupos.map((g) => g.titulo), ["Tareas", "Ayuda", "Correos"]);
   assert.deepEqual(menuLateral("admin").grupos.find((g) => g.titulo === "Correos")?.enlaces.map((e) => e.href), ["/correos", "/correos/contactos"]);
   assert.deepEqual(menuLateral("corporativo").grupos.find((g) => g.titulo === "Correos")?.enlaces.map((e) => e.href), ["/correos"]);
   assert.deepEqual(accesosRapidos("marketing").map((e) => e.href), ["/correos", "/correos/contactos", "/correos/nueva"]);
   for (const rol of ["gerente", "operacion"] as const) assert.equal(menuLateral(rol).grupos.some((g) => g.titulo === "Correos"), false);
 });
 
-test("aperturas: el puesto solo ve Aperturas y un responsable de otro puesto gana el enlace", () => {
+test("aperturas: el puesto solo ve Aperturas y sus tareas, y un responsable de otro puesto gana el enlace", () => {
   assert.equal(NOMBRE_ROL.aperturas, "Aperturas");
   const menu = menuLateral("aperturas");
   assert.deepEqual(menu.inicio, { href: "/aperturas", texto: "Aperturas" });
-  assert.deepEqual(menu.grupos.map((g) => g.titulo), ["Aperturas"]);
-  assert.deepEqual(accesosRapidos("aperturas").map((a) => a.href), ["/aperturas"]);
+  assert.deepEqual(menu.grupos.map((g) => g.titulo), ["Tareas", "Aperturas"]);
+  assert.deepEqual(accesosRapidos("aperturas").map((a) => a.href), ["/aperturas", "/tareas"]);
   assert.equal(puedeVerAperturasCompleto("aperturas"), false);
   assert.equal(puedeVerAperturasCompleto("admin"), true);
   assert.equal(puedeVerAperturasCompleto("corporativo"), true);

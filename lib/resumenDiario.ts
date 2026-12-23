@@ -16,7 +16,7 @@ export type ItemResumen = {
   id: string; proyecto_id: string; clave: string; nombre: string; tipo: ItemApertura["tipo"]; estado: string; inicio: string | null; fin: string | null;
   hora_inicio: string | null; hora_fin: string | null; limite: string | null; responsable?: string | null;
 };
-export type TareaResumen = { numero: number; titulo: string; estado: EstadoTarea; vence: string; sucursal: string | null };
+export type TareaResumen = { numero: number; titulo: string; estado: EstadoTarea; vence: string; sucursal: string | null; proyecto?: string | null };
 export type PersonaResumen = {
   id: string | null; nombre: string; para: string | null; externo: boolean; gerente: boolean;
   proyectos: string[]; items: ItemResumen[]; visitas: Visita[]; tareas: TareaResumen[];
@@ -43,7 +43,7 @@ const lineaItem = (i: ItemResumen, sucursal: string, fecha: string, conFecha: bo
 });
 const lineaTarea = (t: TareaResumen, conFecha: boolean): Linea => ({
   titulo: t.titulo, ruta: `/tareas/${t.numero}`, sucursal: t.sucursal ?? SIN_SUCURSAL, fecha: t.vence, hora: "",
-  detalle: [claveTarea(Number(t.numero)), ESTADOS_TAREA[t.estado as EstadoTarea] ?? t.estado, conFecha ? fechaTexto(t.vence) : null].filter(Boolean).join(" · "),
+  detalle: [claveTarea(Number(t.numero)), ESTADOS_TAREA[t.estado as EstadoTarea] ?? t.estado, t.proyecto ? `Proyecto ${t.proyecto}` : null, conFecha ? fechaTexto(t.vence) : null].filter(Boolean).join(" · "),
 });
 
 /** Reparte lo de una persona en hoy, próximos 2 días y vencidas. La fecha que cuenta es la límite; empezar o tener hora ese día también cuenta. */

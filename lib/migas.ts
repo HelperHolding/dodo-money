@@ -16,6 +16,8 @@ const PAGINAS: readonly { patron: string; texto: string; sinRegresar?: boolean }
   { patron: "/conocimiento/preguntas/:id", texto: "Pregunta" },
   { patron: "/activos/nuevo", texto: "Agregar activo" },
   { patron: "/activos/:id", texto: "Ficha de activo" },
+  { patron: "/proyectos/nuevo", texto: "Nuevo proyecto" },
+  { patron: "/proyectos/:id", texto: "Proyecto interno" },
   { patron: "/aperturas/:id", texto: "Proyecto de apertura" },
   { patron: "/aperturas/:id/items/:id", texto: "Seguimiento" },
   { patron: "/compras/proveedores/nuevo", texto: "Nuevo proveedor" },

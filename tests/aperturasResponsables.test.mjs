@@ -476,6 +476,10 @@ test('security definer: toda función que lee apertura_* exige acceso o no se pu
   ve_carpeta_apertura_responsable:'función de acceso',ve_foto_apertura_responsable:'función de acceso',
   nombres_aperturas_visibles:'filtra por ve_proyecto_apertura',bitacora_apertura:'filtra por ve_item_apertura',
   calendario_ics_datos:'revocada a authenticated; solo service_role con el token secreto del responsable (20261130120000_aperturas_visitas.sql)',
+  tareas_visibles:'filtra por puede_ver_tarea; de la apertura solo da nombre y fecha a quien tiene la tarea (20261223200000_proyectos_internos.sql)',
+  hilo_tarea:'filtra por puede_ver_tarea; solo el nombre de la apertura',
+  validar_proyecto_tarea:'revocada a authenticated; exige admin para cambiar',
+  proyectos_internos_visibles:'admin y corporativo, o quien lleva el proyecto o tiene una tarea en él; solo nombre y fechas de la apertura',
   resumen_diario_datos:'revocada a authenticated; solo service_role: correo de las 7:30 y vista previa tras validar admin (20261223180000_resumen_diario.sql)',
  };
  const guardas=/public\.(edita_compras|ve_compras|edita_finanzas|ve_finanzas|mi_responsable_id)\(\)|mi_rol\(\)::text,''\)<>'admin'/;
