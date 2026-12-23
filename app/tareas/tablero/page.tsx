@@ -30,7 +30,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
   return <>
     <EncabezadoPagina titulo="Tablero de tareas" info="Todo el backlog que puedes ver. Arrastra una tarjeta o usa «Mover a»; regresar y cancelar se hacen desde el detalle."
       acciones={<>
-        {perfil.rol === "admin" && <Link className="boton boton-secundario" href="/tareas/reglas">Reglas automáticas</Link>}
+        {perfil.rol === "admin" && <><Link className="boton boton-secundario" href="/tareas/reglas">Reglas automáticas</Link><Link className="boton boton-secundario" href="/tareas/resumen">Resumen por correo</Link></>}
         {puedeCrearTareas(perfil.rol) && <Link className="boton" href="/tareas/nueva">Nueva tarea</Link>}
       </>} />
     <Aviso ok={p.ok} error={p.error} />
