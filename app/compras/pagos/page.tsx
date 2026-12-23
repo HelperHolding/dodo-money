@@ -156,7 +156,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
     sucursal: [...(sucursalesDe.get(f.id) ?? new Set([f.sucursal_id ?? "oficina"]))].map((s) => s === "oficina" ? "Oficina" : nombreSucursal.get(s) ?? s).join(", "),
     documentos: [...comprobantesDe(f).map((c, i, t) => ({ href: publica(c.href), texto: t.length > 1 ? `Comprobante ${i + 1}` : "Comprobante" })),
       { href: `${BASE}/compras/facturas/${f.id}/pdf`, texto: "PDF" }, ...(f.xml_ruta ? [{ href: `${BASE}/compras/facturas/${f.id}/archivo?tipo=xml`, texto: "XML" }] : [])],
-    revisarProgramacion: motivoReprogramar(f, hoy)?.texto });
+    // Ya pagada (lista de complementos): no hay nada que reprogramar.
+    revisarProgramacion: Number(f.saldo) > 0 ? motivoReprogramar(f, hoy)?.texto : undefined });
   // Programadas en una fecha que ya pasó sin pagarse o en feriado bancario (con los filtros de arriba).
   const porRevisar = visibles.map((f) => motivoReprogramar(f, hoy)).filter((m) => m !== null);
   const atrasadas = porRevisar.filter((m) => m.tipo === "atrasada").length, enFeriado = porRevisar.length - atrasadas;

@@ -124,10 +124,19 @@ test("complemento de pago 2.0: fecha del pago, monto y documentos que cubre", ()
     uuid: "CCCCCCCC-DDDD-EEEE-FFFF-000000000000", fecha: "2026-10-01", rfc_emisor: "LBA010203AB1", nombre_emisor: "LACTEOS DEL BAJIO",
     rfc_receptor: "DPM010203XY9", monto: 1500,
     documentos: [
-      { uuid: "6F2D9A2B-1C3E-4F5A-8B7C-9D0E1F2A3B4C", monto_pagado: 1000, parcialidad: 1 },
-      { uuid: "11111111-2222-3333-4444-555555555555", monto_pagado: 500, parcialidad: 2 },
+      { uuid: "6F2D9A2B-1C3E-4F5A-8B7C-9D0E1F2A3B4C", monto_pagado: 1000, parcialidad: 1, saldo_insoluto: 80, fecha_pago: "2026-10-01", forma_pago: "03" },
+      { uuid: "11111111-2222-3333-4444-555555555555", monto_pagado: 500, parcialidad: 2, saldo_insoluto: null, fecha_pago: "2026-10-01", forma_pago: "03" },
     ],
   });
+});
+
+test("complemento con varios pagos: cada factura lleva la fecha y la forma de su pago", () => {
+  const otro = '<pago20:Pago FechaPago="2026-10-15T12:00:00" FormaDePagoP="02" MonedaP="MXN" Monto="80.00"><pago20:DoctoRelacionado IdDocumento="6f2d9a2b-1c3e-4f5a-8b7c-9d0e1f2a3b4c" NumParcialidad="2" ImpPagado="80.00" ImpSaldoInsoluto="0"/></pago20:Pago>';
+  const r = leerComplementoPago(COMPLEMENTO.replace("</pago20:Pagos>", otro + "</pago20:Pagos>"));
+  assert.ok("complemento" in r);
+  assert.equal(r.complemento.monto, 1580);
+  assert.deepEqual(r.complemento.documentos.map((d) => [d.monto_pagado, d.fecha_pago, d.forma_pago, d.saldo_insoluto]),
+    [[1000, "2026-10-01", "03", 80], [500, "2026-10-01", "03", null], [80, "2026-10-15", "02", 0]]);
 });
 
 test("complemento: rechaza facturas normales y complementos sin documentos", () => {

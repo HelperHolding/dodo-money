@@ -39,6 +39,8 @@ import {
 import { SaldoEnFactura } from "../../saldos/AplicarSaldo";
 import { AplicacionesSaldo } from "../../saldos/AplicacionesSaldo";
 import { leerAplicaciones, leerSaldos } from "../../saldos/datos";
+import { estadoComplemento, revisarComplementos, type Amparo } from "@/lib/compras/complementos";
+import { ComplementosFactura } from "../ComplementosFactura";
 
 type Factura = {
   id: string; uuid: string | null; uuid_manual:string|null; origen: "cfdi" | "manual"; sustituido_por: string | null; serie: string | null; folio: string | null; tipo: "ingreso" | "egreso"; fecha_emision: string;
@@ -65,12 +67,16 @@ export default async function DetalleFactura({ params, searchParams }: { params:
     .eq("id", id).maybeSingle<Factura>();
   if (!f) notFound();
 
-  const [{ data: pagosFactura }, saldos, deSaldo] = await Promise.all([
+  const [{ data: pagosFactura }, saldos, deSaldo, leidos] = await Promise.all([
     supabase.from("pago_aplicaciones")
       .select("id, monto, pagos!inner(id, fecha, anulado_en,creado_en,motivo_anulacion,creador:perfiles!creado_por(nombre),anulador:perfiles!anulado_por(nombre))").eq("factura_id", id).order("id")
       .returns<{ id: number; monto: number; pagos: { id: string; fecha: string; anulado_en: string | null;creado_en:string;motivo_anulacion:string|null;creador:{nombre:string}|null;anulador:{nombre:string}|null } }[]>(),
     leerSaldos(supabase, { proveedor: f.proveedor_id, rfc: f.rfc_receptor }),
     leerAplicaciones(supabase, { factura: id }),
+    f.uuid
+      ? supabase.from("complemento_facturas").select("id, monto_pagado, parcialidad, saldo_insoluto, fecha_pago, forma_pago, complemento:complementos_pago!inner(id, uuid, fecha, xml_ruta, pdf_ruta)")
+        .eq("factura_uuid", f.uuid).order("id").returns<Amparo[]>()
+      : Promise.resolve({ data: [] as Amparo[], error: null }),
   ]);
   const [{ data: conceptos }, { data: ligas }, { data: candidatas }, { data: sucursales }, { data: relacionadas }, { data: sinCfdi }, { data: sustituye }] = await Promise.all([
     supabase.from("factura_conceptos").select("id, descripcion, cantidad, unidad, valor_unitario, importe, cuenta_pl").eq("factura_id", id).order("id").returns<Concepto[]>(),
@@ -118,6 +124,14 @@ export default async function DetalleFactura({ params, searchParams }: { params:
   const {data:razon}=await supabase.from("razones_sociales").select("razon_social").eq("rfc",f.rfc_receptor).maybeSingle<{razon_social:string}>();
   const firmar = async (ruta: string | null) => (ruta ? (await supabase.storage.from("facturas").createSignedUrl(ruta, 3600)).data?.signedUrl ?? null : null);
   const [urlXml, urlPdf] = await Promise.all([firmar(f.xml_ruta), firmar(f.pdf_ruta)]);
+  // Complementos de pago (HD-28): los importes vienen en la moneda de la factura; solo en pesos se comparan con los pagos.
+  if (leidos.error) console.error("Complementos de pago", leidos.error);
+  const amparos = leidos.error ? null : await Promise.all((leidos.data ?? []).map(async (a) => ({ ...a, monto_pagado: Number(a.monto_pagado), saldo_insoluto: a.saldo_insoluto === null ? null : Number(a.saldo_insoluto),
+    urlXml: await firmar(a.complemento.xml_ruta), urlPdf: await firmar(a.complemento.pdf_ruta) })));
+  const llevaComplemento = f.tipo === "ingreso" && f.metodo_pago === "PPD" && !!f.uuid && f.estado !== "cancelada";
+  const estadoRep = estadoComplemento(Number(f.pagado), (amparos ?? []).map((a) => f.moneda === "MXN" ? a : { ...a, monto_pagado: a.monto_pagado * (Number(f.tipo_cambio) || 1) }));
+  const vigentes = [...(pagosFactura ?? []).filter((a) => !a.pagos.anulado_en).map((a) => ({ fecha: a.pagos.fecha, monto: Number(a.monto) })), ...(deSaldo ?? []).filter((a) => !a.quitada_en).map((a) => ({ fecha: a.fecha, monto: a.monto }))];
+  const revisionRep = amparos?.length && f.moneda === "MXN" && f.estado !== "cancelada" && deSaldo ? revisarComplementos({ amparos, pagos: vigentes, pagado: Number(f.pagado), saldo: Number(f.saldo) }) : { avisos: [], porRegistrar: null };
   // Compromiso fijo al que ya está ligada (si hay): en lugar de "Hacer compromiso", el enlace a ese compromiso.
   const { data: compromisoLigado } = await supabase.from("compromiso_fechas").select("compromiso_id").eq("factura_id", id).maybeSingle<{ compromiso_id: string }>();
   // CFDI anteriores de esta misma factura (sustituciones confirmadas), con sus archivos originales.
@@ -260,6 +274,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       </div>
       {/* Enlace normal: al recargar, las pestañas abren en Pagos. */}
       {aFavor > 0 && <p className="aviso aviso-info"><a href={`/compras/facturas/${f.id}?pestana=pagos`}>{`Hay ${pesos(aFavor)} a favor con este proveedor · ver en Pagos`}</a></p>}
+      {llevaComplemento && amparos && estadoRep.tipo === "falta" && <p className="aviso aviso-info"><a href={`/compras/facturas/${f.id}?pestana=pagos#complementos`}>{`Falta el complemento de pago por ${pesos(estadoRep.falta)} · subirlo en Pagos`}</a></p>}
       {(!deSaldo || (debeAun && !saldos)) && <p className="aviso aviso-error" role="alert">No se pudo consultar el saldo a favor; revisa la pestaña Pagos y recarga la página.</p>}
       <Aviso ok={ok} error={error} liga={liga} /><TareasDelDocumento supabase={supabase} tipo="factura" id={id} rol={perfil.rol} hoy={hoyCalendarioMX()} />
       {anteriores.length > 0 && <section className="seccion" aria-labelledby="t-cfdi-anteriores"><h2 id="t-cfdi-anteriores">CFDI anteriores</h2>
@@ -323,7 +338,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
           {f.tipo === "ingreso" && Number(f.pagado) > 0 && <><dt>Pagado</dt><dd>{pesos(f.pagado)}</dd></>}
           {f.pago_programado_el && <><dt>Pago programado</dt><dd>{fechaTexto(f.pago_programado_el)} · {f.pago_programado_forma?NOMBRE_FORMA_PAGO[f.pago_programado_forma]:"Forma por definir"}</dd></>}
           {f.recepcion_programada_el && <><dt>Recepción programada</dt><dd>{fechaTexto(f.recepcion_programada_el)}</dd></>}
-          {f.falta_complemento && <><dt>Aviso</dt><dd>Falta el complemento de pago del proveedor (factura PPD).</dd></>}
+          {llevaComplemento && amparos && <><dt>Complemento de pago</dt><dd>{estadoRep.tipo === "recibido" ? "Recibido" : estadoRep.tipo === "falta" ? `Falta por ${pesos(estadoRep.falta)}` : "Todavía sin pagos"}</dd></>}
           <dt>Emisor</dt><dd>{f.nombre_emisor} · {f.rfc_emisor} · {f.regimen_emisor} {nombreRegimen(f.regimen_emisor)}</dd>
           {regimenDistinto && <><dt>Aviso</dt><dd>El régimen del XML ({f.regimen_emisor}) no es el de la cartera ({f.proveedores!.regimen_fiscal}).</dd></>}
           {f.revisada && <><dt>Revisada</dt><dd>{f.revision_nota}</dd></>}
@@ -357,7 +372,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       </section>
 
 </>},
-        {id:"pagos", titulo:`Pagos (${(pagosFactura?.length ?? 0) + (deSaldo?.length ?? 0)})`, contenido:<section className="seccion"><h2>Pagos aplicados</h2>{!(pagosFactura ?? []).length && deSaldo?.length === 0 && <p className="vacio">Todavía no hay pagos registrados.</p>}        {(pagosFactura ?? []).length > 0 && (
+        {id:"pagos", titulo:`Pagos (${(pagosFactura?.length ?? 0) + (deSaldo?.length ?? 0)})`, contenido:<><section className="seccion"><h2>Pagos aplicados</h2>{!(pagosFactura ?? []).length && deSaldo?.length === 0 && <p className="vacio">Todavía no hay pagos registrados.</p>}        {(pagosFactura ?? []).length > 0 && (
           <dl className="tarjeta-datos">
             {(pagosFactura ?? []).map((a) => (
               <Fragment key={a.id}><dt><Link href={`/compras/pagos/${a.pagos.id}`}>{fechaTexto(a.pagos.fecha)}</Link></dt><dd>{pesos(a.monto)}{a.pagos.anulado_en ? " · anulado" : ""}</dd></Fragment>
@@ -369,7 +384,9 @@ export default async function DetalleFactura({ params, searchParams }: { params:
         {edita && f.tipo === "ingreso" && Number(f.saldo) > 0 && (f.estado === "por_pagar" || f.estado === "parcial") && (
           <div className="acciones"><Link className="boton" href={`/compras/pagos/nuevo?proveedor=${f.proveedor_id}&factura=${f.id}`}>Registrar pago</Link></div>
         )}
-</section>},
+</section>
+        {(llevaComplemento || (amparos ?? []).length > 0) && <ComplementosFactura factura={f} amparos={amparos} estado={estadoRep} revision={revisionRep} edita={edita} puedeSubir={edita && llevaComplemento} />}
+        </>},
         {id:"recepcion", titulo:"Órdenes y recepción", contenido:<>{f.tipo === "ingreso" && <RecepcionesDodo supabase={supabase} facturaId={f.id} subtotal={Number(f.subtotal) - Number(f.descuento)} />}      {f.tipo === "ingreso" && (
         <section className="seccion" aria-labelledby="t-cotejo">
           <h2 id="t-cotejo">Órdenes y recepción</h2>
