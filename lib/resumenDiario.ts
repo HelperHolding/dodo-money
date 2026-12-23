@@ -31,12 +31,15 @@ const TOPE_BLOQUEADAS = 15;
 const masDias = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const cuantas = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
 
+/** Las actividades creadas a mano llevan un UUID completo; en el correo basta el primer tramo (MAN-8da91d90). */
+const claveCorta = (c: string) => c.replace(/^(MAN-[0-9a-f]{8})(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i, "$1");
+
 type Linea = { titulo: string; detalle: string; ruta: string | null; sucursal: string; fecha: string; hora: string };
 type Bloque = { titulo: string; nota?: string; lineas: Linea[]; ligas?: { texto: string; ruta: string }[] };
 
 const lineaItem = (i: ItemResumen, sucursal: string, fecha: string, conFecha: boolean): Linea => ({
   titulo: i.nombre, ruta: `/aperturas/${i.proyecto_id}/items/${i.id}`, sucursal, fecha, hora: i.hora_inicio ?? "",
-  detalle: [i.clave, i.hora_inicio && i.hora_fin ? `${i.hora_inicio}–${i.hora_fin}` : null, ESTADOS_ITEM[i.estado] ?? i.estado, conFecha ? fechaTexto(fecha) : null].filter(Boolean).join(" · "),
+  detalle: [claveCorta(i.clave), i.hora_inicio && i.hora_fin ? `${i.hora_inicio}–${i.hora_fin}` : null, ESTADOS_ITEM[i.estado] ?? i.estado, conFecha ? fechaTexto(fecha) : null].filter(Boolean).join(" · "),
 });
 const lineaTarea = (t: TareaResumen, conFecha: boolean): Linea => ({
   titulo: t.titulo, ruta: `/tareas/${t.numero}`, sucursal: t.sucursal ?? SIN_SUCURSAL, fecha: t.vence, hora: "",

@@ -44,6 +44,12 @@ test("agrupa por sucursal con «Oficina / Extra» al final y escapa el texto", (
   assert.match(c.html, /dodopizza\/tareas\/1"/);
 });
 
+test("el código MAN con UUID sale corto; los demás, completos", () => {
+  const items = [item({ clave: "MAN-8da91d90-df4d-405d-bb75-60d8da91cef0", fin: HOY }), item({ clave: "PRE26-HQ-090", fin: HOY }), item({ clave: "MAN-12", fin: HOY })];
+  const c = armarResumenDiario(datos(), persona({ items }), HOY, BASE)!;
+  for (const t of [c.html, c.texto]) { assert.match(t, /MAN-8da91d90 ·/); assert.doesNotMatch(t, /df4d-405d/); assert.match(t, /PRE26-HQ-090 ·/); assert.match(t, /MAN-12 ·/); }
+});
+
 test("externo: sin ningún enlace ni «Mi cuenta»", () => {
   const items = Array.from({ length: 12 }, () => item({ fin: "2026-12-01" }));
   const c = armarResumenDiario(datos(), persona({ externo: true, items }), HOY, BASE)!;
