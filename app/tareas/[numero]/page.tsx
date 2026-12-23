@@ -6,11 +6,11 @@ import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaMX, fechaTexto, hora } from "@/lib/formato";
 import {
-  ESTADOS, PRIORIDADES, REPITE, abierta, administra, clave, numeroDeClave, pideComentario, puedeAbrirDocumento, siguientes, textoCambio,
+  ESTADOS, PRIORIDADES, SIN_SUCURSAL, REPITE, abierta, administra, clave, numeroDeClave, pideComentario, puedeAbrirDocumento, siguientes, textoCambio,
   type EstadoTarea, type Prioridad, type Quien, type Repite,
 } from "@/lib/tareas";
 import { actualizarTarea, comentarTarea, moverTarea } from "../acciones";
-import { leerHilo, leerPersonas, leerTareas } from "../datos";
+import { leerHilo, leerPersonas, leerSucursales, leerTareas } from "../datos";
 
 const BOTON: Record<EstadoTarea, string> = { por_hacer: "Reabrir tarea", en_curso: "Empezar", en_revision: "Mandar a revisión", hecho: "Aprobar", cancelada: "Cancelar tarea" };
 
@@ -25,8 +25,10 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
   if (!t) notFound();
   const quien: Quien = { id: perfil.id, rol: perfil.rol, sucursal_id: perfil.sucursal_id };
   const edita = abierta(t.estado) && administra(t, quien) && perfil.rol !== "corporativo";
-  let hilo, personas;
-  try { [hilo, personas] = await Promise.all([leerHilo(supabase, numero), edita ? leerPersonas(supabase, t.sucursal_id) : Promise.resolve([])]); }
+  // El admin puede cambiar la sucursal: elige entre todas las personas y la base valida que correspondan.
+  const cambiaSucursal = edita && perfil.rol === "admin";
+  let hilo, personas, sucursales;
+  try { [hilo, personas, sucursales] = await Promise.all([leerHilo(supabase, numero), edita ? leerPersonas(supabase, cambiaSucursal ? null : t.sucursal_id) : Promise.resolve([]), cambiaSucursal ? leerSucursales(supabase) : Promise.resolve([])]); }
   catch { return <p className="aviso aviso-error">No se pudo consultar el seguimiento de la tarea. Vuelve a intentar en un momento.</p>; }
   const todos = siguientes(t, quien);
   // Cancelar va aparte, al final: junto a «Mover» se confundía con el cuadro de comentarios (HD-34).
@@ -35,7 +37,7 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
   // Si el asignado actual ya no es elegible (baja), igual se muestra para poder reasignar.
   const opciones = personas.some((p) => p.id === t.asignado_a) ? personas : [{ id: t.asignado_a, nombre: `${t.asignado} (actual)`, rol: "" }, ...personas];
   return <>
-    <EncabezadoPagina titulo={<>{clave(t.numero)} · {t.titulo}</>} descripcion={<>{ESTADOS[t.estado]} · {PRIORIDADES[t.prioridad]} · {t.sucursal ?? "Oficina"}</>} />
+    <EncabezadoPagina titulo={<>{clave(t.numero)} · {t.titulo}</>} descripcion={<>{ESTADOS[t.estado]} · {PRIORIDADES[t.prioridad]} · {t.sucursal ?? SIN_SUCURSAL}</>} />
     <Link href="/tareas">Volver a mis tareas</Link>
     <Aviso {...avisos} />
     <section className="seccion">
@@ -68,6 +70,9 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
         <div className="campo"><label htmlFor="descripcion">Descripción</label><textarea id="descripcion" name="descripcion" rows={3} maxLength={4000} defaultValue={t.descripcion ?? ""} /></div>
         <div className="rejilla">
           <div className="campo"><label htmlFor="asignado_a">Asignada a</label><select id="asignado_a" name="asignado_a" defaultValue={t.asignado_a}>{opciones.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></div>
+          {cambiaSucursal && <div className="campo"><label htmlFor="sucursal_id">Sucursal</label>
+            <select id="sucursal_id" name="sucursal_id" defaultValue={t.sucursal_id ?? ""} aria-describedby="sucursal-ayuda"><option value="">{SIN_SUCURSAL}</option>{sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
+            <small id="sucursal-ayuda">Las tareas de una sucursal solo se asignan a su gente o a un administrador.</small></div>}
           <div className="campo"><label htmlFor="prioridad">Prioridad</label><select id="prioridad" name="prioridad" defaultValue={t.prioridad}>{(Object.keys(PRIORIDADES) as Prioridad[]).map((k) => <option key={k} value={k}>{PRIORIDADES[k]}</option>)}</select></div>
           <div className="campo"><label htmlFor="vence">Vence</label><input id="vence" name="vence" type="date" defaultValue={t.vence ?? ""} /></div>
           {t.origen === "manual" && <div className="campo"><label htmlFor="repite">Se repite</label>

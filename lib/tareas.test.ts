@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  administra, agrupar, clave, filtrar, grupoVence, leerFiltros, leerNuevaTarea, meTocaCerrar, moduloDe, numeroDeClave,
+  administra, agrupar, clave, contarPorSucursal, deSucursal, filtrar, grupoVence, leerFiltros, leerNuevaTarea, meTocaCerrar, moduloDe, numeroDeClave,
   avisoMovida, ordenPendientes, pideComentario, puedeAbrirDocumento, puedeCrearTareas, puedeLigar, resumenGeneracion, siguientes, textoCambio, vencida, veTablero,
   type Quien, type Tarea,
 } from "./tareas.ts";
@@ -60,6 +60,16 @@ test("reabrir: solo una cancelada y solo quien la administra", () => {
   assert.deepEqual(siguientes(c, q("op", "operacion")), []);
   assert.deepEqual(siguientes(c, q("c", "corporativo", null)), []);
   assert.equal(pideComentario("cancelada", "por_hacer"), false);
+});
+
+test("sucursal: cuenta por sucursal con las que están en cero, filtra y anota el cambio", () => {
+  const ts = [tarea({ sucursal_id: "s1" }), tarea({ sucursal_id: "s1" }), tarea({ sucursal_id: null, sucursal: null })];
+  assert.deepEqual(contarPorSucursal(ts, [{ id: "s2", nombre: "Oblatos" }, { id: "s1", nombre: "Zapopan-1" }]),
+    [{ clave: "s2", nombre: "Oblatos", n: 0 }, { clave: "s1", nombre: "Zapopan-1", n: 2 }, { clave: "oficina", nombre: "Oficina / Extra", n: 1 }]);
+  assert.deepEqual(contarPorSucursal(ts, []).map((x) => x.nombre), ["Zapopan-1", "Oficina / Extra"]);
+  assert.deepEqual(["", "s1", "oficina", "s2"].map((c) => ts.filter((t) => deSucursal(t, c)).length), [3, 2, 1, 0]);
+  const e = { tipo: "cambio" as const, autor: "Julio", texto: null, campo: "sucursal_id", antes: null, despues: "Zapopan-3 Belenes", fecha: "" };
+  assert.equal(textoCambio(e), "la cambió de Oficina / Extra a Zapopan-3 Belenes");
 });
 
 test("pideComentario: regresar y cancelar exigen texto", () => {

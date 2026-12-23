@@ -4,7 +4,7 @@ import { Aviso } from "@/components/Aviso";
 import { BotonEnviar } from "@/components/BotonEnviar";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
 import { obtenerPerfil } from "@/lib/contexto";
-import { DOCUMENTOS, PRIORIDADES, REPITE, puedeCrearTareas, type Prioridad, type Repite, type TipoDocumento } from "@/lib/tareas";
+import { DOCUMENTOS, PRIORIDADES, REPITE, SIN_SUCURSAL, puedeCrearTareas, type Prioridad, type Repite, type TipoDocumento } from "@/lib/tareas";
 import { crearTarea } from "../acciones";
 import { leerDocumento, leerPersonas, type Persona } from "../datos";
 
@@ -30,7 +30,7 @@ export default async function NuevaTarea({ searchParams }: { searchParams: Promi
     {admin && !doc && <form className="barra-filtros" method="get" aria-label="Sucursal de la tarea">
       <label htmlFor="sucursal">Sucursal</label>
       <select id="sucursal" name="sucursal" defaultValue={p.sucursal ?? "oficina"}>
-        <option value="oficina">Oficina</option>{sucursales?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+        <option value="oficina">{SIN_SUCURSAL}</option>{sucursales?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
       </select>
       <button className="boton boton-secundario" type="submit">Elegir</button>
     </form>}

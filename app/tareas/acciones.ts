@@ -54,7 +54,7 @@ export async function actualizarTarea(fd: FormData) {
   if ("error" in r) return volver(ruta, "error", r.error);
   const { titulo, descripcion, prioridad, vence, asignado_a, repite } = r.datos;
   const { error } = await supabase.rpc("actualizar_tarea", {
-    p_numero: numero, p_revision: Number(texto(fd, "revision")), p_datos: { titulo, descripcion, prioridad, vence, asignado_a, repite },
+    p_numero: numero, p_revision: Number(texto(fd, "revision")), p_datos: { titulo, descripcion, prioridad, vence, asignado_a, repite, ...(fd.has("sucursal_id") ? { sucursal_id: r.datos.sucursal_id } : {}) },
   });
   if (error) return volver(ruta, "error", mensajeDe(error));
   listo(ruta, "Cambios guardados.");
