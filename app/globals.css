@@ -2327,6 +2327,8 @@ body { background: var(--papel-2); }
 .pagos-renglon[data-alerta] { box-shadow: inset 3px 0 0 var(--alerta); }
 .pagos-renglon-folio { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pagos-renglon-fechas { color: var(--tinta-2); min-width: 0; }
+/* Pagos realizados: una referencia larga sin espacios se parte en vez de ensanchar la pantalla. */
+.pagos-renglon-pago .pagos-renglon-fechas { overflow-wrap: anywhere; }
 .pagos-renglon-estados { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .pagos-renglon-estados .insignia { font-size: 0.72rem; padding: 1px 7px; }
 .pagos-renglon-monto { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
