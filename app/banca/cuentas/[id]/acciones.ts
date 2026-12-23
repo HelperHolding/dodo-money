@@ -6,9 +6,10 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { obtenerPerfil } from "@/lib/contexto";
 import { leerCuentasBanca } from "@/app/banca/datos";
 import { leerConciliacion } from "@/app/banca/sugerencias";
-import { COLS_APLICACIONES, conceptoDeCuenta, cuentaDePago, documentosRpc, type AplicacionPago } from "@/lib/banca/conciliacion";
+import { COLS_APLICACIONES, conceptoDeCuenta, cuentaDelPago, documentosRpc, type AplicacionPago } from "@/lib/banca/conciliacion";
 import { armarSolicitud, ErrorDeCaptura, UUID } from "@/lib/banca/formulario";
 import { leerFiltros, queryDe } from "@/lib/banca/lista";
+import type { CuentaPl } from "@/lib/finanzas/cuentas";
 import { centavos, type Confirmacion } from "@/lib/banca/panel";
 
 /** `para` repite la huella de los datos enviados: la confirmación que se pide vale solo para ellos. */
@@ -54,10 +55,12 @@ async function completar(db: SupabaseClient, fd: FormData) {
   fd.delete("concepto_flujo");
   const pagos = fd.getAll("documento").map(String).filter((d) => d.startsWith("pago:")).map((d) => d.slice(5)).filter((x) => UUID.test(x));
   if (!pagos.length) return;
-  const p = await db.from("pagos").select(COLS_APLICACIONES).in("id", pagos).returns<{ pago_aplicaciones: AplicacionPago[] }[]>();
+  // En orden fijo: sin facturas, la cuenta es la del proveedor del primer pago.
+  const p = await db.from("pagos").select(`${COLS_APLICACIONES},proveedores(cuenta_pl)`).in("id", pagos).order("fecha").order("id")
+    .returns<{ pago_aplicaciones: AplicacionPago[]; proveedores: { cuenta_pl: CuentaPl | null } | null }[]>();
   if (p.error) console.error("Banca", p.error);
   if (p.error) throw new ErrorDeCaptura("No se pudieron consultar los pagos elegidos. Inténtalo de nuevo.");
-  fd.set("concepto_flujo", conceptoDeCuenta(cuentaDePago(p.data.flatMap((x) => x.pago_aplicaciones))));
+  fd.set("concepto_flujo", conceptoDeCuenta(cuentaDelPago({ pago_aplicaciones: p.data.flatMap((x) => x.pago_aplicaciones), proveedores: p.data[0]?.proveedores ?? null })));
 }
 
 export async function guardarMovimiento(_: EstadoPanel, fd: FormData): Promise<EstadoPanel> {

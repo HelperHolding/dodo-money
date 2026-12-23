@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { limiteEntero, nombreMes, retencionesDePagos, porMes, leerEntero, hojaRetenciones } from "./retenciones.ts";
+import { limiteEntero, nombreMes, retencionesDePagos, porMes, leerEntero, hojaRetenciones, aplicacionDeSaldo } from "./retenciones.ts";
 import type { Aplicacion, Entero } from "./retenciones.ts";
 
 const aplicacion = (monto = 29744, fecha = "2026-10-06"): Aplicacion => ({ pago_id: "p", monto, pagos: { fecha, anulado_en: null },
@@ -72,4 +72,12 @@ test("retenciones: rechaza mes inválido y fechas falsas, futuras o anteriores",
 });
 test("retenciones: rechaza ceros, negativos, basura y fracciones de centavo", () => {
   for (const cambios of [{ iva: "0", isr: "0" }, { iva: "-1" }, { iva: "NaN" }, { iva: "Infinity" }, { iva: "" }, { iva: "1.001" }, { operacion: "X".repeat(61) }]) assert.ok("error" in leer(cambios));
+});
+
+const facturaConRetencion = aplicacion().facturas;
+test("retenciones: el saldo aplicado cuenta en el mes de la aplicación, no en el del pago", () => {
+  const a = aplicacionDeSaldo({ id: "x", monto: 580, fecha: "2026-12-04", pago_id: "p1", facturas: facturaConRetencion });
+  const [r] = retencionesDePagos([a]);
+  assert.equal(r.fecha, "2026-12-04"); assert.equal(r.enlace, "/compras/pagos/p1");
+  assert.equal(retencionesDePagos([aplicacionDeSaldo({ id: "x", monto: 580, fecha: "2026-12-04", pago_id: null, facturas: facturaConRetencion })])[0].enlace, `/compras/facturas/${facturaConRetencion.id}`);
 });

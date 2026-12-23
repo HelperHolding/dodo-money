@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta, leerMonto, pestanaDe, formaInicial, aplicacionesMarcadas, faltaParaBanco } from "./pagos.ts";
+import { fechaDePago, finDeSemana, grupoPorPagar, pagadoDelMes, repartirConAjustes, repartirPago, resumenPagos, revisarPago, type PorPagar, agruparPorDiaDePago, efectoAplicacion, ajustarAplicacion, abonosDelPago, programacionTrasAbono, formaParaResto, textoCuenta, leerMonto, pestanaDe, formaInicial, aplicacionesMarcadas, faltaParaBanco, aFavorDelFiltro } from "./pagos.ts";
 
 const f = (id: string, saldo: number, vence_el: string, pago_programado_el: string | null = null): PorPagar =>
   ({ id, saldo, vence_el, pago_programado_el, estado: "por_pagar" });
@@ -221,4 +221,12 @@ test("faltaParaBanco: transferencia y tarjeta piden referencia y comprobante", (
   assert.match(faltaParaBanco({ ...base, referencia: " a " }) ?? "", /Escribe la referencia/);
   assert.equal(faltaParaBanco({ ...base, origen: "boveda_acumulado", referencia: "", comprobante: true }), null);
   assert.equal(faltaParaBanco({ ...base, historico: true, comprobante: true, referencia: "abc" }), null);
+});
+
+test("pagado del mes: suma lo que quedó a favor una sola vez y cuenta el pago una vez", () => {
+  const pagos = [{ id: "p1", fecha: "2026-12-11", a_favor: 50, anulado_en: null, proveedor_id: "x", rfc_pagador: "R" }, { id: "p2", fecha: "2026-12-11", a_favor: 9, anulado_en: "2026-12-12", proveedor_id: "x", rfc_pagador: "R" }];
+  const aplicado = [{ pago_id: "p1", fecha: "2026-12-11", monto: 950, anulado: false }], todo = { proveedor: "", empresa: "", sucursal: "" };
+  assert.deepEqual(pagadoDelMes([...aplicado, ...aFavorDelFiltro(pagos, todo)], "2026-12-22"), { monto: 1000, pagos: 1 });
+  assert.deepEqual(aFavorDelFiltro(pagos, { ...todo, sucursal: "s" }), []); assert.deepEqual(aFavorDelFiltro(pagos, { ...todo, empresa: "OTRA" }), []);
+  assert.deepEqual(aFavorDelFiltro(pagos, { ...todo, proveedor: "y" }), []);
 });

@@ -47,7 +47,7 @@ class Redireccion extends Error{constructor(a){super('NEXT_REDIRECT');this.a=a}}
 /** `tablas` da los renglones que devuelve cada lectura; `rpc` contesta a la base. */
 function montar({rol='admin',tablas={},fallan=[],lee,rpc=()=>({error:null}),sugerencias=[]}={}){
  const llamadas=[],lecturas=[];
- const from=t=>{let id;const error=fallan.includes(t)?{code:'42501',message:'permission denied'}:null,filas=()=>error?null:(tablas[t]??[]).filter(x=>!id||!x.id||x.id===id);const b={then:(ok,mal)=>Promise.resolve({data:filas(),error}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:filas()?.[0]??null,error})};for(const k of ['select','in','limit','returns'])b[k]=()=>b;b.eq=(k,v)=>{if(k==='id')id=v;return b};return b};
+ const from=t=>{let id;const error=fallan.includes(t)?{code:'42501',message:'permission denied'}:null,filas=()=>error?null:(tablas[t]??[]).filter(x=>!id||!x.id||x.id===id);const b={then:(ok,mal)=>Promise.resolve({data:filas(),error}).then(ok,mal),maybeSingle:()=>Promise.resolve({data:filas()?.[0]??null,error})};for(const k of ['select','in','order','limit','returns'])b[k]=()=>b;b.eq=(k,v)=>{if(k==='id')id=v;return b};return b};
  const db={from,rpc:async(n,a)=>{llamadas.push([n,a]);return rpc(n,a)}};
  const a=cargar('app/banca/cuentas/[id]/acciones.ts',{'next/cache':{revalidatePath(){}},'next/navigation':{redirect:x=>{throw new Redireccion(x)},unstable_rethrow:e=>{if(e instanceof Redireccion)throw e}},
   '@/lib/contexto':{obtenerPerfil:async()=>{if(rol==='nadie')throw new Redireccion('/login');return {supabase:db,perfil:{rol}}}},'@/app/banca/datos':{leerCuentasBanca:async()=>[{id:U(9),rfc:'X'}]},
@@ -68,6 +68,10 @@ test('acción: el lado sale del banco, no del formulario',async()=>{
 });
 test('acción: el concepto de un pago emparejado sale de sus facturas',async()=>{
  const pagos=[{pago_aplicaciones:[{factura_id:U(20),monto:10,facturas:{cuenta_pl:'insumos',factura_conceptos:[]}},{factura_id:U(21),monto:90,facturas:{cuenta_pl:null,factura_conceptos:[{id:1,importe:90,cuenta_pl:'renta'}]}}]}],m=montar({tablas:{...cargo,pagos}});
+ await m.ir('guardarMovimiento',{modo:'emparejar',documento:`pago:${U(4)}`,concepto_flujo:'nomina'});assert.equal(m.llamadas[0][1].p_concepto,'renta');
+});
+test('acción: el concepto de un anticipo sin facturas sale de la cuenta del proveedor',async()=>{
+ const m=montar({tablas:{...cargo,pagos:[{pago_aplicaciones:[],proveedores:{cuenta_pl:'renta'}}]}});
  await m.ir('guardarMovimiento',{modo:'emparejar',documento:`pago:${U(4)}`,concepto_flujo:'nomina'});assert.equal(m.llamadas[0][1].p_concepto,'renta');
 });
 test('acción: el error regresa con la confirmación que pide y para qué datos',async()=>{

@@ -144,8 +144,12 @@ function resumenCompromisos(compromisos:readonly CompromisoMCP[],fechas:readonly
 export type AplicacionPago={pago_id:string;factura_id:string;monto:number|string;facturas:{sucursal_id:string|null;rfc_receptor:string|null}|null;
  pagos:{fecha:string;anulado_en:string|null;proveedor_id:string;forma:string;origen_fondos:string|null}};
 
+export type PagoAFavor={id:string;fecha:string;monto:number|string;proveedor_id:string};
+
 /** Pagos hechos atribuidos por lo aplicado a cada factura (como "Pagado este mes" en Pagos): respeta filtros y excluye anulados. */
-export function resumenPagosHechos(aplicaciones:readonly AplicacionPago[],proveedores:ReadonlyMap<string,string>,ctx:ContextoCompras) {
+export function resumenPagosHechos(aplicaciones:readonly AplicacionPago[],proveedores:ReadonlyMap<string,string>,ctx:ContextoCompras,aFavor:readonly PagoAFavor[]=[]) {
+ // Lo que quedó a favor no es de ninguna factura ni sucursal: con ese filtro no cuenta.
+ const favor=ctx.filtro.sucursal?[]:aFavor.filter(x=>deProveedor(x.proveedor_id,ctx));
  const vale=aplicaciones.filter(a=>!a.pagos.anulado_en&&deProveedor(a.pagos.proveedor_id,ctx)&&deSucursal(sucursalesFactura(a.factura_id,a.facturas?.sucursal_id??null,ctx),ctx));
  const prov=(a:AplicacionPago)=>proveedores.get(a.pagos.proveedor_id)??'Proveedor sin nombre';
  const porPago=new Map<string,{fecha:string;proveedor:string;centavos:number;forma:string;origen:string|null}>();
@@ -154,6 +158,7 @@ export function resumenPagosHechos(aplicaciones:readonly AplicacionPago[],provee
  const porProv=agrupar(vale,prov,a=>Number(a.monto),a=>a.pago_id);
  return {
   total:p(vale.reduce((s,a)=>s+c(a.monto),0)),pagos:porPago.size,
+  aFavor:{monto:p(favor.reduce((s,x)=>s+c(x.monto),0)),pagos:favor.length},
   porProveedor:porProv.slice(0,LIMITE_PROVEEDORES).map(g=>({proveedor:g.clave,monto:g.monto,pagos:g.distintos})),
   porProveedorTruncado:porProv.length>LIMITE_PROVEEDORES,
   porForma:agrupar(vale,a=>a.pagos.forma,a=>Number(a.monto)).map(g=>({forma:g.clave,monto:g.monto})),

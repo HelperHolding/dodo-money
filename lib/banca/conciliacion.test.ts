@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, cuentaDePago, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco } from "./conciliacion.ts";
+import { CONCEPTOS, TIPOS, clabeDestino, conceptoDeCuenta, cuentaDePago, documentosRpc, sugerirConciliaciones, type Documentos, type MovimientoBanco, cuentaDelPago } from "./conciliacion.ts";
 
 let fila = 0;
 const mov = (id: string, fecha: string, descripcion: string, cargo: number, abono: number, referencia = "_"): MovimientoBanco => ({ id, fecha, fila: ++fila, descripcion, referencia, cargo, abono });
@@ -219,4 +219,10 @@ test("Banregio también escribe el IVA sin «de»: «IVA Comisión Administraci�
   assert.deepEqual([junta.movimientos, junta.movimientoIva, resto.length], [["a", "b"], "b", 0]);
   const [suelto] = sugerirConciliaciones([iva], SIN);
   assert.equal(suelto.nota, "IVA de comisión sin su comisión del día: revisa antes de guardar.");
+});
+
+test("cuenta del pago: sin facturas usa la del proveedor; con facturas manda la factura", () => {
+  assert.equal(cuentaDelPago({ pago_aplicaciones: [], proveedores: { cuenta_pl: "renta" } }), "renta");
+  assert.equal(cuentaDelPago({ pago_aplicaciones: [], proveedores: null }), null);
+  assert.equal(cuentaDelPago({ pago_aplicaciones: [{ factura_id: "f", monto: 1, facturas: { cuenta_pl: "servicios" } }], proveedores: { cuenta_pl: "renta" } }), "servicios");
 });

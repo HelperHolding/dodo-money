@@ -56,7 +56,7 @@ export default async function Retenciones({ searchParams }: { searchParams: Prom
           <li className="fila fila-encabezado" aria-hidden="true"><span>Proveedor / Factura</span><span>Pago</span><span>Pagado</span><span>IVA retenido</span><span>ISR retenido</span></li>
           {m.renglones.map((r, i) => <li className="fila" key={`${r.pagoId}-${r.facturaId}-${i}`}>
             <div className="fila-nombre"><strong>{r.proveedor}</strong><small>{r.rfc}</small><Link href={`/compras/facturas/${r.facturaId}`}>{r.factura}</Link></div>
-            <div className="fila-datos"><span><Link href={`/compras/pagos/${r.pagoId}`}>{fecha(r.fecha)}</Link></span><span>{pesos(r.pagado)}</span><span>IVA {pesos(r.iva)}</span><span>ISR {pesos(r.isr)}</span></div>
+            <div className="fila-datos"><span><Link href={r.enlace}>{fecha(r.fecha)}</Link></span><span>{pesos(r.pagado)}</span><span>IVA {pesos(r.iva)}</span><span>ISR {pesos(r.isr)}</span></div>
           </li>)}
         </ul>
       </details>
