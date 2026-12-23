@@ -1,6 +1,8 @@
 // Calendario de aperturas: semanas del mes, barras por carril y colores por etapa o por categoría.
 // @ts-expect-error Node strip-types requiere extensión explícita.
 import {CATEGORIAS,ETAPAS,type CategoriaApertura,type ItemApertura} from './aperturas.ts';
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import {ESTADOS as ESTADOS_TAREA,clave as claveTarea,type EstadoTarea,type Tarea} from './tareas.ts';
 
 export type Agrupacion = 'etapa'|'categoria'|'responsable';
 export const esAgrupacion = (v:unknown):v is Agrupacion => v==='etapa'||v==='categoria'||v==='responsable';
@@ -10,7 +12,7 @@ export const esModoCalendario = (v:unknown):v is ModoCalendario => v==='mes'||v=
 export const modoCalendario = (v:unknown):ModoCalendario => v==='semana'?'semana':'mes';
 // Los colores que se guardan en apertura_colores (por persona son automáticos).
 export const esAgrupacionGuardable = (v:unknown):v is 'etapa'|'categoria' => v==='etapa'||v==='categoria';
-export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'|'hora_inicio'|'hora_fin'>;
+export type ItemCalendario = Pick<ItemApertura,'id'|'clave'|'nombre'|'tipo'|'etapa'|'categoria'|'estado'|'responsable'|'inicio'|'fin'|'revision'|'responsable_id'|'hora_inicio'|'hora_fin'> & {tarea?:{numero:number;estado:string}};
 export type ColorGuardado = {agrupacion:string;clave:string;color:string};
 export type Grupo = {clave:string;nombre:string;color:string;predeterminado:string};
 
@@ -134,6 +136,23 @@ export function conCatalogo<T extends ConResponsable>(items:T[],catalogo:readonl
   const r=porClave.get(clavePersona(i.responsable));
   return r?{...i,responsable_id:r.id,responsable:r.nombre}:i;
  });
+}
+
+// ── Tareas de «Mis tareas» en el calendario (HD-25) ──
+// Las manuales con fecha de la sucursal que abre, o ligadas al proyecto o a uno de sus registros, a nombre de quien las tiene.
+// Las automáticas (compras, ventas) no son de la obra. Se ven en su día de vencimiento y se cambian en Tareas, no aquí.
+const ESTADO_ITEM:Record<Exclude<EstadoTarea,'cancelada'>,string> = {por_hacer:'pendiente',en_curso:'en_curso',en_revision:'por_cerrar',hecho:'completado'};
+type TareaCalendario = Pick<Tarea,'numero'|'titulo'|'estado'|'vence'|'asignado_a'|'asignado'|'sucursal_id'|'origen'|'documento_tipo'|'documento_id'>;
+export function tareasDeApertura(tareas:readonly TareaCalendario[],p:{id:string;sucursal_id:string},items:ReadonlySet<string>,catalogo:readonly (ResponsableCatalogo&{perfil_id:string|null})[]|null):ItemCalendario[] {
+ const porPerfil=new Map((catalogo??[]).filter(r=>r.perfil_id).map(r=>[r.perfil_id,r]));
+ const lista=tareas.flatMap((t):ItemCalendario[]=>{
+  const deAqui=t.sucursal_id===p.sucursal_id||(t.documento_tipo==='apertura_proyecto'&&t.documento_id===p.id)||(t.documento_tipo==='apertura_item'&&t.documento_id!==null&&items.has(t.documento_id));
+  if(!deAqui||t.origen!=='manual'||t.estado==='cancelada'||!t.vence)return [];
+  const r=porPerfil.get(t.asignado_a);
+  return [{id:`tarea:${t.numero}`,clave:claveTarea(t.numero),nombre:`${claveTarea(t.numero)} ${t.titulo}`,tipo:'actividad',etapa:'P1',categoria:null,estado:ESTADO_ITEM[t.estado],
+   responsable:r?.nombre??t.asignado,responsable_id:r?.id??null,inicio:t.vence,fin:t.vence,hora_inicio:null,hora_fin:null,revision:0,tarea:{numero:t.numero,estado:ESTADOS_TAREA[t.estado]}}];
+ });
+ return conCatalogo(lista,catalogo);
 }
 
 const CONECTORES=new Set(['y','de','del','la','las','los','e']);

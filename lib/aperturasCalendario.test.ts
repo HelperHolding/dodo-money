@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {ItemApertura} from './aperturas.ts';
-import {barrasSemana,claveGrupo,datosFechas,enCalendario,esMes,gruposCalendario,moverMesTexto,rangoItem,semanasCalendario,textoSobre,validarFechas} from './aperturasCalendario.ts';
+import {nombreEstado,type ItemApertura} from './aperturas.ts';
+import {barrasSemana,claveGrupo,datosFechas,enCalendario,esMes,gruposCalendario,moverMesTexto,rangoItem,semanasCalendario,tareasDeApertura,textoSobre,validarFechas} from './aperturasCalendario.ts';
 
 const it=(nombre:string,inicio:string|null,fin:string|null)=>({nombre,inicio,fin});
 
@@ -174,4 +174,17 @@ test('datosFechas: al quitar las dos fechas también limpia las horas',()=>{
  const q=datosFechas(i,'','') as Record<string,string>;
  assert.equal(q.hora_inicio,'');assert.equal(q.hora_fin,'');
  assert.equal('hora_inicio' in datosFechas(i,'2026-11-05','2026-11-05'),false);
+});
+
+test('calendario de aperturas: tareas de la sucursal, a nombre del responsable (HD-25)',()=>{
+ const t=(numero:number,o:object={})=>({numero,titulo:'Permiso',estado:'por_hacer' as const,vence:'2026-12-28',asignado_a:'u1',asignado:'Julio V.',sucursal_id:'s1',origen:'manual' as const,documento_tipo:null,documento_id:null,...o});
+ const cat=[{id:'r1',nombre:'Julio Verdeja',perfil_id:'u1'},{id:'r2',nombre:'Gaby Ruiz',perfil_id:null}];
+ const v=tareasDeApertura([t(1),t(2,{sucursal_id:'s2'}),t(3,{vence:null}),t(4,{estado:'cancelada'}),t(5,{origen:'automatica'}),
+  t(6,{sucursal_id:null,documento_tipo:'apertura_proyecto',documento_id:'p1'}),t(7,{sucursal_id:null,documento_tipo:'apertura_item',documento_id:'i1'}),t(8,{sucursal_id:null,documento_tipo:'apertura_item',documento_id:'otro'}),
+  t(9,{asignado_a:'u9',asignado:'Gaby Ruiz',estado:'hecho'}),t(10,{asignado_a:'u8',asignado:'Celeste'})],{id:'p1',sucursal_id:'s1'},new Set(['i1']),cat);
+ assert.deepEqual(v.map(i=>i.tarea!.numero),[1,6,7,9,10]);
+ assert.deepEqual([v[0].nombre,v[0].responsable_id,v[0].responsable,v[0].inicio,v[0].fin,nombreEstado(v[0])],['DODO-1 Permiso','r1','Julio Verdeja','2026-12-28','2026-12-28','Por hacer']);
+ assert.equal(v[3].responsable_id,'r2');assert.equal(nombreEstado(v[3]),'Hecho');assert.equal(v[3].estado,'completado');
+ assert.equal(v[4].responsable_id??null,null);assert.equal(v[4].responsable,'Celeste');
+ assert.equal(tareasDeApertura([t(1)],{id:'p1',sucursal_id:'s1'},new Set(),null)[0].responsable,'Julio V.');
 });

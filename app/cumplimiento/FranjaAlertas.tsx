@@ -10,7 +10,7 @@ export function FranjaAlertas({ alertas }: { alertas: Alertas }) {
     { n: alertas.sinEvidencia, texto: "sin evidencia", estado: "sin_evidencia", tono: "aviso" },
   ].filter((p) => p.n > 0);
   if (!partes.length) return null;
-  return <section className="seccion" aria-label="Alertas de cumplimiento"><h2>Cumplimiento</h2>
-    <div className="acciones">{partes.map((p) => <Link key={p.estado} className="insignia" data-tono={p.tono} href={`/cumplimiento?estado=${p.estado}`}>{p.n} {p.texto}</Link>)}</div>
+  return <section className="franja-alertas" aria-label="Alertas de cumplimiento"><h2>Cumplimiento</h2>
+    <div className="franja-alertas-ligas">{partes.map((p) => <Link key={p.estado} className="insignia" data-tono={p.tono} href={`/cumplimiento?estado=${p.estado}`}>{p.n} {p.texto}</Link>)}</div>
   </section>;
 }

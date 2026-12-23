@@ -35,3 +35,18 @@ test('el cajón del panel se cierra con Esc y al elegir qué mostrar; contraste 
 test('al cambiar de mes, la semana queda en la de hoy si es el mes actual', () => {
   assert.match(leer('app/aperturas/Calendario.tsx'), /semanaDe\(m===hoy\.slice\(0,7\)\?hoy:`\$\{m\}-01`\)/);
 });
+
+test('tareas de la sucursal (HD-25): se ven en el calendario, se abren en Tareas y no se mueven desde aquí', () => {
+  const c = leer('app/aperturas/Calendario.tsx'), p = leer('app/aperturas/[id]/page.tsx');
+  assert.match(p, /leerTareas\(supabase\)\.then\(t=>tareasDeApertura\(.*\.catch\(\(\)=>null\)/);
+  assert.ok(c.includes('i.tarea?`/tareas/${i.tarea.numero}`'));
+  assert.match(c, /edita&&!i\.tarea\?<form/);
+  assert.match(c, /edita&&!i\.tarea&&<button/);
+  assert.match(c, /<Dia dia=\{abierta\.dia\} items=\{items\}/); // «Programar» solo ofrece registros de la apertura
+  assert.match(c, /No se pudieron consultar las tareas de la sucursal/);
+});
+test('Vista general (HD-24): el título va primero y Cumplimiento en un renglón', () => {
+  const v = leer('app/corporativo/PanelVistaGeneral.tsx');
+  assert.ok(v.indexOf('{avisos}') > v.indexOf('<EncabezadoPagina'));
+  assert.doesNotMatch(leer('app/cumplimiento/FranjaAlertas.tsx'), /className="seccion"/);
+});
