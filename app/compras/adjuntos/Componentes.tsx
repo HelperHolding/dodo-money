@@ -9,7 +9,7 @@ export function AdjuntarDocumento({tipo,id}:{tipo:'orden'|'factura';id:string}) 
   <input type="hidden" name="tipo" value={tipo}/><input type="hidden" name="documento_id" value={id}/><input type="hidden" name="solicitud" value={randomUUID()}/>
   <label className="campo">Archivo<input type="file" name="archivo" required accept=".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.docx"/></label>
   <label className="campo">Descripción opcional<input name="descripcion" maxLength={500} placeholder="Cotización del proveedor, ticket, soporte de entrega…"/></label>
-  <p className="saldo-nota">PDF, imágenes, Excel o Word. Máximo 4 MB por archivo. Se guarda como soporte; no cambia estado, importes ni pagos.</p><BotonEnviar pendiente="Adjuntando…">Guardar adjunto</BotonEnviar>
+  <p className="saldo-nota">PDF, imágenes, Excel o Word. Máximo 4 MB por archivo. Se guarda como soporte; no cambia estado, importes ni pagos.{tipo==='factura'&&' El complemento de pago (XML) se sube en la pestaña Pagos de esta factura.'}</p><BotonEnviar pendiente="Adjuntando…">Guardar adjunto</BotonEnviar>
  </form></details>;
 }
 type Adjunto={id:string;nombre:string;descripcion:string;bytes:number;creado_en:string;perfiles:{nombre:string}|null};

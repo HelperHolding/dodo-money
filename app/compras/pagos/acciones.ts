@@ -4,17 +4,17 @@ import {leerRazonesSociales} from "@/lib/compras/razonesSociales";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { obtenerPerfil } from "@/lib/contexto";
-import { leerComplementoPago } from "@/lib/compras/cfdi";
-import { archivoYaSubido, nombreFactura } from "@/lib/compras/facturas";
+import { nombreFactura } from "@/lib/compras/facturas";
 import { abonosDelPago, faltaParaBanco, formaParaResto, leerMonto, programacionTrasAbono, revisarPago } from "@/lib/compras/pagos";
 import { hoyCalendarioMX, pesos } from "@/lib/formato";
 import { centavos } from "@/lib/banca/panel";
 import { puedeEditarCompras, SOLO_CONSULTA } from "@/lib/roles";
 import { avisoFeriado, textoDia } from "@/lib/compras/diasPago";
 import { clienteAdmin, volver } from "../servidor";
-import { BUCKET, MAX_BYTES, rechazoSeguro, sinConfirmar, subirArchivo } from "../comprobante";
+import { guardarComplemento, subirPdfComplemento, type ResultadoComplemento } from "./complementos";
+import { BUCKET, rechazoSeguro, sinConfirmar, subirArchivo } from "../comprobante";
 
-export type ResultadoComplementos = { resultados: { archivo: string; ok: boolean; texto: string }[] };
+export type ResultadoComplementos = { resultados: ResultadoComplemento[] };
 
 export async function subirComplementos(_previo: ResultadoComplementos | null, fd: FormData): Promise<ResultadoComplementos> {
   const { supabase, perfil } = await obtenerPerfil();
@@ -24,23 +24,42 @@ export async function subirComplementos(_previo: ResultadoComplementos | null, f
   const empresas=await leerRazonesSociales(supabase);
 
   const resultados: ResultadoComplementos["resultados"] = [];
-  for (const xml of xmls) {
-    if (xml.size > MAX_BYTES) { resultados.push({ archivo: xml.name, ok: false, texto: "Pesa más de 5 MB." }); continue; }
-    const leido = leerComplementoPago(await xml.text());
-    if ("error" in leido) { resultados.push({ archivo: xml.name, ok: false, texto: leido.error }); continue; }
-    const c = leido.complemento;
-    if (!empresas.some(e=>e.activa&&e.rfc===c.rfc_receptor)) { resultados.push({ archivo: xml.name, ok: false, texto: `El RFC receptor ${c.rfc_receptor} no está registrado como razón social activa del grupo.` }); continue; }
-    const { data: previo } = await supabase.from("complementos_pago").select("id").eq("uuid", c.uuid).maybeSingle();
-    if (previo) { resultados.push({ archivo: xml.name, ok: false, texto: "Este complemento ya se registró." }); continue; }
-    const ruta = `complementos/${c.uuid}.xml`;
-    const { error: errorXml } = await supabase.storage.from(BUCKET).upload(ruta, xml, { contentType: "application/xml", upsert: false });
-    if (errorXml && !archivoYaSubido(errorXml.message)) { resultados.push({ archivo: xml.name, ok: false, texto: `No se pudo subir el XML: ${errorXml.message}` }); continue; }
-    const { error } = await supabase.rpc("registrar_complemento", { p_complemento: c, p_xml: ruta });
-    if (error) { resultados.push({ archivo: xml.name, ok: false, texto: error.message }); continue; }
-    resultados.push({ archivo: xml.name, ok: true, texto: `Complemento de ${c.nombre_emisor || c.rfc_emisor} por ${c.monto.toLocaleString("es-MX", { style: "currency", currency: "MXN" })}: cubre ${c.documentos.length} ${c.documentos.length === 1 ? "factura" : "facturas"}.` });
-  }
+  for (const xml of xmls) resultados.push(await guardarComplemento(supabase, empresas, xml));
   revalidatePath("/compras", "layout");
   return { resultados };
+}
+
+const archivo = (fd: FormData, campo: string) => { const a = fd.get(campo); return a instanceof File && a.size > 0 ? a : null; };
+
+/** HD-28: el complemento desde la factura; se rechaza si no la ampara. */
+export async function subirComplementoFactura(_previo: ResultadoComplemento | null, fd: FormData): Promise<ResultadoComplemento> {
+  const no = (texto: string): ResultadoComplemento => ({ archivo: "", ok: false, texto });
+  const { supabase, perfil } = await obtenerPerfil();
+  if (!puedeEditarCompras(perfil.rol)) return no(SOLO_CONSULTA);
+  const xml = archivo(fd, "xml"), pdf = archivo(fd, "pdf");
+  if (!xml || !xml.name.toLowerCase().endsWith(".xml")) return no("Elige el XML del complemento de pago.");
+  const { data: f } = await supabase.from("facturas").select("uuid").eq("id", String(fd.get("factura_id") ?? "")).maybeSingle<{ uuid: string | null }>();
+  if (!f?.uuid) return no("Esta factura no tiene folio fiscal; primero sube su XML.");
+  const r = await guardarComplemento(supabase, await leerRazonesSociales(supabase), xml, { factura: f.uuid, ...(pdf ? { pdf } : {}) });
+  if (r.ok) revalidatePath("/compras", "layout");
+  return r;
+}
+
+/** Agrega el PDF de un complemento ya registrado, o cambia el que tenía. */
+export async function subirPdfDeComplemento(_previo: ResultadoComplemento | null, fd: FormData): Promise<ResultadoComplemento> {
+  const no = (texto: string): ResultadoComplemento => ({ archivo: "", ok: false, texto });
+  const { supabase, perfil } = await obtenerPerfil();
+  if (!puedeEditarCompras(perfil.rol)) return no(SOLO_CONSULTA);
+  const pdf = archivo(fd, "pdf");
+  if (!pdf) return no("Elige el PDF del complemento.");
+  const { data: c } = await supabase.from("complementos_pago").select("id, uuid").eq("id", String(fd.get("complemento_id") ?? "")).maybeSingle<{ id: string; uuid: string }>();
+  if (!c) return no("El complemento no existe.");
+  const subido = await subirPdfComplemento(supabase, pdf, c.uuid);
+  if ("error" in subido) return no(subido.error);
+  const { error } = await supabase.rpc("adjuntar_pdf_complemento", { p_id: c.id, p_pdf: subido.ruta });
+  if (error) { if (rechazoSeguro(error)) await supabase.storage.from(BUCKET).remove([subido.ruta]); return no(error.message); }
+  revalidatePath("/compras", "layout");
+  return { archivo: pdf.name, ok: true, texto: "PDF guardado." };
 }
 
 /**

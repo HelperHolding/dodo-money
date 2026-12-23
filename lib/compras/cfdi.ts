@@ -110,7 +110,7 @@ export function leerCfdi(xml: string): { cfdi: Cfdi } | { error: string } {
 /** Complemento de pago (CFDI tipo P, Pagos 1.0 o 2.0): qué facturas paga y cuánto. */
 export type ComplementoPago = {
   uuid: string; fecha: string; rfc_emisor: string; nombre_emisor: string; rfc_receptor: string; monto: number;
-  documentos: { uuid: string; monto_pagado: number; parcialidad: number | null }[];
+  documentos: { uuid: string; monto_pagado: number; parcialidad: number | null; saldo_insoluto: number | null; fecha_pago: string | null; forma_pago: string | null }[];
 };
 
 export function leerComplementoPago(xml: string): { complemento: ComplementoPago } | { error: string } {
@@ -126,11 +126,20 @@ export function leerComplementoPago(xml: string): { complemento: ComplementoPago
   if (!emisor || !receptor) return { error: NO_ES_CFDI };
 
   const pagos = etiquetas(texto, "Pago");
-  const documentos = etiquetas(texto, "DoctoRelacionado").map((d) => ({
-    uuid: (atributo(d, "IdDocumento") ?? "").toUpperCase(),
-    monto_pagado: monto(d, "ImpPagado"),
-    parcialidad: atributo(d, "NumParcialidad") ? Number(atributo(d, "NumParcialidad")) : null,
-  })).filter((d) => d.uuid);
+  // En orden de aparición: cada documento es del último nodo Pago abierto (un complemento puede traer varios pagos).
+  let pago: string | undefined;
+  const documentos: ComplementoPago["documentos"] = [];
+  for (const d of etiquetas(texto, "(?:Pago|DoctoRelacionado)")) {
+    if (/^<(?:[\w-]+:)?Pago\b/.test(d)) { pago = d; continue; }
+    const uuidFactura = (atributo(d, "IdDocumento") ?? "").toUpperCase();
+    if (!uuidFactura) continue;
+    documentos.push({
+      uuid: uuidFactura, monto_pagado: monto(d, "ImpPagado"),
+      parcialidad: atributo(d, "NumParcialidad") ? Number(atributo(d, "NumParcialidad")) : null,
+      saldo_insoluto: atributo(d, "ImpSaldoInsoluto") === null ? null : monto(d, "ImpSaldoInsoluto"),
+      fecha_pago: atributo(pago, "FechaPago")?.slice(0, 10) || null, forma_pago: atributo(pago, "FormaDePagoP"),
+    });
+  }
   if (!documentos.length) return { error: "El complemento no dice qué facturas paga." };
 
   const fechaPago = atributo(pagos[0], "FechaPago") ?? atributo(comprobante, "Fecha") ?? "";

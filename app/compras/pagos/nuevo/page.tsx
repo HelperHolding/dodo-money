@@ -16,8 +16,10 @@ import { diasDePago } from "../../servidor";
 
 type Factura = { id: string; uuid: string | null; serie: string | null; folio: string | null; saldo: number; neto: number; pagado: number; metodo_pago: string | null; vence_el: string; pago_programado_el: string | null; estado: EstadoFactura; revisada: boolean; rfc_receptor: string };
 
-export default async function NuevoPago({ searchParams }: { searchParams: Promise<{ proveedor?: string; factura?: string; reserva?:string; empresa?: string; tipo?: string; error?: string }> }) {
-  const { proveedor = "", factura = null, reserva=null, empresa: empresaParam, tipo, error } = await searchParams;
+export default async function NuevoPago({ searchParams }: { searchParams: Promise<{ proveedor?: string; factura?: string; reserva?:string; empresa?: string; tipo?: string; error?: string; fecha?: string; monto?: string }> }) {
+  const { proveedor = "", factura = null, reserva=null, empresa: empresaParam, tipo, error, fecha, monto } = await searchParams;
+  // Propuesta desde un complemento de pago (HD-28); se revisa como cualquier captura.
+  const propuesta = factura && /^\d{4}-\d{2}-\d{2}$/.test(fecha ?? "") && fecha! <= hoyCalendarioMX() && Number(monto) > 0 ? { fecha: fecha!, monto: Number(monto) } : null;
   const anticipo = tipo === "anticipo";
   const { supabase, perfil } = await obtenerPerfil();
   if (!puedeEditarCompras(perfil.rol)) redirect("/compras/pagos");
@@ -114,6 +116,7 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
           </select></div>
         {factura && <input type="hidden" name="factura" value={factura} />}
         {reserva && <input type="hidden" name="reserva" value={reserva} />}
+        {propuesta && <><input type="hidden" name="fecha" value={propuesta.fecha} /><input type="hidden" name="monto" value={propuesta.monto} /></>}
         <button className="boton boton-secundario" type="submit">{anticipo ? "Continuar" : "Ver sus facturas"}</button>
       </form>
       {elegido && (anticipo
@@ -132,7 +135,7 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
             ? <p className="vacio">Este proveedor no tiene facturas por pagar a nombre de {empresa.razon_social}. {ofrecerAnticipo}</p>
             : <FormPago proveedorId={elegido.id} proveedorNombre={elegido.nombre_comercial ?? elegido.razon_social}
                 empresa={{ rfc: empresa.rfc, nombre: empresa.razon_social, cuenta: textoCuenta(empresa) }} facturas={facturas}
-                forma={elegido.forma_pago_habitual} hoy={hoyCalendarioMX()} preseleccion={factura} dias={await diasDePago(supabase)}
+                forma={elegido.forma_pago_habitual} hoy={hoyCalendarioMX()} preseleccion={factura} propuesta={propuesta} dias={await diasDePago(supabase)}
                 reservas={reservas} reservaInicial={reserva} disponible={disponible} bovedas={bovedas} ventas={ventas} solicitud={crypto.randomUUID()} />)}
     </>
   );

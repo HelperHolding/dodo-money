@@ -19,9 +19,11 @@ const ORIGENES: Record<string, string> = { transferencia: "Transferencia", tarje
 
 /** Paso 1 revisa (facturas marcadas por su saldo, total calculado); paso 2 confirma con razón social y cuenta a la vista.
  *  Los dos pasos viven en el mismo <form>: el 1 se oculta, no se desmonta, para no perder el comprobante elegido. */
-export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, forma, hoy, preseleccion, dias, reservas, reservaInicial, disponible, solicitud, bovedas, ventas }: {
+export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, forma, hoy, preseleccion, propuesta = null, dias, reservas, reservaInicial, disponible, solicitud, bovedas, ventas }: {
   proveedorId: string; proveedorNombre: string; empresa: { rfc: string; nombre: string; cuenta: string | null };
   facturas: FacturaParaPagar[]; forma: FormaPago; hoy: string; preseleccion: string | null; dias: number[];
+  /** Fecha y monto que propone un complemento de pago para la factura preseleccionada. */
+  propuesta?: { fecha: string; monto: number } | null;
   reservas: ReservaPago[]; reservaInicial: string | null; solicitud: string; bovedas: Caja[]; ventas: Caja[];
   /** Saldo a favor con esta razón social; null si no se pudo leer. */
   disponible: number | null;
@@ -29,7 +31,7 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   const reserva = reservas.find((r) => r.id === reservaInicial) ?? null;
   const [origen, setOrigen] = useState<string>(reserva ? "boveda" : formaInicial(forma));
   const [historico, setHistorico] = useState(false);
-  const [fecha, setFecha] = useState(hoy);
+  const [fecha, setFecha] = useState(propuesta?.fecha ?? hoy);
   const [paso, setPaso] = useState<"revisar" | "confirmar">("revisar");
   const [sucursalCash, setSucursalCash] = useState("");
   const [estado, enviar, pendiente] = useActionState<EstadoPago, FormData>(registrarPago, null);
@@ -42,7 +44,8 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
   // Si la factura de la preselección no está entre las pagables de esta razón social, se marcan todas en vez de ninguna.
   const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set(inicial && pagables.some((f) => f.id === inicial) ? [inicial] : pagables.map((f) => f.id)));
   const [otra, setOtra] = useState<Record<string, string>>(() => reserva
-    ? { [reserva.factura_id]: String(Math.min(Number(reserva.pendiente), Number(pagables.find((f) => f.id === reserva.factura_id)?.saldo ?? 0))) } : {});
+    ? { [reserva.factura_id]: String(Math.min(Number(reserva.pendiente), Number(pagables.find((f) => f.id === reserva.factura_id)?.saldo ?? 0))) }
+    : propuesta && preseleccion && propuesta.monto < Number(pagables.find((f) => f.id === preseleccion)?.saldo ?? 0) ? { [preseleccion]: String(propuesta.monto) } : {});
   // Efectivo, reserva e histórico pagan un solo documento: marcar uno desmarca los demás.
   const elegidas = unDocumento && marcadas.size > 1 ? new Set([[...marcadas][0]]) : marcadas;
   const candidatas = elegidas.size ? [...elegidas] : pagables.map((f) => f.id);
