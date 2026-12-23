@@ -16,3 +16,18 @@ export async function subirArchivo(supabase: SupabaseClient, archivo: File, carp
   const { error } = await supabase.storage.from(BUCKET).upload(ruta, archivo, { contentType: archivo.type, upsert: false });
   return error ? { error: `No se pudo subir el ${nombre}: ${error.message}` } : { ruta };
 }
+
+/**
+ * ¿La base contestó que no? Solo entonces se sabe que no guardó nada y el archivo subido se puede borrar. Una falla de red o una
+ * respuesta ilegible también llega como error, a veces después de guardar.
+ */
+export function rechazoSeguro(error: { code?: string | null }): boolean {
+  const c = error.code ?? "";
+  if (/^PGRST\d{3}$/.test(c)) return !/^PGRST00[0-3]$/.test(c);
+  // Un SQLSTATE lleva algún dígito (EPIPE no). Las clases 08 y 57 y el 40003 son conexión cortada o tiempo agotado.
+  return /^(?=.*\d)[0-9A-Z]{5}$/.test(c) && !/^(08|57|40003)/.test(c);
+}
+
+/** Aviso cuando no se sabe si quedó guardado. Solo sirve donde el reintento reenvía la misma `solicitud`. */
+export const sinConfirmar = (que: string) =>
+  `No se pudo confirmar si ${que} quedó registrado. Revisa Pagos realizados. Si vuelves a intentarlo desde esta misma pantalla no se duplicará.`;

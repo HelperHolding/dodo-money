@@ -12,7 +12,7 @@ import { centavos } from "@/lib/banca/panel";
 import { puedeEditarCompras, SOLO_CONSULTA } from "@/lib/roles";
 import { avisoFeriado, textoDia } from "@/lib/compras/diasPago";
 import { clienteAdmin, volver } from "../servidor";
-import { BUCKET, MAX_BYTES, subirArchivo } from "../comprobante";
+import { BUCKET, MAX_BYTES, rechazoSeguro, sinConfirmar, subirArchivo } from "../comprobante";
 
 export type ResultadoComplementos = { resultados: { archivo: string; ok: boolean; texto: string }[] };
 
@@ -50,6 +50,22 @@ export async function subirComplementos(_previo: ResultadoComplementos | null, f
 export type EstadoPago = { error: string; nota?: string; pide?: "otro_pago"; para: string } | null;
 
 /**
+ * El pago que ya dejó esta `solicitud`, si no se anuló. Al reintentar se va a él sin subir otro archivo: se conserva el primero y no
+ * estorban las revisiones de saldo, que ya lo cuentan.
+ */
+async function pagoDeSolicitud(supabase: Awaited<ReturnType<typeof clienteAdmin>>, solicitud: string): Promise<string | null> {
+  if (!solicitud) return null;
+  const { data } = await supabase.from("pagos").select("id, anulado_en").eq("solicitud_id", solicitud).limit(1).returns<{ id: string; anulado_en: string | null }[]>();
+  return data?.[0] && !data[0].anulado_en ? data[0].id : null;
+}
+
+function irAPagoRegistrado(id: string, abono: boolean): never {
+  revalidatePath("/compras", "layout");
+  revalidatePath("/", "layout");
+  redirect(`/compras/pagos/${id}?ok=${encodeURIComponent(`Este pago ya estaba registrado; lo que hayas cambiado después no se guardó.${abono ? " Si era un abono, revisa en Pagos la fecha del resto." : ""}`)}`);
+}
+
+/**
  * Las aplicaciones llegan como campos `aplicar_<factura_id>`; se revisan aquí y otra vez en la base.
  * La confirmación «Es otro pago» se responde sin redirigir: así el formulario conserva montos, referencia y comprobante.
  */
@@ -58,6 +74,8 @@ export async function registrarPago(previo: EstadoPago, fd: FormData): Promise<E
   const contexto = (clave: string, campo: string) => { const v = String(fd.get(campo) ?? ""); return v ? `&${clave}=${encodeURIComponent(v)}` : ""; };
   const ruta = `/compras/pagos/nuevo?proveedor=${encodeURIComponent(proveedor)}&empresa=${encodeURIComponent(String(fd.get("empresa") ?? ""))}${contexto("factura", "ctx_factura")}${contexto("reserva", "ctx_reserva")}`;
   const supabase = await clienteAdmin(ruta);
+  const ya = await pagoDeSolicitud(supabase, String(fd.get("solicitud") ?? ""));
+  if (ya) irAPagoRegistrado(ya, !!fd.get("liquidar_resto"));
   const monto = leerMonto(String(fd.get("monto") ?? "")) ?? 0;
   const aplicaciones = [...fd.entries()]
     .filter(([k]) => k.startsWith("aplicar_"))
@@ -68,20 +86,22 @@ export async function registrarPago(previo: EstadoPago, fd: FormData): Promise<E
   const saldoDe = new Map((saldos ?? []).map((s) => [s.id, Number(s.saldo)]));
   // Lo que queda a favor es la parte del total que no se aplica a ninguna factura.
   const aFavor = leerMonto(String(fd.get("a_favor") ?? "")) ?? 0;
+  const para = String(fd.get("huella") ?? "");
+  // Con dinero a favor, el rechazo se responde en el formulario: al recargar se perdería «Total pagado» y podría registrarse sin él.
+  const rechazar = (texto: string): EstadoPago => (aFavor > 0 ? { error: texto, para } : volver(ruta, "error", texto));
   const problema = revisarPago(centavos(monto - aFavor) / 100, aplicaciones, saldoDe);
-  if (problema) volver(ruta, "error", problema);
+  if (problema) return rechazar(problema);
   if (aFavor > 0) {
     if (!["transferencia", "tarjeta"].includes(String(fd.get("origen"))) || fd.get("historico") === "on" || fd.get("confirma_favor") !== "si")
-      volver(ruta, "error", `Confirma que quedan ${pesos(aFavor)} a favor; solo aplica a transferencia o tarjeta.`);
-    if (aplicaciones.some((a) => centavos(a.monto) !== centavos(saldoDe.get(a.factura_id)!))) volver(ruta, "error", "Para dejar dinero a favor, primero liquida las facturas elegidas.");
+      return rechazar(`Confirma que quedan ${pesos(aFavor)} a favor; solo aplica a transferencia o tarjeta.`);
+    if (aplicaciones.some((a) => centavos(a.monto) !== centavos(saldoDe.get(a.factura_id)!))) return rechazar("Para dejar dinero a favor, primero liquida las facturas elegidas.");
   }
   const resto = String(fd.get("liquidar_resto") ?? "");
-  if (resto && !(/^\d{4}-\d{2}-\d{2}$/.test(resto) && resto >= hoyCalendarioMX())) volver(ruta, "error", "La fecha para liquidar el resto debe ser hoy o después.");
+  if (resto && !(/^\d{4}-\d{2}-\d{2}$/.test(resto) && resto >= hoyCalendarioMX())) return rechazar("La fecha para liquidar el resto debe ser hoy o después.");
   const feriadoResto = resto ? avisoFeriado(resto, hoyCalendarioMX()) : null;
-  if (feriadoResto) volver(ruta, "error", `Para liquidar el resto: ${feriadoResto}`);
+  if (feriadoResto) return rechazar(`Para liquidar el resto: ${feriadoResto}`);
 
   const otroPago = fd.get("otro_pago") === "si", notaOtroPago = String(fd.get("nota_otro_pago") ?? "").trim();
-  const para = String(fd.get("huella") ?? "");
   if (otroPago && (notaOtroPago.length < 5 || notaOtroPago.length > 500)) return {
     error: previo?.para === para ? previo.error : "Banca ya registró un pago igual a este proveedor.",
     nota: "Explica por qué es otro pago (5 a 500 caracteres).", pide: "otro_pago", para,
@@ -91,16 +111,16 @@ export async function registrarPago(previo: EstadoPago, fd: FormData): Promise<E
   const comprobante = archivo instanceof File && archivo.size > 0 ? archivo : null;
   if (["boveda_acumulado","ventas"].includes(String(fd.get("origen"))) || fd.get("historico")==="on") {
     const nota = String(fd.get("nota_boveda") ?? "").trim();
-    if (nota.length < 5 || nota.length > 1000) volver(ruta, "error", "Especifica el motivo del uso del efectivo (5 a 1000 caracteres).");
-    if (!comprobante) volver(ruta, "error", "Adjunta el ticket o comprobante del pago.");
+    if (nota.length < 5 || nota.length > 1000) return rechazar("Especifica el motivo del uso del efectivo (5 a 1000 caracteres).");
+    if (!comprobante) return rechazar("Adjunta el ticket o comprobante del pago.");
   }
   const falta = faltaParaBanco({ origen: String(fd.get("origen") ?? ""), historico: fd.get("historico") === "on", referencia: String(fd.get("referencia") ?? ""), comprobante: !!comprobante });
-  if (falta) volver(ruta, "error", falta);
+  if (falta) return rechazar(falta);
   let rutaComprobante: string | null = null;
   if (comprobante) {
     const subida = await subirArchivo(supabase, comprobante, "pagos", "comprobante");
-    if ("error" in subida) volver(ruta, "error", subida.error);
-    else rutaComprobante = subida.ruta;
+    if ("error" in subida) return rechazar(subida.error);
+    rutaComprobante = subida.ruta;
   }
 
   // Con dinero a favor se registra con la función de saldo; sin él, la llamada de siempre.
@@ -119,9 +139,11 @@ export async function registrarPago(previo: EstadoPago, fd: FormData): Promise<E
     ...(otroPago ? { otro_pago: true, nota_otro_pago: notaOtroPago } : {}),
   }});
   if (error) {
+    // Sin respuesta clara no se sale del formulario (así se reenvía la misma solicitud) ni se borra el comprobante.
+    if (error.hint !== "otro_pago" && !rechazoSeguro(error)) return { error: sinConfirmar("el pago"), para };
     if (rutaComprobante) await supabase.storage.from(BUCKET).remove([rutaComprobante]);
     if (error.hint === "otro_pago") return { error: error.message, pide: "otro_pago", para };
-    volver(ruta, "error", error.message);
+    return rechazar(error.message);
   }
 
   // Lo que queda de un abono: se programa en la fecha elegida o se libera la programación que era para este pago.
@@ -156,6 +178,8 @@ export async function registrarAnticipo(previo: EstadoPago, fd: FormData): Promi
   const txt = (k: string) => String(fd.get(k) ?? "").trim(), para = txt("huella");
   const falla = (error: string): EstadoPago => ({ error, para });
   const supabase = await clienteAdmin("/compras/pagos");
+  const ya = await pagoDeSolicitud(supabase, txt("solicitud"));
+  if (ya) irAPagoRegistrado(ya, false);
   const monto = leerMonto(txt("monto")), archivo = fd.get("comprobante"), motivo = txt("motivo_anticipo"), origen = txt("origen");
   const comprobante = archivo instanceof File && archivo.size > 0 ? archivo : null;
   if (!monto) return falla("Escribe el monto con números, por ejemplo 1,250.50.");
@@ -176,6 +200,7 @@ export async function registrarAnticipo(previo: EstadoPago, fd: FormData): Promi
     ...(otroPago ? { otro_pago: true, nota_otro_pago: nota } : {}),
   } });
   if (error) {
+    if (error.hint !== "otro_pago" && !rechazoSeguro(error)) return falla(sinConfirmar("el anticipo"));
     await supabase.storage.from(BUCKET).remove([subida.ruta]);
     return error.hint === "otro_pago" ? { error: error.message, pide: "otro_pago", para } : falla(error.code === "P0001" ? error.message : "No se pudo registrar el anticipo. Inténtalo de nuevo.");
   }

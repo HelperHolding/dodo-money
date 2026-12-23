@@ -19,6 +19,8 @@ export function FormAnticipo({ proveedorId, proveedorNombre, empresa, hoy, dias,
   const [fecha, setFecha] = useState(hoy);
   const [estado, enviar, pendiente] = useActionState<EstadoPago, FormData>(registrarAnticipo, null);
   const [conf, setConf] = useState(SIN_CONFIRMACIONES);
+  // La misma solicitud mientras el formulario siga abierto: reintentar no duplica aunque la página se repinte.
+  const [solicitudFija] = useState(solicitud);
   // «Es otro pago» vale solo para los datos que la base advirtió: si cambia alguno, se borra y no regresa.
   const huella = JSON.stringify([monto, fecha, origen]);
   const vigentes = seguirConfirmaciones(conf, huella, estado ?? SIN_RESPUESTA);
@@ -38,11 +40,11 @@ export function FormAnticipo({ proveedorId, proveedorNombre, empresa, hoy, dias,
     }}>
       <input type="hidden" name="proveedor_id" value={proveedorId} />
       <input type="hidden" name="empresa" value={empresa.rfc} />
-      <input type="hidden" name="solicitud" value={solicitud} />
+      <input type="hidden" name="solicitud" value={solicitudFija} />
       <input type="hidden" name="huella" value={huella} />
 
       <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>
-      {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Compras → Razones sociales, o paga en efectivo.</p>}
+      {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Compras → Razones sociales.</p>}
       <div className="rejilla">
         <div className="campo"><label htmlFor="monto">Monto del anticipo</label>
           <input id="monto" name="monto" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} />
