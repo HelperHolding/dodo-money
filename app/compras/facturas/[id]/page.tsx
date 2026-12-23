@@ -1,10 +1,12 @@
 import { TareasDelDocumento } from "@/components/TareasDelDocumento";
 import {precioUnitario} from '@/lib/formato';
+import {textoMonedaOriginal} from '@/lib/compras/cfdi';
 import {RecepcionDirecta} from "../RecepcionDirecta";
 import { RecepcionesDodo } from "../RecepcionesDodo";
 import {randomUUID} from 'node:crypto';
 import {guardarUuidManualFactura} from '../acciones';
 import {ConvertirPrefactura} from "../ConvertirPrefactura";
+import {SustituirCfdi} from "../SustituirCfdi";
 import {OrigenPrefactura} from "../OrigenPrefactura";
 import {AdjuntarDocumento,AdjuntosCompra} from "../../adjuntos/Componentes";
 import {avanceFactura,type RecepcionFactura} from "@/lib/compras/recepcionFactura";
@@ -28,7 +30,8 @@ import { fechaEsperada } from "@/lib/compras/entregas";
 import { diasDePago } from "../../servidor";
 import { CUENTAS_GASTO, CUENTAS_MEMO, NOMBRE_CUENTA, esCuentaPl } from "@/lib/finanzas/cuentas";
 import { textoCubre } from "@/lib/finanzas/cubre";
-import { puedeEditarCompras } from "@/lib/roles";
+import { puedeEditarCompras, puedeEditarFinanzas, puedeVerFinanzas } from "@/lib/roles";
+import { BloqueCapex, capexVisible } from "@/app/finanzas/capex/BloqueCapex";
 import {
   asignarCuentaFactura, asignarDestino, cambiarPeriodoFactura, cambiarVencimientoFactura, cancelarFacturaAccion, guardarCuentasConceptos, ligarOrdenes, marcarRevisada,
   programarPagoFactura, programarRecepcionFactura, sustituirGastoManual,
@@ -37,6 +40,7 @@ import {
 type Factura = {
   id: string; uuid: string | null; uuid_manual:string|null; origen: "cfdi" | "manual"; sustituido_por: string | null; serie: string | null; folio: string | null; tipo: "ingreso" | "egreso"; fecha_emision: string;
   rfc_receptor:string;rfc_emisor: string; nombre_emisor: string; regimen_emisor: string; metodo_pago: string | null; forma_pago: string | null;
+  moneda: string; tipo_cambio: number; total_moneda: number | null;
   subtotal: number; descuento: number; iva: number; retenciones: number; total: number; saldo: number; proveedor_id: string; sucursal_id: string | null; cuenta_pl: string | null;
   cubre_desde: string; cubre_hasta: string;
   uuid_relacionado: string | null; vence_el: string; estado: EstadoFactura; revisada: boolean; revision_nota: string | null;
@@ -50,11 +54,11 @@ type Orden = { id: string; folio: string; estado: string; sucursales: { nombre: 
 type Renglon = { orden_id: string; descripcion: string; cantidad: number; precio: number; tasa_iva: TasaIva; recibido: number };
 type Relacionada = { id: string; serie: string | null; folio: string | null; uuid: string; tipo: string; total: number; estado: EstadoFactura };
 
-export default async function DetalleFactura({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
-  const [{ id }, { ok, error }] = await Promise.all([params, searchParams]);
+export default async function DetalleFactura({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liga?: string }> }) {
+  const [{ id }, { ok, error, liga }] = await Promise.all([params, searchParams]);
   const { supabase, perfil } = await obtenerPerfil();
   const { data: f } = await supabase.from("facturas_saldo")
-    .select("id, uuid, uuid_manual, origen, sustituido_por, serie, folio, tipo, fecha_emision, rfc_receptor, rfc_emisor, nombre_emisor, regimen_emisor, metodo_pago, forma_pago, subtotal, descuento, iva, retenciones, total, saldo, proveedor_id, sucursal_id, cuenta_pl, cubre_desde, cubre_hasta, uuid_relacionado, vence_el, estado, revisada, revision_nota, pagado, falta_complemento, recepcion_programada_el,pago_programado_forma, pago_programado_el, xml_ruta, pdf_ruta, motivo_cancelacion, proveedores(razon_social, nombre_comercial, regimen_fiscal,dias_entrega)")
+    .select("id, uuid, uuid_manual, origen, sustituido_por, serie, folio, tipo, fecha_emision, rfc_receptor, rfc_emisor, nombre_emisor, regimen_emisor, metodo_pago, forma_pago, moneda, tipo_cambio, total_moneda, subtotal, descuento, iva, retenciones, total, saldo, proveedor_id, sucursal_id, cuenta_pl, cubre_desde, cubre_hasta, uuid_relacionado, vence_el, estado, revisada, revision_nota, pagado, falta_complemento, recepcion_programada_el,pago_programado_forma, pago_programado_el, xml_ruta, pdf_ruta, motivo_cancelacion, proveedores(razon_social, nombre_comercial, regimen_fiscal,dias_entrega)")
     .eq("id", id).maybeSingle<Factura>();
   if (!f) notFound();
 
@@ -109,6 +113,10 @@ export default async function DetalleFactura({ params, searchParams }: { params:
   const [urlXml, urlPdf] = await Promise.all([firmar(f.xml_ruta), firmar(f.pdf_ruta)]);
   // Compromiso fijo al que ya está ligada (si hay): en lugar de "Hacer compromiso", el enlace a ese compromiso.
   const { data: compromisoLigado } = await supabase.from("compromiso_fechas").select("compromiso_id").eq("factura_id", id).maybeSingle<{ compromiso_id: string }>();
+  // CFDI anteriores de esta misma factura (sustituciones confirmadas), con sus archivos originales.
+  const { data: sustituciones } = await supabase.from("cfdi_sustituciones").select("id,uuid_anterior,original,motivo,confirmado_en,perfiles!usuario_id(nombre)").eq("factura_id", id).not("confirmado_en", "is", null).order("confirmado_en", { ascending: false })
+    .returns<{ id: string; uuid_anterior: string; original: { serie: string | null; folio: string | null; fecha_emision: string; total: number; xml_ruta: string | null; pdf_ruta: string | null }; motivo: string; confirmado_en: string; perfiles: { nombre: string } | null }[]>();
+  const anteriores = await Promise.all((sustituciones ?? []).map(async (x) => ({ ...x, urlXml: await firmar(x.original.xml_ruta), urlPdf: await firmar(x.original.pdf_ruta) })));
   const { data: cancelacion } = await supabase.from("factura_cancelaciones").select("motivo, creado_en, ordenes, perfiles!usuario_id(nombre)").eq("factura_id", id).maybeSingle<{motivo:string;creado_en:string;ordenes:string[];perfiles:{nombre:string}|null}>();
   const [auditoria,programaciones,notas] = await Promise.all([
    supabase.from("facturas").select("creado_en,revisada_en,revision_nota,cancelada_en,motivo_cancelacion,creador:perfiles!creado_por(nombre),revisor:perfiles!revisada_por(nombre),cancelador:perfiles!cancelada_por(nombre)").eq("id",id).maybeSingle<{creado_en:string;revisada_en:string|null;revision_nota:string|null;cancelada_en:string|null;motivo_cancelacion:string|null;creador:{nombre:string}|null;revisor:{nombre:string}|null;cancelador:{nombre:string}|null}>(),
@@ -138,7 +146,9 @@ export default async function DetalleFactura({ params, searchParams }: { params:
   const dias = await diasDePago(supabase);
   const plazo = f.proveedores?.dias_entrega;
   const recepcionSugerida=fechaEsperada(hoy,plazo??null);
+  const conCapex = puedeVerFinanzas(perfil.rol) && await capexVisible(supabase, f.sucursal_id, "factura", f.id);
 
+  const monedaOriginal = textoMonedaOriginal(f);
 
   return (
     <>
@@ -149,7 +159,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       <p className="saldo-nota">Empresa: {razon?.razon_social??f.rfc_receptor} · {f.rfc_receptor}</p>
       {f.origen==='manual'&&f.uuid_manual&&<p className="saldo-nota">UUID: <strong>{f.uuid_manual}</strong> · capturado manualmente · XML pendiente</p>}
       {!ligadas.length&&f.tipo==="ingreso"&&f.estado!=="cancelada"&&<RecepcionDirecta id={id} conceptos={conceptos??[]} recepciones={directas} hoy={hoy} edita={edita}/>}
-      <div className="ficha-indicadores"><div><small>Estado del documento</small><strong className="ficha-estado" data-estado={f.estado}>{nombreEstadoFactura(f.tipo, f.estado)}</strong></div><div><small>Total original</small><strong>{pesos(f.total)}</strong></div><div><small>Saldo pendiente</small><strong>{pesos(f.estado === "cancelada" ? 0 : f.saldo)}</strong></div><div><small>Fecha de vencimiento</small><strong>{fechaTexto(f.vence_el)}</strong></div></div>
+      <div className="ficha-indicadores"><div><small>Estado del documento</small><strong className="ficha-estado" data-estado={f.estado}>{nombreEstadoFactura(f.tipo, f.estado)}</strong></div><div><small>Total original</small><strong>{pesos(f.total)}</strong>{monedaOriginal&&<small>{monedaOriginal}</small>}</div><div><small>Saldo pendiente</small><strong>{pesos(f.estado === "cancelada" ? 0 : f.saldo)}</strong></div><div><small>Fecha de vencimiento</small><strong>{fechaTexto(f.vence_el)}</strong></div></div>
       <div className="orden-acciones-encabezado ficha-barra">
         {edita&&<AdjuntarDocumento tipo="factura" id={f.id}/>}
         {edita&&f.origen==='manual'&&f.tipo==='ingreso'&&!f.sustituido_por&&!f.xml_ruta&&<details className="orden-accion-desplegable"><summary className="boton boton-secundario">{f.uuid_manual?'Corregir UUID manual':'Capturar UUID sin XML'}</summary><div className="orden-accion-formulario"><form action={guardarUuidManualFactura} className="formulario">
@@ -160,6 +170,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
           <BotonEnviar>Guardar UUID manual</BotonEnviar>
         </form></div></details>}
         {edita&&f.origen==='manual'&&f.tipo==='ingreso'&&f.estado!=='cancelada'&&!f.sustituido_por&&<ConvertirPrefactura id={f.id}/>}
+        {edita&&perfil.rol==='admin'&&f.origen==='cfdi'&&f.tipo==='ingreso'&&!f.sustituido_por&&f.uuid&&<SustituirCfdi id={f.id} uuid={f.uuid} folio={`${f.serie??''}${f.folio??''}`||'Sin folio'}/>}
         {edita && f.tipo === "ingreso" && opcionesOrden.filter(o=>ligadas.includes(o.id)&&o.estado==="confirmada").map(o=><Link key={o.id} className="boton boton-secundario" href={`/compras/ordenes/${o.id}?recibir=1#recepcion-orden`}>Registrar recepción{ligadas.length>1?` · ${o.folio}`:""}</Link>)}
         {edita && <details><summary>Programar / revisar</summary>      {edita && (
         <section className="seccion">
@@ -233,7 +244,13 @@ export default async function DetalleFactura({ params, searchParams }: { params:
           </details>
       )}
       </div>
-      <Aviso ok={ok} error={error} /><TareasDelDocumento supabase={supabase} tipo="factura" id={id} rol={perfil.rol} hoy={hoyCalendarioMX()} />
+      <Aviso ok={ok} error={error} liga={liga} /><TareasDelDocumento supabase={supabase} tipo="factura" id={id} rol={perfil.rol} hoy={hoyCalendarioMX()} />
+      {anteriores.length > 0 && <section className="seccion" aria-labelledby="t-cfdi-anteriores"><h2 id="t-cfdi-anteriores">CFDI anteriores</h2>
+        <p className="saldo-nota">Esta factura cambió de CFDI. Pagos, órdenes y recepciones se conservaron en el mismo registro.</p>
+        <ul className="lista-simple">{anteriores.map((x) => <li key={x.id}><strong>{x.original.serie ?? ""}{x.original.folio ?? "Sin folio"}</strong> · UUID {x.uuid_anterior} · emitido {fechaTexto(x.original.fecha_emision)} · {pesos(Number(x.original.total))}
+          {x.urlXml && <> · <a href={x.urlXml} target="_blank" rel="noreferrer">XML anterior</a></>}{x.urlPdf && <> · <a href={x.urlPdf} target="_blank" rel="noreferrer">PDF anterior</a></>}
+          <br /><small>Sustituido el {new Date(x.confirmado_en).toLocaleString("es-MX", { timeZone: "America/Mexico_City" })} por {x.perfiles?.nombre ?? "Administración"} · {x.motivo}</small></li>)}</ul>
+      </section>}
       {f.estado === "cancelada" && <section className="seccion"><h2>Cancelación registrada</h2><p>{f.motivo_cancelacion}</p><p>Este registro ya no cuenta como gasto en el P&amp;L ni como pago pendiente.</p>{cancelacion && <><p>{cancelacion.perfiles?.nombre ?? "Administración"} · {new Date(cancelacion.creado_en).toLocaleString("es-MX", { timeZone: "America/Mexico_City" })}</p><p>Importe original: <strong>{pesos(f.total)}</strong></p>{cancelacion.ordenes.length > 0 && <p>Órdenes anteriormente vinculadas: {cancelacion.ordenes.map((orden, i) => <Fragment key={orden}>{i > 0 && " · "}<Link href={`/compras/ordenes/${orden}`}>Ver orden {i + 1}</Link></Fragment>)}</p>}</>}</section>}
 
       <div className="detalle-con-lado compra-ficha-lado"><div className="detalle-principal">
@@ -284,6 +301,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
           <dt>Subtotal</dt><dd>{pesos(f.subtotal)}{Number(f.descuento) ? ` · descuento ${pesos(f.descuento)}` : ""}</dd>
           <dt>IVA</dt><dd>{pesos(f.iva)}{Number(f.retenciones) ? ` · retenciones ${pesos(f.retenciones)}` : ""}</dd>
           <dt>Total</dt><dd><strong>{pesos(f.total)}</strong>{f.tipo === "ingreso" && f.estado !== "cancelada" ? ` · saldo ${pesos(f.saldo)}` : ""}</dd>
+          {monedaOriginal && <><dt>Moneda del CFDI</dt><dd>{monedaOriginal} · los importes de arriba ya están en pesos</dd></>}
           {f.tipo === "ingreso" && <><dt>Vence</dt><dd>{fechaTexto(f.vence_el)}{vencida(f, hoy) ? " · vencida" : ""}</dd></>}
           {f.tipo === "ingreso" && Number(f.pagado) > 0 && <><dt>Pagado</dt><dd>{pesos(f.pagado)}</dd></>}
           {f.pago_programado_el && <><dt>Pago programado</dt><dd>{fechaTexto(f.pago_programado_el)} · {f.pago_programado_forma?NOMBRE_FORMA_PAGO[f.pago_programado_forma]:"Forma por definir"}</dd></>}
@@ -413,6 +431,7 @@ export default async function DetalleFactura({ params, searchParams }: { params:
       )}
 
 </>},
+        ...(conCapex ? [{id:"capex", titulo:"CAPEX de apertura", contenido:<BloqueCapex db={supabase} tipo="factura" id={f.id} sucursalId={f.sucursal_id} subtotal={Number(f.subtotal) - Number(f.descuento)} cancelado={f.estado === "cancelada"} uuidRelacionado={f.uuid_relacionado} puedeEditar={puedeEditarFinanzas(perfil.rol)} />}] : []),
         {id:"adjuntos",titulo:"Adjuntos",contenido:<AdjuntosCompra tipo="factura" id={f.id}/>},
       ]} /></div><HistorialCompra id={f.id} edita={puedeEditarCompras(perfil.rol)} accion={agregarNotaFactura} eventos={eventos}/></div>
     </>

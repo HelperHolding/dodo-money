@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ordenDesdeApi, estadoDesdeApi, montosApi, fechaListado } from "./api.mjs";
+import { ordenDesdeApi, estadoDesdeApi, montosApi, fechaListado, sinRechazoSuelto, esDetalleOrden } from "./api.mjs";
 
 // Forma real de la API (orden 2482139768 del 20/10/2026), sin datos de cliente ni repartidor.
 const totales = (sub, rest, subRest, rappi, total) => ({ total: { id: "suggested_total", value: total }, details: [{ id: "subtotal", value: sub }, { id: "discounts_partner_store", value: -rest }, { id: "subtotal_rest", value: subRest }, { id: "discounts_rappi", value: -rappi }] });
@@ -37,9 +37,45 @@ test("API Rappi: rechaza montos o renglones que no cuadran", () => {
   assert.throws(() => ordenDesdeApi(detalle({ order_totals: undefined }), "MX1"), /sin totales/);
   assert.throws(() => ordenDesdeApi(detalle({ payment_method: "" }), "MX1"), /método de pago/);
 });
+test("API Rappi: absorbe el centavo de redondeo de Rappi en el descuento", () => {
+  // Orden real 2493277090 (01/12/2026, Solo Dodo Coca-Cola): 240 − 68.70 = 171.30 − 108.40 = 62.90, Rappi reporta 62.91.
+  const real = detalle({ id: 2493277090, created_at: "2026-12-01 19:41:10", products: [{ name: "Solo Dodo Coca-Cola", units: 1, total_price: 240, toppings: [topping("Jamon y Champiñones", 1), topping("Coca Cola Light 600ml", 2)] }],
+    order_totals: totales(240, 68.7, 171.3, 108.4, 62.91) });
+  const r = ordenDesdeApi(real, "MX1930486109").orden;
+  assert.deepEqual([r.bruto, r.descuento_restaurante, r.subtotal_restaurante, r.descuento_rappi, r.facturar], [240, 68.7, 171.3, 108.39, 62.91]);
+  // También en el descuento del restaurante, y con 2 centavos de tolerancia como máximo.
+  const rest = ordenDesdeApi(detalle({ order_totals: totales(411, 10.01, 401, 58.8, 342.2) }), "MX1").orden;
+  assert.deepEqual([rest.descuento_restaurante, rest.subtotal_restaurante, rest.descuento_rappi], [10, 401, 58.8]);
+  assert.throws(() => ordenDesdeApi(detalle({ order_totals: totales(411, 0, 411, 68.8, 342.23) }), "MX1"), /no cuadran/);
+});
 test("API Rappi: montos sin descuentos y fecha del listado", () => {
   assert.deepEqual(montosApi({ order_totals: { total: { value: 199 }, details: [{ id: "subtotal", value: 199 }] } }), { bruto: 199, descuento_restaurante: 0, subtotal_restaurante: 199, descuento_rappi: 0, facturar: 199 });
   assert.equal(fechaListado({ created_at: "2026-10-20 22:52:32" }), "2026-10-20");
+});
+
+import { avanzarConReintentos } from "./api.mjs";
+test("historial: si el portal falla al cambiar de página, pulsa «Reintentar» sin volver a dar «siguiente»", async () => {
+  // Simula el portal: la página pedida falla `fallaVeces` veces y luego carga.
+  const portal = (fallaVeces, hayBoton = true) => {
+    const s = { clics: 0, reintentos: 0, fallos: 0, cargada: false };
+    const pedir = () => setTimeout(() => { if (s.fallos < fallaVeces) s.fallos++; else s.cargada = true; }, 5);
+    return { s, o: { siguiente: async () => { s.clics++; pedir(); }, reintentar: async () => { if (!hayBoton) return false; s.reintentos++; pedir(); return true; },
+      cargo: () => s.cargada, fallos: () => s.fallos, espera: 500 } };
+  };
+  let p = portal(0); assert.equal(await avanzarConReintentos(p.o), true); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 0]);
+  p = portal(2); assert.equal(await avanzarConReintentos(p.o), true); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 2]);
+  p = portal(9); assert.equal(await avanzarConReintentos({ ...p.o, intentos: 3 }), false); assert.deepEqual([p.s.clics, p.s.reintentos], [1, 3]);
+  p = portal(1, false); assert.equal(await avanzarConReintentos(p.o), false); assert.equal(p.s.clics, 1);
+});
+
+import { clicSiguiente } from "./api.mjs";
+test("historial: si algo tapa «siguiente», manda el clic directo al botón en vez de tumbar la corrida", async () => {
+  const boton = (tapado) => {
+    const s = { clics: 0, eventos: [], timeout: null };
+    return { s, b: { click: async (o) => { s.timeout = o?.timeout; if (tapado) throw Error("locator.click: Timeout exceeded"); s.clics++; }, dispatchEvent: async (t) => { s.eventos.push(t); } } };
+  };
+  let x = boton(false); assert.equal(await clicSiguiente(x.b, 50), "clic"); assert.deepEqual([x.s.clics, x.s.eventos, x.s.timeout], [1, [], 50]);
+  x = boton(true); assert.equal(await clicSiguiente(x.b, 50), "evento"); assert.deepEqual([x.s.clics, x.s.eventos], [0, ["click"]]);
 });
 
 import { planearVuelta } from "./api.mjs";
@@ -86,4 +122,61 @@ test("esperarHasta: espera a que la condición se cumpla y respeta el tope", asy
   // Una condición que se cumple tarde (como el JSON del portal que tarda más de 500 ms) sí se alcanza.
   let listo = false; setTimeout(() => { listo = true; }, 700);
   assert.equal(await esperarHasta(() => listo, 3000, 50), true);
+});
+
+test("sinRechazoSuelto: si nadie la espera no hay rechazo suelto; si se espera, sigue fallando", async () => {
+  const sueltos = [];
+  const anotar = (e) => sueltos.push(e);
+  process.on("unhandledRejection", anotar);
+  try {
+    sinRechazoSuelto(Promise.reject(new Error("Timeout 60000ms"))); // como abrirOrden cuando abrir() devuelve false
+    const esperada = sinRechazoSuelto(new Promise((_, no) => setTimeout(() => no(new Error("otro")), 5)));
+    await assert.rejects(esperada, /otro/);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(sueltos, []);
+  } finally {
+    process.off("unhandledRejection", anotar);
+  }
+});
+
+import { tiendasPermitidas, elegirTienda, nombreCache, fechaDeCache } from "./api.mjs";
+test("tiendas: principal primero, Turbo de RAPPI_TIENDAS, sin repetidos ni basura", () => {
+  assert.deepEqual(tiendasPermitidas("MX1930494033, MX1930486109,,x1,", "MX1930486109"), ["MX1930486109", "MX1930494033"]);
+  assert.deepEqual(tiendasPermitidas(undefined, "MX1930486109"), ["MX1930486109"]);
+  const t = ["MX1930486109", "MX1930494033"];
+  assert.equal(elegirTienda(undefined, t), "MX1930486109");
+  assert.equal(elegirTienda("", t), "MX1930486109");
+  assert.equal(elegirTienda(" MX1930494033 ", t), "MX1930494033");
+  assert.throws(() => elegirTienda("MX999", t), /RAPPI_TIENDAS/);
+});
+test("caché por tienda: la principal conserva el nombre viejo y la limpieza reconoce ambas", () => {
+  assert.equal(nombreCache("MX1930486109", "2026-11-09", "MX1930486109"), "cache-2026-11-09.json");
+  assert.equal(nombreCache("MX1930494033", "2026-11-09", "MX1930486109"), "cache-MX1930494033-2026-11-09.json");
+  assert.equal(fechaDeCache("cache-2026-11-09.json"), "2026-11-09");
+  assert.equal(fechaDeCache("cache-MX1930494033-2026-11-09.json"), "2026-11-09");
+  assert.equal(fechaDeCache("cache-2026-11-09.json.tmp"), null);
+  assert.equal(fechaDeCache("sesion.json"), null);
+});
+import { crearTurnos } from "./api.mjs";
+test("turnos: otra tienda espera a que termine la primera; la misma tienda empalmada se salta", async () => {
+  const turno = crearTurnos(), orden = [];
+  const tarea = (nombre, ms) => async () => { orden.push(`inicia ${nombre}`); await new Promise((r) => setTimeout(r, ms)); orden.push(`termina ${nombre}`); return nombre; };
+  const [calma, turbo, otraCalma] = await Promise.all([turno("MX1", tarea("calma", 30)), turno("MX2", tarea("turbo", 5)), turno("MX1", tarea("calma2", 5))]);
+  assert.deepEqual(calma, { ocupado: false, resultado: "calma" });
+  assert.deepEqual(turbo, { ocupado: false, resultado: "turbo" });
+  assert.deepEqual(otraCalma, { ocupado: true });
+  assert.deepEqual(orden, ["inicia calma", "termina calma", "inicia turbo", "termina turbo"]);
+  // Un error no traba la fila: la siguiente corrida arranca y la tienda queda libre.
+  await assert.rejects(turno("MX1", async () => { throw new Error("falla"); }), /falla/);
+  assert.deepEqual(await turno("MX1", async () => "otra vez"), { ocupado: false, resultado: "otra vez" });
+});
+
+test("detalle de orden: no confunde la linea de tiempo con el detalle", () => {
+  // 15/12/2026: el portal pide tambien .../orders/{id}/timeline y suele responder antes que el detalle.
+  const base = "https://services.mxgrability.rappi.com/api/rs-platform-gateway/orders/partner/status/v2/store/1930486109/orders/2497158987";
+  assert.equal(esDetalleOrden(base, "1930486109", "2497158987"), true);
+  assert.equal(esDetalleOrden(`${base}?lang=es`, "1930486109", "2497158987"), true);
+  assert.equal(esDetalleOrden(`${base}/timeline`, "1930486109", "2497158987"), false);
+  assert.equal(esDetalleOrden(`${base}1`, "1930486109", "2497158987"), false);
+  assert.equal(esDetalleOrden(base, "1930494033", "2497158987"), false);
 });

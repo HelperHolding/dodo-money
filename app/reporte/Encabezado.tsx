@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { Imprimir } from "@/components/Imprimir";
 import { fechaMX, fechaTexto, hora } from "@/lib/formato";
 
@@ -17,7 +18,7 @@ export function EncabezadoReporte({ titulo, sucursal, detalle, generadoPor }: {
             <p>Dodo Pizza {sucursal} · {detalle}</p>
             <p className="saldo-nota">Generado por {generadoPor} el {fechaTexto(fechaMX(ahora))} a las {hora(ahora)}</p>
           </div>
-          <img src="/logo-dodo.png" alt="Dodo Pizza" width={48} height={48} />
+          <img src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={48} height={48} />
         </div>
       </section>
     </>

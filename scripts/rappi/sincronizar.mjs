@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import { chromium } from "playwright-core";
 import { parsearDetalle, leerListado } from "./parsear.mjs";
+import { esDetalleOrden, clicSiguiente } from "./api.mjs";
 
 const PORTAL = "https://restaurantes.rappi.com";
 const arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : (process.argv[i + 1] ?? ""); };
@@ -72,7 +73,7 @@ async function idsDelDia() {
     // Botón "siguiente": el último botón del paginador que acompaña a "Mostrando ...".
     const siguiente = pagina.locator(":has(> :text('Mostrando'))").first().locator("button").last();
     if (!(await siguiente.count()) || await siguiente.isDisabled()) break;
-    await siguiente.click();
+    await clicSiguiente(siguiente);
     await pagina.waitForFunction((id) => !document.querySelector("#global-page-container")?.innerText.includes(`#${id}`), filas[0].id, { timeout: 30_000 }).catch(() => {});
   }
   return [...vistos].filter(([, f]) => f === fecha).map(([id]) => id);
@@ -99,7 +100,7 @@ try {
   for (const id of ids) {
     try {
       // El portal redondea a pesos en pantalla; los centavos vienen en el JSON que carga el detalle.
-      const json = pagina.waitForResponse((r) => r.url().includes(`/orders/partner/status/v2/store/${RAPPI_TIENDA.slice(2)}/orders/${id}`) && r.ok(), { timeout: 60_000 })
+      const json = pagina.waitForResponse((r) => esDetalleOrden(r.url(), RAPPI_TIENDA.slice(2), id) && r.ok(), { timeout: 60_000 })
         .then((r) => r.json()).catch(() => null);
       await abrir(`${PORTAL}/orders/history/${RAPPI_TIENDA.slice(2)}/${id}?storeIds=${RAPPI_TIENDA}`, "Total sugerido a facturar");
       const r = parsearDetalle(await pagina.locator("body").innerText(), RAPPI_TIENDA, await json);

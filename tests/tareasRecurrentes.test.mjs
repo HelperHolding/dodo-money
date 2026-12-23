@@ -7,8 +7,9 @@ const load=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8').replace(/^�
 const fase1=load('supabase/migrations/20261102120000_tareas.sql');
 const fase2=load('supabase/migrations/20261102200000_tareas_automaticas.sql');
 const migracion=load('supabase/migrations/20261102220000_tareas_recurrentes.sql');
-
-const nueva=async()=>{const db=new PGlite();await db.exec(BASE);await db.exec(EXTRA);await db.exec(fase1);await db.exec(fase2);await db.exec(migracion);return db;};
+// En producción mover_tarea ya es la de HD-34, que agrega «Reabrir».
+const reabrir=load('supabase/migrations/20261222210000_reabrir_tareas.sql');
+const nueva=async()=>{const db=new PGlite();await db.exec(BASE);await db.exec(EXTRA);await db.exec(fase1);await db.exec(fase2);await db.exec(migracion);await db.exec(reabrir);return db;};
 const rechaza=(p,re)=>assert.rejects(p,e=>{assert.match(e.message,re);return true;});
 const hoy=async(db,d)=>db.exec(`create or replace function hoy_mx() returns date language sql stable as $$select date '${d}'$$`);
 const crear=async(db,id,datos)=>{await como(db,id);return Number((await db.query(`select public.crear_tarea($1::jsonb) n`,[JSON.stringify(datos)])).rows[0].n);};
@@ -143,4 +144,10 @@ test('recurrentes: la prueba SQL de Sebastián termina en PRUEBAS OK',async()=>{
  try{
   await assert.rejects(db.exec(load('supabase/pruebas/20261102220000_tareas_recurrentes.sql')),e=>{assert.match(e.message,/^PRUEBAS OK$/);return true;});
  }finally{await db.close();}
+});
+
+test('detalle: «Dejar de repetir» va dentro de «Cancelar tarea»',()=>{
+ const p=load('app/tareas/[numero]/page.tsx'),i=p.indexOf('<summary>Cancelar tarea</summary>'),d=p.indexOf('name="detener"');
+ assert.ok(i>0&&d>i&&d<p.indexOf('</details>',i));
+ assert.equal(p.split('name="detener"').length,2);
 });

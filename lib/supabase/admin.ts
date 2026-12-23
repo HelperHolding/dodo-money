@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 export function crearClienteAdmin() {
@@ -10,5 +11,5 @@ export function urlInvitacion() {
   if(!url) throw new Error("Configura APP_URL con la dirección de Dodo MX.");
   const parsed=new URL(url);
   if(parsed.protocol!=="https:"||parsed.username||parsed.password) throw new Error("APP_URL debe ser una dirección HTTPS válida.");
-  return `${parsed.origin}/invitacion`;
+  return `${parsed.origin}${BASE}/invitacion`;
 }

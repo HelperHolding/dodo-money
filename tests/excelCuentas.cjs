@@ -27,7 +27,7 @@ test('Excel cuentas: cada importe concilia con su detalle y acumulado; no suma s
    if(m){let sum=0;for(let n=+m[1];n<=+m[2];n++)sum+=Number(detalle.celdas.get('L'+n));assert.equal(Math.round(sum*100)/100,resumen.celdas.get(ref),ref);}
    else {const a=/^ROUND\(SUM\(C(\d+):D\d+\),2\)$/.exec(f);assert.ok(a,f);assert.equal(Math.round((resumen.celdas.get('C'+a[1])+resumen.celdas.get('D'+a[1]))*100)/100,resumen.celdas.get(ref));}
  }
- assert.ok([...detalle.formulas.values()].some(f=>f.includes('https://dodo-money-j31t.vercel.app/compras/facturas/id')));
+ assert.ok([...detalle.formulas.values()].some(f=>f.includes('https://dodo-money-j31t.vercel.app/dodopizza/compras/facturas/id')));
  assert.equal(detalle.celdas.get('K6'),'AA0EA0AA-E7A8-49B5-9ED6-180B7E0A47E8');
  assert.equal(typeof detalle.celdas.get('G6'),'number');assert.equal(typeof detalle.celdas.get('L6'),'number');
  assert.ok(hojas[0].filas[5][2].enlaceInterno.startsWith("'Detalle'!A"));

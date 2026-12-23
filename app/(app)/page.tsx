@@ -1,4 +1,6 @@
 import {DashboardVentasInicio} from "@/components/DashboardVentasInicio";
+import { Suspense } from "react";
+import { VentasFijasCargando, VentasFijasInicio } from "@/components/VentasFijasInicio";
 import Link from "next/link";
 import { IconoInicio } from "@/components/IconoInicio";
 import { Aviso } from "@/components/Aviso";
@@ -9,7 +11,7 @@ import { Icono } from "@/components/Icono";
 import { obtenerContexto, puedeAbrirTurno } from "@/lib/contexto";
 import { fechaTexto, hoyCalendarioMX, hora, pesos } from "@/lib/formato";
 import { avanceRenglon } from "@/lib/compras/ordenes";
-import { puedeRecibirCompras, puedeVerVentas, puedeVerCompras, puedeVerFinanzas } from "@/lib/roles";
+import { puedeRecibirCompras, puedeVerVentas, puedeVerCompras, puedeVerFinanzas, veVentasDeTodas } from "@/lib/roles";
 import { NOMBRE_MOVIMIENTO, type Movimiento } from "@/lib/tipos";
 import { FranjaAlertas } from "@/app/cumplimiento/FranjaAlertas";
 import { leerAlertas } from "@/app/cumplimiento/datos";
@@ -19,8 +21,8 @@ import { abierta, ordenPendientes } from "@/lib/tareas";
 import { abrirTurno } from "./actions";
 import { confirmarMovimiento, rechazarMovimiento } from "./movimientos/actions";
 
-export default async function Inicio({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string;ventas_mes?:string;ventas_sucursal?:string }> }) {
-  const { ok, error,ventas_mes,ventas_sucursal } = await searchParams;
+export default async function Inicio({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string;ventas_mes?:string;ventas_sucursal?:string;hist?:string;alcance?:string }> }) {
+  const { ok, error,ventas_mes,ventas_sucursal,hist,alcance } = await searchParams;
   const { supabase, perfil, sucursal, turno, cajas, soloLectura } = await obtenerContexto();
 
   const hoy = hoyCalendarioMX();
@@ -43,7 +45,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const accesos = [
     ...(puedeVerVentas(perfil.rol) ? [
       { titulo: "Ventas", nota: "Venta diaria, pedidos y productos", href: `/ventas?sucursal=${sucursal.id}` },
-      { titulo: "Rappi", nota: "Órdenes, descuentos y productos", href: `/ventas/rappi?sucursal=${sucursal.id}` },
+      { titulo: "Rappi", nota: "Órdenes, descuentos y productos", href: `/ventas/delivery?agregador=rappi&sucursal=${sucursal.id}` },
+      { titulo: "Uber Eats", nota: "Pedidos, comisiones y depósito", href: `/ventas/delivery?agregador=uber&sucursal=${sucursal.id}` },
     ] : []),
     ...(puedeVerCompras(perfil.rol) ? [{ titulo: "Compras y pagos", nota: "Facturas, gastos sin CFDI y proveedores", href: "/compras/facturas" }] : []),
     ...(puedeVerFinanzas(perfil.rol) ? [
@@ -57,7 +60,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const fuentes = [
     ...(puedeVerVentas(perfil.rol) ? [
       { tabla: "ventas_dia", nombre: "Ventas Dodo IS", href: `/ventas?sucursal=${sucursal.id}` },
-      { tabla: "rappi_ordenes", nombre: "Órdenes Rappi", href: `/ventas/rappi?sucursal=${sucursal.id}` },
+      { tabla: "rappi_ordenes", nombre: "Órdenes Rappi", href: `/ventas/delivery?agregador=rappi&sucursal=${sucursal.id}` },
     ] : []),
     ...(puedeVerFinanzas(perfil.rol) ? [{ tabla: "mermas_dodo_dias", nombre: "Mermas Dodo IS", href: `/finanzas/mermas?sucursal=${sucursal.id}` }] : []),
   ];
@@ -213,7 +216,12 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
         )}
       </section>
 
-      {["admin","corporativo"].includes(perfil.rol)&&<DashboardVentasInicio supabase={supabase} rol={perfil.rol} mes={ventas_mes} sucursal={ventas_sucursal} porDefecto={sucursal.id} ruta="/"/>}
+      {/* Gráficas fijas: quien ve todas las sucursales ve la red; el gerente, solo la suya. */}
+      {puedeVerVentas(perfil.rol) && <Suspense fallback={<VentasFijasCargando />}>
+        <VentasFijasInicio supabase={supabase} sucursal={veVentasDeTodas(perfil.rol) ? null : sucursal.id} nombre={veVentasDeTodas(perfil.rol) ? "Toda la red" : sucursal.nombre} />
+      </Suspense>}
+
+      {["admin","corporativo"].includes(perfil.rol)&&<DashboardVentasInicio supabase={supabase} rol={perfil.rol} mes={ventas_mes} sucursal={ventas_sucursal} porDefecto={sucursal.id} ruta="/" hist={hist} alcance={alcance}/>}
 
       <section className="seccion" aria-labelledby="t-resumen">
         <h2 id="t-resumen">Ir a</h2>

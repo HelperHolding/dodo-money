@@ -53,6 +53,23 @@ export function realDelMes(reales: readonly NominaReal[], sucursal: string | nul
 export function totalEmpleado(e: EmpleadoReal) {
   return centavos(Object.keys(conceptosNomina).reduce((t, k) => t + Number(e[k as keyof typeof conceptosNomina] ?? 0), 0));
 }
+/**
+ * Provisión mensual de prestaciones que se pagan una vez al año (mínimos de ley): aguinaldo de 15 días y prima
+ * vacacional del 25 % sobre 12 días de vacaciones. Se calcula sobre el sueldo del reporte real del mes, así el gasto
+ * se reparte en todos los meses en lugar de caer completo cuando se paga.
+ */
+export const PROVISION_NOMINA = { aguinaldoDias: 15, vacacionesDias: 12, primaVacacional: 0.25 } as const;
+export const PCT_PROVISION = (PROVISION_NOMINA.aguinaldoDias + PROVISION_NOMINA.vacacionesDias * PROVISION_NOMINA.primaVacacional) / 365;
+export const provisionEmpleado = (e: Pick<EmpleadoReal, "sueldo">) => centavos(Number(e.sueldo ?? 0) * PCT_PROVISION);
+
+/** Provisión del mes por renglón; solo con nómina real (la plantilla estimada no la lleva). */
+export function provisionMes(reales: readonly NominaReal[], sucursal: string | null, mes: string) {
+  const r = { cocina: 0, gerencia: 0 };
+  const real = realDelMes(reales, sucursal, mes);
+  for (const e of real?.empleados ?? []) r[e.renglon] = centavos(r[e.renglon] + provisionEmpleado(e));
+  return r;
+}
+
 export function baseNominaMes(puestos: readonly Puesto[], reales: readonly NominaReal[], sucursal: string | null, fin: string) {
   const real = realDelMes(reales, sucursal, fin);
   if (!real) return nominaMes(puestos, [], sucursal, fin).plantilla;
@@ -71,7 +88,8 @@ export function nominaPeriodo(
   for (const m of meses) {
     const aj = ajustes.filter((a) => a.mes.slice(0, 7) === m.mes);
     const base = baseNominaMes(puestos, reales, sucursal, m.fin);
-    const n = { plantilla: base, cocina: base.cocina, gerencia: base.gerencia };
+    const prov = provisionMes(reales, sucursal, m.mes);
+    const n = { plantilla: base, cocina: centavos(base.cocina + prov.cocina), gerencia: centavos(base.gerencia + prov.gerencia) };
     for (const a of aj) if (a.sucursal_id === sucursal) n[a.renglon] = centavos(n[a.renglon] + Number(a.monto));
     r.plantilla.cocina += n.plantilla.cocina * m.fraccion;
     r.plantilla.gerencia += n.plantilla.gerencia * m.fraccion;

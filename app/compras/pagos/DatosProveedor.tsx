@@ -1,4 +1,5 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 import {useRef,useState,useId,useEffect} from 'react';
 import Link from 'next/link';
 import {fechaTexto} from '@/lib/formato';
@@ -10,7 +11,7 @@ export function DatosProveedor({id}:{id:string}){
  async function abrir(){
   if(!modal.current?.open)modal.current?.showModal();peticion.current?.abort();const control=new AbortController();peticion.current=control;
   setCargando(true);setError('');setDatos(null);setElegido('');
-  try{const r=await fetch(`/compras/proveedores/${encodeURIComponent(id)}/resumen`,{cache:'no-store',signal:control.signal});const d=await r.json().catch(()=>({error:'Recarga la página y vuelve a consultar; la sesión pudo haber vencido.'}));if(!r.ok||!d.proveedor)throw Error(d.error??'No se pudo consultar el proveedor.');if(control.signal.aborted)return;setDatos(d);setElegido(d.documentos.find((x:Datos['documentos'][number])=>x.url)?.tipo??'');}
+  try{const r=await fetch(`${BASE}/compras/proveedores/${encodeURIComponent(id)}/resumen`,{cache:'no-store',signal:control.signal});const d=await r.json().catch(()=>({error:'Recarga la página y vuelve a consultar; la sesión pudo haber vencido.'}));if(!r.ok||!d.proveedor)throw Error(d.error??'No se pudo consultar el proveedor.');if(control.signal.aborted)return;setDatos(d);setElegido(d.documentos.find((x:Datos['documentos'][number])=>x.url)?.tipo??'');}
   catch(e){if(!control.signal.aborted)setError(e instanceof Error?e.message:'No se pudo consultar el proveedor.');}
   finally{if(!control.signal.aborted)setCargando(false);}
  }

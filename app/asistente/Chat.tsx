@@ -1,4 +1,5 @@
 'use client';
+import { BASE } from "@/lib/ruta";
 import {useState,useRef,useEffect} from 'react';
 import Link from 'next/link';
 import type {FuenteIA,MensajeIA} from '@/lib/ia/validacion';
@@ -31,7 +32,7 @@ export function Chat({sucursales,sucursalInicial,gerente,conectado}:{sucursales:
   while(historia[0]?.role==='assistant')historia.shift();
   while(historia.length>1&&historia.reduce((s,m)=>s+m.content.length,0)>20000)historia.splice(0,2);
   try{
-   const r=await fetch('/api/asistente',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sucursal:sucursal||null,mensajes:historia.map(({role,content})=>({role,content}))})});
+   const r=await fetch(`${BASE}/api/asistente`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sucursal:sucursal||null,mensajes:historia.map(({role,content})=>({role,content}))})});
    if(r.redirected)throw Error('Inicia sesión nuevamente para continuar.');
    if(!r.headers.get('content-type')?.includes('application/json'))throw Error('El asistente no está disponible. Vuelve a intentar.');
    const dato=await r.json();if(!r.ok)throw Error(dato.error??'No se pudo consultar.');

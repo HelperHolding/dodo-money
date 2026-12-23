@@ -1,4 +1,4 @@
-export type Rol = "operacion" | "encargado" | "gerente" | "admin" | "corporativo";
+export type Rol = "operacion" | "encargado" | "gerente" | "admin" | "corporativo" | "marketing" | "aperturas";
 export type TipoCaja = "venta" | "cambios" | "boveda" | "caja_chica" | "corporativo";
 export type TipoTurno = "matutino" | "vespertino";
 export type MomentoArqueo = "inicio" | "traspaso" | "cierre";
@@ -19,6 +19,8 @@ export interface Perfil {
   activo: boolean;
   /** Contraseña temporal: la app lo manda a /cuenta hasta que la cambie. */
   debe_cambiar_contrasena: boolean;
+  /** Admin que también recibe en corporativo (salidas y recolecciones) sin cambiar de puesto. */
+  acepta_como_corporativo?: boolean;
 }
 
 export interface Sucursal {

@@ -1,3 +1,4 @@
+import { BASE, ORIGEN_PUBLICO } from "@/lib/ruta";
 import {precioUnitario} from '@/lib/formato';
 import {PDFDocument,StandardFonts,rgb} from 'pdf-lib';
 import {obtenerPerfil} from '@/lib/contexto';
@@ -40,7 +41,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
  for(const c of conceptos){texto(c.descripcion,true);texto(`${c.cantidad} ${c.unidad??''} | Precio unitario: ${precioUnitario(c.valor_unitario)} | Importe: ${pesos(c.importe)}`);y-=4;}
  y-=8;texto(`Subtotal: ${pesos(f.subtotal)} | Descuento: ${pesos(f.descuento)}`);texto(`IVA: ${pesos(f.iva)} | Retenciones: ${pesos(f.retenciones)}`);
  texto(`Total del documento: ${pesos(f.total)}`,true,12);texto(`Pagado: ${pesos(f.pagado)} | Saldo pendiente: ${pesos(f.saldo)}`,true,12);
- texto(`Consulta: https://dodo-money-j31t.vercel.app/compras/facturas/${f.id}`);
+ texto(`Consulta: ${ORIGEN_PUBLICO}${BASE}/compras/facturas/${f.id}`);
  const paginas=pdf.getPages();paginas.forEach((p,i)=>p.drawText(`Dodo MX | Reporte interno | ${i+1} / ${paginas.length}`,{x:40,y:25,size:8,font,color:rgb(.4,.4,.4)}));
  return new Response(Buffer.from(await pdf.save()),{headers:{'Content-Type':'application/pdf','Content-Disposition':`inline; filename="Dodo_MX_factura_${f.id}.pdf"`,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 }

@@ -53,12 +53,18 @@ export const MAX_DIAS_ARCHIVO = 92;
 export const ARCHIVO_MUY_GRANDE = "El archivo es muy grande para guardarlo de una vez; expórtalo e impórtalo por semanas.";
 
 /** Mensaje para el admin cuando falla el guardado: si Supabase cortó por tiempo, qué hacer; si no, el error tal cual. */
-export const DIA_CONCILIADO = "Ese día ya está conciliado en Banca → Conciliación. Anula esa conciliación antes de reemplazar sus ventas.";
+export const DIA_CONCILIADO = "Ese día ya está emparejado en Banca. Abre el movimiento en su cuenta y usa Deshacer antes de reemplazar sus ventas.";
 export const mensajeAlGuardar = (mensaje: string) => (
   /statement timeout/i.test(mensaje) ? ARCHIVO_MUY_GRANDE
     : /banca_conciliacion_documentos/i.test(mensaje) && /foreign key|23503/i.test(mensaje) ? DIA_CONCILIADO
     : mensaje
 );
+
+/**
+ * El kiosco cobra en la terminal NetPay, pero Dodo IS lo reporta como pago en línea. Del 1 al 21 dic 2026 esos pedidos
+ * coincidieron con los cobros de la terminal DODO PIZZA 2, así que cuentan como tarjeta. La app y el sitio siguen en línea.
+ */
+export const pagoCobrado = (pago: Pago, origen: Origen): Pago => (origen === "kiosco" && pago === "en_linea" ? "tarjeta" : pago);
 
 const COLUMNAS_PEDIDOS = [
   "OrderId", "Store", "Date", "Time", "Price", "PriceWithoutDiscount", "ProductsCount", "PaymentType", "Type",
@@ -129,7 +135,7 @@ export function extraerDatosBrutos(hojas: readonly Hoja[]): ArchivoBruto {
       sucursal: limpiar(r.Store),
       fecha: fechaDe(r.Date),
       hora: r.Time.padStart(5, "0"),
-      pago: PAGOS[r.PaymentType] ?? "otro",
+      pago: pagoCobrado(PAGOS[r.PaymentType] ?? "otro", ORIGENES[r.Source] ?? "otro"),
       tipo,
       origen: ORIGENES[r.Source] ?? "otro",
       origen_dodo: r.Source,

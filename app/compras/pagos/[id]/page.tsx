@@ -13,19 +13,27 @@ import { anularPago } from "../acciones";
 
 type Pago = {
   id: string; fecha: string; monto: number; forma: FormaPago; cuenta_origen: string | null; referencia: string | null; comprobante_ruta: string | null;
-  anulado_en: string | null; motivo_anulacion: string | null; motivo_fuera_de_dia: string | null; proveedores: { razon_social: string; nombre_comercial: string | null } | null;
+  rfc_pagador: string | null; anulado_en: string | null; motivo_anulacion: string | null; motivo_fuera_de_dia: string | null; proveedores: { razon_social: string; nombre_comercial: string | null } | null;
   origen_historico:string|null;nota_regularizacion:string|null;creado_en:string;nota_boveda:string|null;origen_fondos:string|null;reserva_boveda_id:string|null;
+  nota_otro_pago: string | null;
 };
+type Vinculo = { banca_conciliaciones: { cuenta_id: string; pago_creado_id: string | null; banca_conciliacion_movimientos: { movimiento_id: string }[] } };
 type Aplicacion = { id: number; monto: number; facturas: { id: string; serie: string | null; folio: string | null; uuid: string | null } | null };
 
 export default async function DetallePago({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const [{ id }, { ok, error }] = await Promise.all([params, searchParams]);
   const { supabase, perfil } = await obtenerPerfil();
   const { data: p } = await supabase.from("pagos")
-    .select("id, fecha, monto, forma, cuenta_origen, referencia, comprobante_ruta, anulado_en, motivo_anulacion, motivo_fuera_de_dia, origen_historico,nota_regularizacion,creado_en,nota_boveda,origen_fondos,reserva_boveda_id,proveedores(razon_social, nombre_comercial)")
+    .select("id, fecha, monto, forma, cuenta_origen, referencia, comprobante_ruta, rfc_pagador, anulado_en, motivo_anulacion, motivo_fuera_de_dia, origen_historico,nota_regularizacion,creado_en,nota_boveda,origen_fondos,reserva_boveda_id,nota_otro_pago:solicitud_datos->>nota_otro_pago,proveedores(razon_social, nombre_comercial)")
     .eq("id", id).maybeSingle<Pago>();
   if (!p) notFound();
-  const { data: aplicaciones } = await supabase.from("pago_aplicaciones").select("id, monto, facturas(id, serie, folio, uuid)").eq("pago_id", id).order("id").returns<Aplicacion[]>();
+  const [{ data: aplicaciones }, banca] = await Promise.all([
+    supabase.from("pago_aplicaciones").select("id, monto, facturas(id, serie, folio, uuid)").eq("pago_id", id).order("id").returns<Aplicacion[]>(),
+    supabase.from("banca_conciliacion_documentos").select("banca_conciliaciones!inner(cuenta_id,pago_creado_id,banca_conciliacion_movimientos(movimiento_id))")
+      .eq("pago_id", id).eq("activa", true).maybeSingle<Vinculo>(),
+  ]);
+  const enBanca = banca.data?.banca_conciliaciones, movimiento = enBanca?.banca_conciliacion_movimientos[0]?.movimiento_id;
+  const ligaBanca = enBanca && `/banca/cuentas/${enBanca.cuenta_id}?pestana=todos${movimiento ? `&mov=${movimiento}` : ""}`;
   const url = p.comprobante_ruta ? (await supabase.storage.from("facturas").createSignedUrl(p.comprobante_ruta, 3600)).data?.signedUrl : null;
   const edita = puedeEditarCompras(perfil.rol) && !p.anulado_en;
 
@@ -35,11 +43,14 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
       <Aviso ok={ok} error={error} />
       <section className="seccion">
         <dl className="tarjeta-datos">
+          <dt>Pagó</dt><dd>{p.rfc_pagador ?? "Sin identificar · registro anterior"}</dd>
           <dt>Origen del dinero</dt><dd>{p.origen_fondos==="historico"?`Histórico · ${p.origen_historico==="boveda"?"Bóveda":p.origen_historico==="ventas"?"Caja de ventas":p.origen_historico==="tarjeta"?"Tarjeta":"Transferencia"} · ya descontado`:p.origen_fondos==="tarjeta"?"Tarjeta":p.origen_fondos==="ventas"?"Efectivo de ventas · caja del turno":p.origen_fondos==="boveda"?<Link href="/compras/pagos/reservas">{p.nota_boveda?"Bóveda · efectivo acumulado":"Bóveda · reserva autorizada"}</Link>:p.origen_fondos==="transferencia"?"Transferencia bancaria":"Sin identificar · registro anterior"}</dd>
           {p.origen_fondos==="historico"&&<><dt>Regularización</dt><dd>{p.nota_regularizacion}<p>Capturado {fechaTexto(fechaMX(p.creado_en))}. No genera salida ni devolución de efectivo al anular.</p></dd></>}
           {p.nota_boveda && <><dt>Anotación importante</dt><dd>{p.nota_boveda}</dd></>}
           {p.cuenta_origen && <><dt>Cuenta</dt><dd>{p.cuenta_origen}</dd></>}
           {p.referencia && <><dt>Referencia</dt><dd>{p.referencia}</dd></>}
+          {p.nota_otro_pago && <><dt>Es otro pago</dt><dd>{p.nota_otro_pago}</dd></>}
+          {ligaBanca && <><dt>Banco</dt><dd><Link href={ligaBanca}>{enBanca.pago_creado_id ? "Registrado desde Banca" : "Emparejado en Banca"} · ver movimiento</Link></dd></>}
           {p.motivo_fuera_de_dia && <><dt>Fuera de día de pago</dt><dd>{p.motivo_fuera_de_dia}</dd></>}
           {(aplicaciones ?? []).map((a) => (
             <Fragment key={a.id}><dt>{a.facturas ? <Link href={`/compras/facturas/${a.facturas.id}`}>{nombreFactura(a.facturas)}</Link> : "Factura"}</dt><dd>{pesos(a.monto)}</dd></Fragment>
@@ -47,14 +58,18 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
         </dl>
         {url && <a className="boton boton-secundario" href={url} target="_blank" rel="noreferrer">Ver comprobante</a>}
       </section>
-      {edita && (
+      {banca.error && <p className="aviso aviso-error" role="alert">No se pudo consultar si este pago está ligado a un movimiento de Banca.{edita && " Recarga la página para poder anularlo."}</p>}
+      {edita && ligaBanca && <p className="aviso aviso-info">{enBanca.pago_creado_id
+        ? "Este pago se registró desde Banca. Para anularlo, abre su movimiento y usa Deshacer: también se anula el pago."
+        : "Este pago está emparejado con un movimiento de Banca. Para anularlo, abre el movimiento, usa Deshacer y vuelve aquí."}</p>}
+      {edita && !ligaBanca && !banca.error && (
         <details className="seccion">
           <summary>Anular el pago</summary>
           <form action={anularPago} className="formulario">
             <input type="hidden" name="id" value={p.id} />
-            <div className="campo"><label htmlFor="motivo">Motivo</label><input id="motivo" name="motivo" required placeholder="Ej. se registró dos veces" /></div>
+            <div className="campo"><label htmlFor="motivo">Motivo</label><input id="motivo" name="motivo" required minLength={10} placeholder="Ej. se registró dos veces el mismo SPEI" /></div>
             {["boveda","ventas"].includes(p.origen_fondos??"")&&<p className="aviso">Anular devuelve el efectivo al origen registrado; si el turno de ventas ya cerró, la devolución entra a bóveda en el día actual. Confirma que el efectivo está nuevamente en bóveda o que nunca salió.</p>}
-            <BotonEnviar className="boton boton-alerta" confirmar="¿Anular este pago? Las facturas recuperan su saldo.">Anular pago</BotonEnviar>
+            <BotonEnviar className="boton boton-alerta" confirmar={`¿Anular el pago de ${pesos(p.monto)} a ${p.proveedores?.nombre_comercial ?? p.proveedores?.razon_social ?? "este proveedor"}? Las facturas recuperan su saldo y no se puede deshacer.`}>Anular pago</BotonEnviar>
           </form>
         </details>
       )}

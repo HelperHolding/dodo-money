@@ -1,9 +1,14 @@
-import Link from "next/link";
+import { BASE } from "@/lib/ruta";
+import { Icono } from "@/components/Icono";
+import { MenuCuenta } from "@/components/MenuCuenta";
 import { MenuLateral } from "@/components/MenuLateral";
 import { MigasDePan } from "@/components/MigasDePan";
-import { cerrarSesion } from "@/app/login/actions";
-import { accesosRapidos, menuLateral, NOMBRE_ROL } from "@/lib/roles";
+import { PestanasArea } from "@/components/PestanasArea";
+import { accesosRapidos, menuLateral, NOMBRE_ROL, puedeVerAperturasCompleto } from "@/lib/roles";
+import { BotonReportar } from "@/components/BotonReportar";
+import { contarSoporte } from "@/app/soporte/datos";
 import { contarMisTareas } from "@/app/tareas/datos";
+import { esResponsableApertura } from "@/lib/contexto";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import type { Rol } from "@/lib/tipos";
 
@@ -18,10 +23,19 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
   aviso?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const base = menuLateral(perfil.rol);
-  const { abiertas, vencidas } = await (async () => contarMisTareas(await crearClienteServidor()))().catch(() => ({ abiertas: 0, vencidas: 0 }));
-  const menu = !abiertas ? base : { ...base, grupos: base.grupos.map((g) => ({ ...g, enlaces: g.enlaces.map((e) =>
-    e.href === "/tareas" ? { ...e, contador: { n: abiertas, urgente: vencidas > 0 } } : e) })) };
+  const supabase = await crearClienteServidor();
+  const [{ abiertas, vencidas }, soporte, responsable] = await Promise.all([
+    contarMisTareas(supabase).catch(() => ({ abiertas: 0, vencidas: 0 })),
+    contarSoporte(supabase),
+    // Quien es responsable de actividades de apertura ve el enlace aunque su puesto no sea de oficina.
+    puedeVerAperturasCompleto(perfil.rol) || perfil.rol === "aperturas" || perfil.rol === "marketing" ? Promise.resolve(false)
+      : esResponsableApertura().catch(() => false),
+  ]);
+  const base = menuLateral(perfil.rol, { responsableApertura: responsable });
+  const contadores: Record<string, { n: number; urgente: boolean }> = {};
+  if (abiertas) contadores["/tareas"] = { n: abiertas, urgente: vencidas > 0 };
+  if (soporte.pendientes) contadores["/soporte"] = { n: soporte.pendientes, urgente: soporte.urgente };
+  const menu = { ...base, grupos: base.grupos.map((g) => ({ ...g, enlaces: g.enlaces.map((e) => (contadores[e.href] ? { ...e, contador: contadores[e.href] } : e)) })) };
   return (
     <div className="marco">
       <MenuLateral
@@ -30,7 +44,7 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
         titulo={titulo}
         cabecera={
           <div className="lateral-identidad">
-            <img className="lateral-logo" src="/logo-dodo.png" alt="Dodo Pizza" width={36} height={36} />
+            <img className="lateral-logo" src={`${BASE}/logo-dodo.png`} alt="Dodo Pizza" width={36} height={36} />
             <div>
               <p className="lateral-marca">{titulo}</p>
               <p className="lateral-detalle">{detalle}</p>
@@ -38,18 +52,13 @@ export async function Marco({ perfil, titulo, detalle, aviso, children }: {
           </div>
         }
         pie={
-          <>
-            <p className="lateral-usuario">{perfil.nombre}<span>{NOMBRE_ROL[perfil.rol]}</span></p>
-            <div className="lateral-acciones">
-              <Link href="/cuenta">Mi contraseña</Link>
-              <form action={cerrarSesion}><button type="submit">Salir</button></form>
-            </div>
-          </>
+          <MenuCuenta nombre={perfil.nombre} rol={NOMBRE_ROL[perfil.rol]}
+            reportar={<BotonReportar className="cuenta-opcion"><Icono nombre="ayuda" />Reportar un problema</BotonReportar>} />
         }
       />
       <div className="marco-contenido">
         {aviso}
-        <main className="pagina"><MigasDePan menu={menu} />{children}</main>
+        <main className="pagina"><div className="pagina-cabeza"><MigasDePan menu={menu} /><PestanasArea menu={menu} /></div>{children}</main>
       </div>
     </div>
   );

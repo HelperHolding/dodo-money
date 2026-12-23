@@ -4,7 +4,7 @@ async function cargarMarkdown(){
  const md=await import('react-markdown'),gfm=await import('remark-gfm');
  const codigo=ts.transpileModule(fs.readFileSync('app/asistente/MarkdownChat.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
  const mod={exports:{}};
- new Function('require','module','exports',codigo)(id=>id==='react-markdown'?{...md,__esModule:true}:id==='remark-gfm'?{...gfm,__esModule:true}:id.endsWith('.css')?{default:{}}:require(id),mod,mod.exports);
+ new Function('require','module','exports',codigo)(id=>id==='react-markdown'?{...md,__esModule:true}:id==='remark-gfm'?{...gfm,__esModule:true}:id.endsWith('.css')?{default:{}}:id==='@/lib/ruta'?{BASE:'/dodopizza',publica:r=>r&&r.startsWith('/')&&!r.startsWith('//')?'/dodopizza'+r:r}:require(id),mod,mod.exports);
  return props=>renderToStaticMarkup(React.createElement(mod.exports.MarkdownChat,props));
 }
 test('chat: Markdown con títulos, listas, tabla GFM y código',async()=>{
@@ -17,5 +17,5 @@ test('chat: HTML e imágenes no ejecutan y solo enlaza fuentes autorizadas',asyn
  const render=await cargarMarkdown();
  const html=render({texto:'<script>alert(1)</script>\n\n![imagen](https://externo.invalid/pixel)\n\n[Fuera](https://externo.invalid) [Malo](javascript:alert(1)) [Ventas](/ventas?desde=2026-10-01)',fuentes:[{titulo:'Ventas',href:'/ventas?desde=2026-10-01'}]});
  assert.ok(!html.includes('<script'));assert.ok(!html.includes('<img'));assert.ok(!html.includes('href="https://externo.invalid'));assert.ok(!html.includes('href="javascript:'));
- assert.ok(html.includes('href="/ventas?desde=2026-10-01"'));
+ assert.ok(html.includes('href="/dodopizza/ventas?desde=2026-10-01"'));
 });

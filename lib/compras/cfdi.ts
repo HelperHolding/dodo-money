@@ -1,8 +1,12 @@
-/** Factura de proveedor leída de su XML (CFDI 3.3 o 4.0). Montos tal como vienen; fecha sin hora. */
+/**
+ * Factura de proveedor leída de su XML (CFDI 3.3 o 4.0); fecha sin hora. Los montos quedan en pesos: si el CFDI viene
+ * en otra moneda se multiplican por su TipoCambio y se redondean a centavos. `moneda`, `tipo_cambio` y `total_moneda`
+ * guardan lo que dice el XML (en MXN el tipo de cambio es 1 y `total_moneda` es el mismo total).
+ */
 export type Cfdi = {
   uuid: string; version: string; serie: string | null; folio: string | null; tipo: "ingreso" | "egreso"; fecha: string;
   rfc_emisor: string; nombre_emisor: string; regimen_emisor: string; rfc_receptor: string;
-  metodo_pago: "PUE" | "PPD" | null; forma_pago: string | null; moneda: string;
+  metodo_pago: "PUE" | "PPD" | null; forma_pago: string | null; moneda: string; tipo_cambio: number; total_moneda: number;
   subtotal: number; descuento: number; iva: number; retenciones: number; total: number;
   /** Retenciones del comprobante por impuesto (002 IVA, 001 ISR). */
   retencion_iva: number; retencion_isr: number;
@@ -11,7 +15,17 @@ export type Cfdi = {
   conceptos: { descripcion: string; cantidad: number; unidad: string; valor_unitario: number; importe: number }[];
 };
 
-export const NO_ES_CFDI = "El archivo no es un XML de factura (CFDI) válido.";
+/** Monto en moneda extranjera a pesos, redondeado a centavos (el épsilon evita que un .5 binario baje). Con TC 1 no cambia. */
+export const aPesos = (n: number, tipoCambio: number) => tipoCambio === 1 ? n : Math.round(n * tipoCambio * 100 + 1e-7) / 100;
+
+/** "USD 967.44 · TC 19.9158" para una factura en otra moneda; null si es en pesos. */
+export function textoMonedaOriginal(f: { moneda?: string | null; tipo_cambio?: number | string | null; total_moneda?: number | string | null }): string | null {
+  if (!f.moneda || f.moneda === "MXN" || f.total_moneda === null || f.total_moneda === undefined) return null;
+  const importe = Number(f.total_moneda).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${f.moneda} ${importe} · TC ${Number(f.tipo_cambio)}`;
+}
+
+export const NO_ES_CFDI ="El archivo no es un XML de factura (CFDI) válido.";
 
 const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 const desescapar = (t: string) =>
@@ -47,8 +61,11 @@ export function leerCfdi(xml: string): { cfdi: Cfdi } | { error: string } {
   if (letra === "P") return { error: "Es un complemento de pago: se sube en Pagos." };
   if (letra !== "I" && letra !== "E") return { error: `Un comprobante de tipo ${letra ?? "?"} no se registra como factura de proveedor.` };
 
-  const moneda = atributo(comprobante, "Moneda") ?? "MXN";
-  if (moneda !== "MXN") return { error: `La factura está en ${moneda}; por ahora solo se registran en pesos (MXN).` };
+  const moneda = (atributo(comprobante, "Moneda") || "MXN").toUpperCase();
+  if (!/^[A-Z]{3}$/.test(moneda) || moneda === "XXX") return { error: `La moneda de la factura (${moneda}) no es válida.` };
+  const tipoCambio = moneda === "MXN" ? 1 : Number(atributo(comprobante, "TipoCambio"));
+  if (!(tipoCambio > 0)) return { error: `La factura está en ${moneda} y no trae tipo de cambio (TipoCambio).` };
+  const mxn = (n: number) => aPesos(n, tipoCambio);
 
   const emisor = etiqueta(texto, "Emisor");
   const receptor = etiqueta(texto, "Receptor");
@@ -65,7 +82,8 @@ export function leerCfdi(xml: string): { cfdi: Cfdi } | { error: string } {
   // Retenciones del comprobante por impuesto: las de los conceptos (traen Base) no se cuentan.
   const retencionesComprobante = etiquetas(texto.replace(bloqueConceptos, ""), "Retencion").filter((t) => atributo(t, "Base") === null);
   const retenido = (impuesto: string) =>
-    Math.round(retencionesComprobante.filter((t) => atributo(t, "Impuesto") === impuesto).reduce((s, t) => s + monto(t, "Importe"), 0) * 100) / 100;
+    mxn(Math.round(retencionesComprobante.filter((t) => atributo(t, "Impuesto") === impuesto).reduce((s, t) => s + monto(t, "Importe"), 0) * 100) / 100);
+  const total = monto(comprobante, "Total");
 
   return {
     cfdi: {
@@ -73,16 +91,17 @@ export function leerCfdi(xml: string): { cfdi: Cfdi } | { error: string } {
       tipo: letra === "I" ? "ingreso" : "egreso", fecha: fecha.slice(0, 10),
       rfc_emisor: (atributo(emisor, "Rfc") ?? "").toUpperCase(), nombre_emisor: atributo(emisor, "Nombre") ?? "",
       regimen_emisor: atributo(emisor, "RegimenFiscal") ?? "", rfc_receptor: (atributo(receptor, "Rfc") ?? "").toUpperCase(),
-      metodo_pago: metodo === "PUE" || metodo === "PPD" ? metodo : null, forma_pago: atributo(comprobante, "FormaPago"), moneda,
-      subtotal: monto(comprobante, "SubTotal"), descuento: monto(comprobante, "Descuento"),
-      iva: monto(impuestos, "TotalImpuestosTrasladados"), retenciones: monto(impuestos, "TotalImpuestosRetenidos"),
+      metodo_pago: metodo === "PUE" || metodo === "PPD" ? metodo : null, forma_pago: atributo(comprobante, "FormaPago"),
+      moneda, tipo_cambio: tipoCambio, total_moneda: total,
+      subtotal: mxn(monto(comprobante, "SubTotal")), descuento: mxn(monto(comprobante, "Descuento")),
+      iva: mxn(monto(impuestos, "TotalImpuestosTrasladados")), retenciones: mxn(monto(impuestos, "TotalImpuestosRetenidos")),
       retencion_iva: retenido("002"), retencion_isr: retenido("001"),
-      total: monto(comprobante, "Total"),
+      total: mxn(total),
       uuid_relacionado: relacionados[0] ?? null, uuids_relacionados: relacionados,
       conceptos: etiquetas(bloqueConceptos, "Concepto").map((c) => ({
         descripcion: atributo(c, "Descripcion") ?? "", cantidad: monto(c, "Cantidad"),
         unidad: atributo(c, "Unidad") ?? atributo(c, "ClaveUnidad") ?? "",
-        valor_unitario: monto(c, "ValorUnitario"), importe: monto(c, "Importe"),
+        valor_unitario: mxn(monto(c, "ValorUnitario")), importe: mxn(monto(c, "Importe")),
       })),
     },
   };

@@ -25,5 +25,9 @@ export function comisionesCobro(dias: readonly DiaVenta[], vigente: Vigente) {
   return { dlocal: centavos(dlocal), netpay: centavos(netpay), total: centavos(centavos(dlocal) + centavos(netpay)) };
 }
 
-export const regalias = (dias: readonly DiaVenta[], vigente: Vigente) =>
-  centavos(dias.reduce((s, d) => s + (Number(d.total) - Number(d.iva)) * vigente("regalias_pct", d.fecha), 0));
+const sobreVentaNeta = (clave: ClaveParametro) => (dias: readonly DiaVenta[], vigente: Vigente) =>
+  centavos(dias.reduce((s, d) => s + (Number(d.total) - Number(d.iva)) * vigente(clave, d.fecha), 0));
+/** Regalías de Dodo: venta neta sin IVA de cada día × el % vigente ese día. */
+export const regalias = sobreVentaNeta("regalias_pct");
+/** Shared Services que Master Sitru cobra a Helper: misma base y mismo cálculo que las regalías, con su propio %. */
+export const sharedServices = sobreVentaNeta("shared_services_pct");

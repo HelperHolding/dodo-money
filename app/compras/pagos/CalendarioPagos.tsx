@@ -1,8 +1,10 @@
 "use client";
+import { BASE } from "@/lib/ruta";
 
 import Link from "next/link";
 import type { Previsto } from "@/lib/compras/compromisos";
 import {TablaFacturasPago,type FacturaTablaPago} from "./TablaFacturasPago";
+import type {FiltroRazon} from "./SubtotalesRazon";
 import { Icono } from "@/components/Icono";
 import { useState } from "react";
 import { fechaTexto, pesos, pesosCortos } from "@/lib/formato";
@@ -18,7 +20,7 @@ const tituloMes = (anio: number, mes: number) => {
 };
 
 /** Cada día muestra lo que se paga ese día (programado o por vencer); en rojo si incluye vencidas. Al tocarlo, sus facturas. */
-export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoInicial }: { hoy: string; porDia: Record<string, FacturaDelDia[]>;previstos?:Record<string,Previsto[]>;filtros?:{proveedor?:string;sucursal?:string;complemento?:string};rangoInicial?:{desde:string;hasta:string} }) {
+export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoInicial, filtroRazon }: { hoy: string; porDia: Record<string, FacturaDelDia[]>;previstos?:Record<string,Previsto[]>;filtros?:{proveedor?:string;sucursal?:string;empresa?:string;complemento?:string};rangoInicial?:{desde:string;hasta:string};filtroRazon?:FiltroRazon }) {
   const [mes, setMes] = useState(mesDe(rangoInicial?.desde??hoy));
   const [dia, setDia] = useState<string | null>(rangoInicial?.desde===rangoInicial?.hasta?rangoInicial?.desde??null:null);
   const limites=(m:{anio:number;mes:number})=>{const primero=`${m.anio}-${String(m.mes).padStart(2,'0')}-01`;const ultimo=new Date(Date.UTC(m.anio,m.mes,0)).toISOString().slice(0,10);return {desde:primero,hasta:ultimo};};
@@ -37,7 +39,7 @@ export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoIn
         <button type="button" className="boton-icono calendario-flecha" aria-label="Mes siguiente" onClick={() => cambiarMes(moverMes(mes, 1))}><Icono nombre="derecha" tamano={22} /></button>
       </div>
       <details className="seccion" open={!!rangoInicial}><summary className="boton boton-secundario">Exportar corrida para Tesorería</summary>
-       <form action="/reporte/pagos/excel" method="get" className="formulario" style={{marginTop:16}}>
+       <form action={`${BASE}/reporte/pagos/excel`} method="get" className="formulario" style={{marginTop:16}}>
         {Object.entries(filtros).map(([k,v])=>v?<input type="hidden" key={k} name={k} value={v}/>:null)}
         <div className="rejilla"><label className="campo">Fecha de pago desde<input type="date" name="desde" required value={rango.desde} onChange={e=>setRango(r=>({...r,desde:e.target.value}))}/></label><label className="campo">Hasta<input type="date" name="hasta" min={rango.desde} required value={rango.hasta} onChange={e=>setRango(r=>({...r,hasta:e.target.value}))}/></label><label className="campo">Fecha de corrida<input type="date" name="fecha" required value={fecha} onChange={e=>setFecha(e.target.value)}/></label></div>
         <p className="saldo-nota">Resumen y una hoja por sucursal, con saldos pendientes actuales. Incluye las fechas programadas o sugeridas del rango y respeta los filtros de arriba. Las observaciones van en Pendientes de revisión. Exportar no registra pagos.</p>
@@ -49,7 +51,7 @@ export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoIn
         {semanasDelMes(mes.anio, mes.mes).flat().map((d, i) => {
           if (!d) return <span key={`h${i}`} aria-hidden="true" />;
           const facturas = porDia[d] ?? [], ps = previstos[d] ?? [];
-          const total = facturas.reduce((s, f) => s + f.saldo, 0) + ps.reduce((s, p) => s + p.monto, 0);
+          const total = facturas.reduce((s, f) => s + f.saldo, 0) + ps.reduce((s, p) => s + (p.variable ? 0 : p.monto), 0);
           const vencidas = facturas.some((f) => f.vencida) || ps.some((p) => p.vencido);
           const hay = facturas.length + ps.length > 0;
           return (
@@ -69,10 +71,10 @@ export function CalendarioPagos({ hoy, porDia, previstos={}, filtros={}, rangoIn
             {previstosLista.length > 0 && <div className="tarjetas">{previstosLista.map((p) => (
               <article key={`${p.compromisoId}-${p.vence}`} className="tarjeta" data-alerta={p.vencido ? "si" : undefined}>
                 <div className="tarjeta-encabezado"><div><h3><Link href={`/compras/pagos/compromisos/${p.compromisoId}#fecha-${p.vence}`}>{p.titulo}</Link></h3>
-                  <p>Vence {fechaTexto(p.vence)} · sin factura todavía</p></div><strong>{pesos(p.monto)}</strong></div>
+                  <p>Vence {fechaTexto(p.vence)} · sin factura todavía</p>{p.variable && <p className="saldo-nota">Monto variable: paga el de la factura</p>}</div><strong>{pesos(p.variable ? 0 : p.monto)}</strong></div>
                 <span className="insignia" data-tono={p.vencido ? "peligro" : "info"}>{p.vencido ? "Previsto vencido" : "Previsto"}</span>
               </article>))}</div>}
-            {lista.length > 0 && <TablaFacturasPago filas={lista}/>}
+            {lista.length > 0 && <TablaFacturasPago filas={lista} filtroRazon={filtroRazon}/>}
           </>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { aplicarConciliaciones } from "@/lib/ventas/conciliacion";
 import { leerConciliaciones } from "./conciliacion/datos";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -6,23 +7,37 @@ import {
   type Categoria, type CierreDia, type Costo, type Periodo, type RenglonCosteo, type VentaDia, type VentaProducto,
 } from "@/lib/ventas/calculos";
 import type { TipoDesglose } from "@/lib/ventas/extraer";
-import { leerTodo } from "@/lib/ventas/paginar";
+import { conReintento, leerTodo } from "@/lib/ventas/paginar";
 import type { LineaPedido, Pedido } from "@/lib/ventas/pedidos";
-import { cargarRappi } from "./rappi/datos";
-import { combinarDiasRappi, ventasRappi } from "@/lib/ventas/rappi";
+import { cargarAgregadorDodo, cargarRappi } from "./rappi/datos";
+import { diasUberPeriodo } from "./uber/datos";
+import { combinarDiasUber } from "@/lib/ventas/uber";
+import { claveDia, combinarDiasRappi, diasConAgregador, diasDeTienda, quitarAgregador, rappiPorTienda, ventasRappi, type AgregadorDodo, type RappiGuardada } from "@/lib/ventas/rappi";
 
 export type FilaDesglose = { tipo: TipoDesglose; pedidos: number; total: number };
 export type DiaConDesglose = VentaDia & { importacion_id?: string; ventas_dia_desglose: FilaDesglose[] };
 
 export type DatosVentas = {
   canales: CanalesVentas;
+  /** Canales del tablero y del reporte: POS sin la venta de agregador, Rappi normal, Rappi Turbo y Uber Eats. */
+  tablero: CanalesTablero;
   dias: DiaConDesglose[];
   renglones: RenglonCosteo[];
   /** El periodo anterior del mismo largo, para comparar indicadores y productos. */
-  anterior: { dias: VentaDia[]; renglones: RenglonCosteo[]; canales:CanalesVentas };
+  anterior: { dias: VentaDia[]; renglones: RenglonCosteo[]; canales:CanalesVentas; tablero:CanalesTablero };
   cierres: CierreDia[];
 };
 export type CanalesVentas=Record<"pos"|"rappi",{dias:VentaDia[];renglones:RenglonCosteo[]}>;
+export type CanalesTablero=Record<"pos"|"rappi"|"turbo"|"uber",{dias:VentaDia[];renglones:RenglonCosteo[]}>;
+/**
+ * POS sin la venta de agregador de Dodo IS (es Rappi capturado en Dodo IS) y Rappi separado en tienda normal y Turbo: el
+ * portal por su tienda y, en días de Dodo IS, la venta de agregador repartida con la proporción del portal. Uber Eats va
+ * aparte, del portal (sin costeo hasta ligar sus productos al catálogo).
+ */
+function canalesTablero(diasDodo:readonly DiaConDesglose[],canales:CanalesVentas,ordenes:readonly RappiGuardada[],agregador:readonly AgregadorDodo[],uber:VentaDia[]):CanalesTablero{
+  const tiendas=rappiPorTienda(ordenes,agregador);
+  return {pos:{dias:quitarAgregador(diasDodo),renglones:canales.pos.renglones},rappi:{dias:diasDeTienda(tiendas.normal),renglones:canales.rappi.renglones},turbo:{dias:diasDeTienda(tiendas.turbo),renglones:[]},uber:{dias:uber,renglones:[]}};
+}
 
 /**
  * Qué sucursal se ve. Gerente: siempre la suya (la base de datos tampoco le deja ver otra).
@@ -34,14 +49,19 @@ export function sucursalElegida(todas: boolean, pedida: string | undefined, prop
 
 /** Último día importado (de una sucursal o de cualquiera); null si no hay nada. */
 export async function ultimoDiaConDatos(supabase: SupabaseClient, sucursal: string | null): Promise<string | null> {
-  let q = supabase.from("ventas_dia").select("fecha");
-  if (sucursal) q = q.eq("sucursal_id", sucursal);
-  const { data, error } = await q.order("fecha", { ascending: false }).limit(1).maybeSingle<{ fecha: string }>();
-  let qr=supabase.from("rappi_ordenes").select("fecha").eq("sumar",true).eq("estado","Finalizado");if(sucursal)qr=qr.eq("sucursal_id",sucursal);
-  const rappi=await qr.order("fecha",{ascending:false}).limit(1).maybeSingle<{fecha:string}>();
+  const { data, error } = await conReintento(() => {
+    let q = supabase.from("ventas_dia").select("fecha");
+    if (sucursal) q = q.eq("sucursal_id", sucursal);
+    return q.order("fecha", { ascending: false }).limit(1).maybeSingle<{ fecha: string }>();
+  });
+  const rappi=await conReintento(()=>{let qr=supabase.from("rappi_ordenes").select("fecha").eq("sumar",true).eq("estado","Finalizado");if(sucursal)qr=qr.eq("sucursal_id",sucursal);
+    return qr.order("fecha",{ascending:false}).limit(1).maybeSingle<{fecha:string}>();});
   if(rappi.error)throw Error(rappi.error.message);
+  const uber=await conReintento(()=>{let qu=supabase.from("uber_ordenes").select("fecha").eq("sumar",true).eq("estado","Finalizado");if(sucursal)qu=qu.eq("sucursal_id",sucursal);
+    return qu.order("fecha",{ascending:false}).limit(1).maybeSingle<{fecha:string}>();});
+  if(uber.error)throw Error(uber.error.message);
   if (error) throw new Error(`No se pudieron cargar las ventas: ${error.message}`);
-  return [data?.fecha,rappi.data?.fecha].filter((x):x is string=>!!x).sort().at(-1)??null;
+  return [data?.fecha,rappi.data?.fecha,uber.data?.fecha].filter((x):x is string=>!!x).sort().at(-1)??null;
 }
 
 /** Venta por día desde una fecha (sumando sucursales si sucursal es null), para el calendario. */
@@ -53,10 +73,20 @@ export async function ventaDiariaDesde(supabase: SupabaseClient, sucursal: strin
   });
   const venta: Record<string, number> = {};
   for (const f of filas) venta[f.fecha] = Math.round(((venta[f.fecha] ?? 0) + Number(f.total)) * 100) / 100;
-  const rappi=await leerTodo<{fecha:string;subtotal_restaurante:number}>((a,b)=>{let c=supabase.from("rappi_ordenes").select("fecha,subtotal_restaurante").gte("fecha",desde).eq("sumar",true).eq("estado","Finalizado");if(sucursal)c=c.eq("sucursal_id",sucursal);return c.order("rappi_id").range(a,b);});
-  for(const f of rappi)venta[f.fecha]=Math.round(((venta[f.fecha]??0)+Number(f.subtotal_restaurante))*100)/100;
+  const [rappi,agregador,uber]=await Promise.all([
+    leerTodo<{sucursal_id:string;fecha:string;subtotal_restaurante:number}>((a,b)=>{let c=supabase.from("rappi_ordenes").select("sucursal_id,fecha,subtotal_restaurante").gte("fecha",desde).eq("sumar",true).eq("estado","Finalizado");if(sucursal)c=c.eq("sucursal_id",sucursal);return c.order("rappi_id").range(a,b);}),
+    cargarAgregadorDodo(supabase,sucursal,desde,"9999-12-31"),
+    diasUberPeriodo(supabase,sucursal,desde,"9999-12-31"),
+  ]);
+  // Los días en que Dodo IS ya trae venta de agregador no vuelven a sumar Rappi.
+  const cubiertos=diasConAgregador(agregador);
+  for(const f of rappi)if(!cubiertos.has(claveDia(f.sucursal_id,f.fecha)))venta[f.fecha]=Math.round(((venta[f.fecha]??0)+Number(f.subtotal_restaurante))*100)/100;
+  for(const d of uber)venta[d.fecha]=Math.round(((venta[d.fecha]??0)+d.total)*100)/100;
   return venta;
 }
+
+/** La misma venta diaria, una sola vez por petición: el inicio la usa en las gráficas fijas y en el historial. */
+export const ventaDiariaCacheada = cache(ventaDiariaDesde);
 
 /** Días de un periodo con su desglose, en páginas ordenadas por la llave primaria. */
 function leerDias(supabase: SupabaseClient, sucursal: string | null, p: Periodo) {
@@ -85,7 +115,7 @@ function leerProductos(supabase: SupabaseClient, sucursal: string | null, p: Per
  * aquí con el catálogo y los costos, que son tablas chicas. sucursal null = todas las sucursales visibles.
  */
 export async function datosVentas(supabase: SupabaseClient, sucursal: string | null, p: Periodo, anterior: Periodo): Promise<DatosVentas> {
-  const [diasDodo, ventas, diasAnterioresDodo, ventasAnteriores, catalogo, costos, cierres, actualRappi, anteriorRappi] = await Promise.all([
+  const [diasDodo, ventas, diasAnterioresDodo, ventasAnteriores, catalogo, costos, cierres, actualRappi, anteriorRappi, actualUber, anteriorUber] = await Promise.all([
     leerDias(supabase, sucursal, p),
     leerProductos(supabase, sucursal, p),
     leerDias(supabase, sucursal, anterior),
@@ -97,17 +127,20 @@ export async function datosVentas(supabase: SupabaseClient, sucursal: string | n
       supabase.from("costos_producto").select("dodo_id, costo, vigente_desde").lte("vigente_desde", p.hasta)
         .order("dodo_id").order("vigente_desde").range(desde, hasta).returns<(Costo & { dodo_id: number })[]>()),
     leerTodo<CierreDia>((desde, hasta) => {
-      let q = supabase.from("cierres_dia").select("sucursal_id, fecha, efectivo, tarjeta, app, rappi, iva, transacciones")
+      let q = supabase.from("cierres_dia").select("sucursal_id, fecha, efectivo, tarjeta, app, rappi, uber, iva, transacciones")
         .gte("fecha", p.desde).lte("fecha", p.hasta);
       if (sucursal) q = q.eq("sucursal_id", sucursal);
       return q.order("sucursal_id").order("fecha").range(desde, hasta).returns<CierreDia[]>();
     }),
     cargarRappi(supabase,sucursal,p.desde,p.hasta),
     cargarRappi(supabase,sucursal,anterior.desde,anterior.hasta),
+    diasUberPeriodo(supabase,sucursal,p.desde,p.hasta),
+    diasUberPeriodo(supabase,sucursal,anterior.desde,anterior.hasta),
   ]);
   const rappi=ventasRappi(actualRappi.ordenes,actualRappi.catalogo),previo=ventasRappi(anteriorRappi.ordenes,anteriorRappi.catalogo);
   const [concActual,concAnterior] = await Promise.all([leerConciliaciones(supabase,p.desde,p.hasta),leerConciliaciones(supabase,anterior.desde,anterior.hasta)]);
-  const dias=combinarDiasRappi(aplicarConciliaciones(diasDodo,concActual.filas),rappi.dias),diasAnteriores=combinarDiasRappi(aplicarConciliaciones(diasAnterioresDodo,concAnterior.filas),previo.dias);
+  // Totales del día: Dodo IS + Rappi + Uber Eats (Uber va en «entrega», no en «agregador»).
+  const dias=combinarDiasUber(combinarDiasRappi(aplicarConciliaciones(diasDodo,concActual.filas),rappi.dias),actualUber),diasAnteriores=combinarDiasUber(combinarDiasRappi(aplicarConciliaciones(diasAnterioresDodo,concAnterior.filas),previo.dias),anteriorUber);
   const canales:CanalesVentas={
     pos:{dias:aplicarConciliaciones(diasDodo,concActual.filas),renglones:costearProductos(ventas,diasDodo,catalogo,costos)},
     rappi:{dias:rappi.dias,renglones:costearProductos(rappi.productos,rappi.dias,catalogo,costos)},
@@ -118,9 +151,11 @@ export async function datosVentas(supabase: SupabaseClient, sucursal: string | n
   };
   return {
     canales,
+    tablero:canalesTablero(aplicarConciliaciones(diasDodo,concActual.filas),canales,actualRappi.ordenes,actualRappi.agregador,actualUber),
     dias,
     renglones: [...canales.pos.renglones,...canales.rappi.renglones],
-    anterior: { dias: diasAnteriores, renglones: [...canalesAnteriores.pos.renglones,...canalesAnteriores.rappi.renglones],canales:canalesAnteriores },
+    anterior: { dias: diasAnteriores, renglones: [...canalesAnteriores.pos.renglones,...canalesAnteriores.rappi.renglones],canales:canalesAnteriores,
+      tablero:canalesTablero(aplicarConciliaciones(diasAnterioresDodo,concAnterior.filas),canalesAnteriores,anteriorRappi.ordenes,anteriorRappi.agregador,anteriorUber) },
     cierres,
   };
 }

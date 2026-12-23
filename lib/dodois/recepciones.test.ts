@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DIAS_RECEPCIONES, folioNormalizado, traducirRecepciones, ventanaRecepciones, type RecepcionApi } from "./recepciones.ts";
+import { DIAS_RECEPCIONES, finRecepcionesManual, folioNormalizado, traducirRecepciones, ventanaRecepciones, type RecepcionApi } from "./recepciones.ts";
 
 const UNIDAD = "11f187558e757f53b0570d952420b810";
 const base: RecepcionApi = {
@@ -46,4 +46,13 @@ test("ventanas: 7 días con el cron, 31 en la noche y a mano; terminan hoy", () 
   assert.deepEqual(DIAS_RECEPCIONES, { cron: 7, noche: 31, manual: 31 });
   assert.deepEqual(ventanaRecepciones(7, "2026-10-20"), { desde: "2026-10-14", hasta: "2026-10-20", from: "2026-10-14T00:00:00", to: "2026-10-21T00:00:00" });
   assert.deepEqual(ventanaRecepciones(31, "2026-10-20"), { desde: "2026-09-20", hasta: "2026-10-20", from: "2026-09-20T00:00:00", to: "2026-10-21T00:00:00" });
+});
+
+test("resincronización manual: fin de ventana pasado y válido; nada futuro ni inventado", () => {
+  assert.equal(finRecepcionesManual("2026-10-31", "2026-12-08"), "2026-10-31");
+  assert.deepEqual(ventanaRecepciones(DIAS_RECEPCIONES.manual, "2026-10-31"), { desde: "2026-10-01", hasta: "2026-10-31", from: "2026-10-01T00:00:00", to: "2026-11-01T00:00:00" });
+  assert.equal(finRecepcionesManual("2026-12-09", "2026-12-08"), null);
+  assert.equal(finRecepcionesManual("2026-02-30", "2026-12-08"), null);
+  assert.equal(finRecepcionesManual("2023-12-31", "2026-12-08"), null);
+  assert.equal(finRecepcionesManual(null, "2026-12-08"), null);
 });

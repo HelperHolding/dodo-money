@@ -28,10 +28,13 @@ export function formatoAsesores(e: EntradaPL, filas: readonly FilaPL[]): Formato
   const m = (k: ClaveRenglon) => filas.find((f) => f.clave === k)?.monto ?? 0;
   const { dodo, rappi } = e.canales;
   /** Venta bruta sin IVA: la `bruta` del canal lleva IVA y no se compara con la neta. */
-  const brutas = dodo.brutaSinIva === null || rappi.brutaSinIva === null ? null : c(dodo.brutaSinIva + rappi.brutaSinIva);
+  const uber = e.canales.uber;
+  const brutas = dodo.brutaSinIva === null || rappi.brutaSinIva === null || uber?.brutaSinIva === null ? null : c(dodo.brutaSinIva + rappi.brutaSinIva + (uber?.brutaSinIva ?? 0));
   const descuento = (x: typeof dodo) => (x.brutaSinIva === null ? null : c(x.brutaSinIva - x.neta));
   const descDodo = descuento(dodo), descRappi = descuento(rappi);
-  const totalDesc = descDodo === null || descRappi === null ? null : c(descDodo + descRappi);
+  const descUber = uber ? descuento(uber) : 0;
+  const totalDesc = descDodo === null || descRappi === null || descUber === null ? null : c(descDodo + descRappi + descUber);
+  const comisionUber = e.uberComision ?? 0, promoUber = e.uberPromo ?? 0;
   const netas = c(e.ventaNeta + (e.rappiFueraBase ?? 0) + (e.rappiExcedente ?? 0));
   const merma = e.merma;
   const utilidadBruta = c(netas - e.agregadores - e.alimento - (merma ?? 0));
@@ -49,10 +52,12 @@ export function formatoAsesores(e: EntradaPL, filas: readonly FilaPL[]): Formato
   const sucursal: Sin[] = [
     r("nomina", "Nómina sucursal", c(m("nomina_cocina") + m("nomina_gerencia")), ["nomina_cocina", "nomina_gerencia"]),
     r("regalias", "Regalías", m("regalias"), ["regalias"]),
+    ...opcional(r("shared_services", "Shared Services (Master Sitru)", m("shared_services"), ["shared_services"])),
     r("mantenimiento", "Gastos de mantenimiento", m("mantenimiento"), ["mantenimiento"]),
     r("renta", "Renta", m("renta"), ["renta"]),
     r("servicios", "Servicios (luz, agua, basura, etc.)", m("servicios"), ["servicios"]),
-    r("marketing_rappi", "Marketing Rappi", m("marketing_agregadores"), ["marketing_agregadores"]),
+    r("marketing_rappi", "Marketing Rappi", c(m("marketing_agregadores") - promoUber), ["marketing_agregadores"]),
+    ...opcional(r("marketing_uber", "Marketing Uber Eats (promociones del restaurante)", promoUber, ["marketing_agregadores"])),
     ...opcional(r("repartidores", "Repartidores", m("repartidores"), ["repartidores"])),
     ...opcional(r("rappi_ajustes", "Rappi · compensaciones y cancelaciones", m("rappi_ajustes"), ["rappi_ajustes"])),
     ...opcional(r("marketing", "Marketing", m("marketing"), ["marketing"])),
@@ -70,14 +75,17 @@ export function formatoAsesores(e: EntradaPL, filas: readonly FilaPL[]): Formato
     ["ventas", [
       r("ventas_dinein", "Ventas Dine-In", dodo.brutaSinIva),
       r("ventas_rappi", "Ventas brutas Rappi", rappi.brutaSinIva),
+      ...(uber ? [r("ventas_uber", "Ventas brutas Uber Eats", uber.brutaSinIva)] : []),
       total("ventas_brutas", "Ventas brutas", brutas),
       r("descuentos_dinein", "Descuentos Dine-In", descDodo),
       r("descuentos_rappi", "Descuentos Rappi", descRappi),
+      ...(descUber ? [r("descuentos_uber", "Descuentos Uber Eats", descUber)] : []),
       total("total_descuentos", "Total descuentos", totalDesc),
       ...opcional(r("rappi_fuera_base", "Rappi · ingresos fuera de base de retención", e.rappiFueraBase ?? 0, ["rappi_fuera_base"])),
       ...opcional(r("rappi_excedente", "Rappi · excedente DAR sin IVA", e.rappiExcedente ?? 0, ["rappi_excedente"])),
       total("ventas_netas", "Ventas netas", netas, Boolean(e.rappiPendiente)),
-      r("comision_rappi", "Comisión Rappi", e.agregadores, ["agregadores"], { pendiente: Boolean(e.rappiPendiente) }),
+      r("comision_rappi", "Comisión Rappi", c(e.agregadores - comisionUber), ["agregadores"], { pendiente: Boolean(e.rappiPendiente) }),
+      ...opcional(r("comision_uber", "Comisión Uber Eats", comisionUber, ["agregadores"])),
     ]],
     ["cogs", [
       r("alimento", "Alimentos y empaque", e.alimento, ["alimento"]),

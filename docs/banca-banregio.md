@@ -2,7 +2,7 @@
 
 ## Alcance
 
-La carga incorpora reportes documentales de cuenta de cheques en MXN. No crea pagos de facturas, ventas, gastos, asientos de P&L ni salidas de caja o bóveda. La conciliación se documenta en `docs/banca-conciliacion.md`.
+La carga incorpora reportes de cuenta de cheques en MXN. Importar no crea pagos de facturas, ventas, gastos, asientos de P&L ni salidas de caja o bóveda. Los pagos y gastos se crean después, al categorizar cada movimiento; se documenta en `docs/banca-conciliacion.md`.
 
 Solo administración importa. Administración y corporativo pueden consultar movimientos y descargar el Excel original. Gerentes, encargados, operación y usuarios anónimos no tienen acceso a Banca.
 
@@ -26,15 +26,20 @@ El RFC debe existir activo en el catálogo de razones sociales. La cuenta queda 
 
 El Excel se conserva en `banca_archivos`, con RLS y sin escritura directa. La importación almacena SHA-256, autor, fecha, periodo solicitado, fechas efectivas y resumen. No hay bucket público. La descarga exige sesión y permiso financiero, y responde sin caché.
 
+## Dónde se consulta
+
+`/banca` muestra una tarjeta por cuenta y el botón «Importar Excel» (administración), que abre `/banca/importar`. Al guardar se llega a la cuenta del reporte, `/banca/cuentas/[id]`, con sus movimientos. Ahí, «Historial de importaciones» lista los reportes y descarga cada Excel original.
+
 ## Lectura de saldos
 
-Se muestra el último saldo **reportado**, con fecha del último movimiento. El rango solicitado por el reporte no demuestra cobertura completa. El resumen usa el reporte con la última fecha efectiva por cuenta; no representa una consulta en línea al banco. Los movimientos del día se ordenan por su fila original, en orden descendente en la vista.
+Se muestra el último saldo **reportado**, con fecha del último movimiento. El rango solicitado por el reporte no demuestra cobertura completa. El resumen usa el reporte con la última fecha efectiva por cuenta; no representa una consulta en línea al banco. La lista muestra primero lo más reciente; dentro del día sigue la fila original, en orden descendente. El saldo de cada movimiento se conserva en la base y en el Excel, pero no se muestra en la lista.
 
 ## Activación
 
 1. Ejecutar `supabase/migrations/20261020230000_banca_banregio.sql` en Supabase.
 2. Ejecutar `supabase/pruebas/20261020230000_banca_banregio.sql`. El `RAISE` final que comienza con `PRUEBAS OK` es intencional y revierte los datos de ensayo.
 3. Confirmar ese resultado antes de integrar el PR que activa el formulario y las consultas. No requiere cargar los reportes reales desde SQL.
-4. Publicar por PR y usar Banca → Banregio → Importar Excel. Revisar cada reporte y confirmar el guardado.
+4. Publicar por PR y usar Banca → Importar Excel. Revisar cada reporte y confirmar el guardado.
+5. Para emparejar y categorizar, seguir la activación de `docs/banca-conciliacion.md`.
 
 Las pruebas del parser son parte de `npm test`. El SQL reversible comprueba importación, idempotencia, preservación del original, solapamientos, continuidad, permisos y bloqueo de escritura directa. Los reportes bancarios reales no se incluyen en el repositorio ni en fixtures públicos.

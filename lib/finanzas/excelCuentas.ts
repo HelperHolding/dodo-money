@@ -1,3 +1,5 @@
+// @ts-expect-error Node strip-types requiere extensión explícita.
+import { BASE, ORIGEN_PUBLICO } from '../ruta.ts';
 import type { Celda, EstiloFila, HojaXlsx } from '../xlsx-escribir';
 import type { FilaCuenta } from '../../app/finanzas/cuentasDatos';
 import type { GrupoCuenta } from './reporteCuentas';
@@ -15,8 +17,8 @@ const letra=(i:number)=>{let s='';for(let n=i+1;n;n=Math.floor((n-1)/26))s=Strin
 const textoFormula=(s:string)=>s.replace(/"/g,'""');
 const ligaDocumento=(href?:string):Celda=>{
   if(!href?.startsWith('/')||href.startsWith('//'))return null;
-  const url=new URL(href,'https://dodo-money-j31t.vercel.app');
-  if(url.origin!=='https://dodo-money-j31t.vercel.app')return null;
+  const url=new URL(BASE+href,ORIGEN_PUBLICO);
+  if(url.origin!==ORIGEN_PUBLICO)return null;
   return {formula:`HYPERLINK("${textoFormula(url.href)}","Abrir documento en Dodo MX")`,resultado:'Abrir documento en Dodo MX',estilo:enlace};
 };
 
@@ -27,7 +29,7 @@ export function hojasCuentas(r:Reporte):HojaXlsx[]{
   const rango=r.columnas.length?`${r.columnas[0].desde} al ${r.columnas.at(-1)!.hasta}`:'Sin días cerrados';
   const resumen:HojaXlsx={nombre:'Por cuentas',filas:[
     [`P&L por cuentas · ${r.titulo}`],[`${rango}. MXN sin IVA, después de descuentos. Criterio devengado.`],
-    [`Generado por ${r.generado}`],['Haz clic en un importe para ver su respaldo. Insumos e inversiones son memo, fuera del resultado.'],
+    [`Generado por ${r.generado}`],['Haz clic en un importe para ver su respaldo. Insumos, inversiones y regalías facturadas son memo, fuera del resultado.'],
     ['Cuenta / concepto','Código de cuenta',...r.columnas.map(c=>`${c.etiqueta}\n${c.desde} al ${c.hasta}`),'Acumulado'],
   ],anchos:[52,22,...r.columnas.map(()=>23),23],estilos:{0:oscuro,1:normal,2:normal,3:normal,4:cabecera},
     combinadas:[`A1:${finCol}1`,`A2:${finCol}2`,`A3:${finCol}3`,`A4:${finCol}4`],altos:{0:30,1:30,2:24,3:34,4:44},inmovilizar:5,ocultarCuadricula:true};

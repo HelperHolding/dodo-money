@@ -1,0 +1,63 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { leerTodo } from "@/lib/ventas/paginar";
+import { COLS_APLICACIONES, cuentaDePago, sugerirConciliaciones, type AplicacionPago, type LoteRappi, type MovimientoBanco, type PagoCandidato, type Sugerencia, type VentaTarjeta } from "@/lib/banca/conciliacion";
+
+const sumarDias = (f: string, n: number) => new Date(Date.parse(`${f}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const trozos = <T,>(xs: readonly T[], n = 200) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+type Fila = { id: string; fecha: string; fila_origen: number; descripcion: string; referencia: string; cargo: number; abono: number };
+type PagoFila = { id: string; fecha: string; monto: number; rfc_pagador: string | null; proveedores: { razon_social: string | null; nombre_comercial: string | null; clabe: string | null } | null; pago_aplicaciones: AplicacionPago[] };
+type VentaFila = VentaTarjeta & { sucursal_id: string };
+const aMovimiento = (m: Fila): MovimientoBanco => ({ id: m.id, fecha: m.fecha, fila: m.fila_origen, descripcion: m.descripcion, referencia: m.referencia ?? "", cargo: Number(m.cargo), abono: Number(m.abono) });
+
+/** Movimientos del periodo por conciliar, sus sugerencias y los documentos disponibles para vincular a mano. */
+export async function leerConciliacion(db: SupabaseClient, cuenta: { id: string; rfc: string }, desde: string, hasta: string) {
+  const falla = (que: string) => { throw Error(`No se pudo consultar ${que}. Verifica que la migración de conciliación esté instalada.`); };
+  const [pend, rss, lotes] = await Promise.all([
+    leerTodo<Fila>((a, b) => db.from("banca_por_conciliar").select("id,fecha,fila_origen,descripcion,referencia,cargo,abono").eq("cuenta_id", cuenta.id)
+      .gte("fecha", desde).lte("fecha", hasta).order("fecha").order("fila_origen").order("id").range(a, b).returns<Fila[]>()),
+    db.from("razon_social_sucursales").select("sucursal_id").eq("rfc", cuenta.rfc).returns<{ sucursal_id: string }[]>(),
+    db.from("rappi_fin_importaciones").select("id,reporte").eq("rfc", cuenta.rfc).is("sustituida_en", null).returns<{ id: string; reporte: { movimientos?: { lote: string | null; neto: number }[] } }[]>(),
+  ]);
+  if (rss.error) falla("las sucursales de la razón social");
+  if (lotes.error) falla("los reportes de Rappi");
+
+  // Documentos candidatos: ventas hasta 7 días antes del periodo (un depósito del día 1 liquida el mes anterior), pagos ±30 días, paidlots vigentes.
+  const sucursales = (rss.data ?? []).map((s) => s.sucursal_id);
+  const [ventasRaw, pagosRaw] = await Promise.all([
+    sucursales.length ? leerTodo<VentaFila>((a, b) => db.from("ventas_dia").select("id,fecha,tarjeta,sucursal_id").in("sucursal_id", sucursales).gt("tarjeta", 0)
+      .gte("fecha", sumarDias(desde, -7)).lte("fecha", hasta).order("fecha").order("id").range(a, b).returns<VentaFila[]>()) : Promise.resolve([] as VentaFila[]),
+    leerTodo<PagoFila>((a, b) =>
+      db.from("pagos").select(`id,fecha,monto,rfc_pagador,proveedores(razon_social,nombre_comercial,clabe),${COLS_APLICACIONES}`).is("anulado_en", null).eq("forma", "transferencia")
+        .gte("fecha", sumarDias(desde, -30)).lte("fecha", sumarDias(hasta, 30)).order("fecha").order("id").range(a, b)
+        .returns<PagoFila[]>()),
+  ]);
+  const usados = async (col: "ventas_dia_id" | "pago_id" | "lote", valores: string[]) => {
+    const s = new Set<string>();
+    for (const t of trozos(valores)) {
+      const r = await db.from("banca_conciliacion_documentos").select(col).eq("activa", true).in(col, t).returns<Record<string, string>[]>();
+      if (r.error) falla("los documentos conciliados");
+      for (const x of r.data ?? []) s.add(x[col]);
+    }
+    return s;
+  };
+  const lotesRappi: LoteRappi[] = [];
+  for (const i of lotes.data ?? []) {
+    const suma = new Map<string, number>();
+    for (const m of i.reporte.movimientos ?? []) if (m.lote) suma.set(m.lote, (suma.get(m.lote) ?? 0) + Number(m.neto));
+    for (const [lote, neto] of suma) lotesRappi.push({ importacionId: i.id, lote, neto: Math.round(neto * 100) / 100 });
+  }
+  const [ventasUsadas, pagosUsados, lotesUsados] = await Promise.all([
+    usados("ventas_dia_id", ventasRaw.map((v) => v.id)), usados("pago_id", pagosRaw.map((p) => p.id)), usados("lote", lotesRappi.map((l) => l.lote)),
+  ]);
+  // Los pagos antiguos sin razón social identificada también se ofrecen; los de otra empresa, no.
+  const pagos: PagoCandidato[] = pagosRaw.filter((p) => !pagosUsados.has(p.id) && (!p.rfc_pagador || p.rfc_pagador === cuenta.rfc)).map((p) => ({
+    id: p.id, fecha: p.fecha, monto: Number(p.monto), clabe: p.proveedores?.clabe ?? null, proveedor: p.proveedores?.nombre_comercial || p.proveedores?.razon_social || "Proveedor",
+    cuenta: cuentaDePago(p.pago_aplicaciones),
+  }));
+  const pendientes = pend.map(aMovimiento);
+  const ventas = ventasRaw.filter((v) => !ventasUsadas.has(v.id)).map((v) => ({ ...v, tarjeta: Number(v.tarjeta) }));
+  const lotesLibres = lotesRappi.filter((l) => !lotesUsados.has(l.lote) && l.neto > 0);
+  const sugerencias: Sugerencia[] = sugerirConciliaciones(pendientes, { pagos, ventas, lotesRappi: lotesLibres });
+  const porId = new Map(pendientes.map((m) => [m.id, m]));
+  return { pendientes, sugerencias, pagos, ventas, lotes: lotesLibres, movimiento: (id: string) => porId.get(id) };
+}

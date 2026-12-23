@@ -57,6 +57,19 @@ test("un pedido normalizado", () => {
   });
 });
 
+test("kiosco: lo pagado «InternetAcquiring» se cobró en la terminal y entra como tarjeta; la app sigue en línea", () => {
+  const raw = hojas.find((h) => h.nombre.trim() === "RawData")!;
+  const col = (nombre: string) => [...raw.celdas].find(([r, v]) => /^[A-Z]+1$/.test(r) && String(v).trim() === nombre)![0].slice(0, -1);
+  const pagoDe = (source: string, tipo: string) => {
+    const cambiado = extraerDatosBrutos(con("RawData", { [`${col("Source")}2`]: source, [`${col("PaymentType")}2`]: tipo }));
+    const x = cambiado.pedidos.find((q) => q.dodo_id === String(raw.celdas.get(`${col("OrderId")}2`)))!;
+    return [x.origen, x.pago];
+  };
+  assert.deepEqual(pagoDe("Kiosk", "InternetAcquiring"), ["kiosco", "tarjeta"]);
+  assert.deepEqual(pagoDe("Kiosk", "Cash"), ["kiosco", "efectivo"]);
+  assert.deepEqual(pagoDe("Mobile", "InternetAcquiring"), ["app", "en_linea"]);
+});
+
 test("nombres de producto como en ProductsSales", () => {
   const nombres = new Set(productos.map((x) => x.nombre));
   for (const n of ["Papas Gajo Medium", "Alitas Buffalo 10 uds", "Coca-Cola 0,6 L", "Dip Mango Habanero Dip", "Pepperoni Grande"]) assert.ok(nombres.has(n), n);
@@ -181,6 +194,10 @@ test("mensajeAlGuardar: si Supabase corta por tiempo, pide importar por semanas;
 
 test("mensajeAlGuardar: un día conciliado en Banca no se reemplaza y avisa cómo liberarlo", () => {
   assert.equal(mensajeAlGuardar('update or delete on table "ventas_dia" violates foreign key constraint "banca_conciliacion_documentos_ventas_dia_id_fkey" on table "banca_conciliacion_documentos"'), DIA_CONCILIADO);
-  assert.match(DIA_CONCILIADO, /Anula esa conciliación/);
+  // El aviso de la base ya trae las fechas y llega tal cual.
+  const conFechas = "Estos días están emparejados en Banca: 2026-12-05. Abre el movimiento en su cuenta y usa Deshacer antes de reemplazar sus ventas.";
+  assert.equal(mensajeAlGuardar(conFechas), conFechas);
+  assert.match(DIA_CONCILIADO, /usa Deshacer/);
+  assert.doesNotMatch(DIA_CONCILIADO, /→ Conciliación|Anula/);
   assert.equal(mensajeAlGuardar('violates foreign key constraint "otra_fkey"'), 'violates foreign key constraint "otra_fkey"');
 });

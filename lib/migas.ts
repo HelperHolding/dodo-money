@@ -9,6 +9,7 @@ export type Miga = { texto: string; href: string | null };
 /** Pantallas que no están en el menú. ":id" es un registro. `sinRegresar`: la página trae su propio regreso. */
 const PAGINAS: readonly { patron: string; texto: string; sinRegresar?: boolean }[] = [
   { patron: "/banca/importar", texto: "Importar Banregio" },
+  { patron: "/banca/cuentas/:id", texto: "Cuenta bancaria" },
   { patron: "/finanzas/personal/:id", texto: "Perfil de personal" },
   { patron: "/conocimiento/manuales/nuevo", texto: "Crear manual" },
   { patron: "/conocimiento/manuales/:id", texto: "Manual" },

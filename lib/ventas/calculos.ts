@@ -178,7 +178,7 @@ export function descuentos(productos: readonly ProductoPeriodo[], n = 5) {
 }
 
 export type CierreDia = {
-  sucursal_id: string; fecha: string; efectivo: number; tarjeta: number; app: number; rappi: number; iva: number; transacciones: number;
+  sucursal_id: string; fecha: string; efectivo: number; tarjeta: number; app: number; rappi: number; uber?: number; iva: number; transacciones: number;
 };
 
 export type Diferencia = { concepto: string; dodo: number; cierre: number; diferencia: number; alerta: boolean; esPedido: boolean };
@@ -189,12 +189,15 @@ export function compararConCierre(v: VentaDia, c: CierreDia): Diferencia[] {
     const diferencia = redondear(Number(cierre) - Number(dodo));
     return { concepto, dodo: Number(dodo), cierre: Number(cierre), diferencia, alerta: Math.abs(diferencia) > (esPedido ? 0 : 1), esPedido };
   };
+  // Dodo IS registra Uber Eats como Rappi: en la comparación van juntos.
+  const agregadores = Number(c.rappi) + Number(c.uber ?? 0);
   return [
-    fila("Total", v.total, Number(c.efectivo) + Number(c.tarjeta) + Number(c.app) + Number(c.rappi)),
+    fila("Total", v.total, Number(c.efectivo) + Number(c.tarjeta) + Number(c.app) + agregadores),
     fila("Efectivo", v.efectivo, c.efectivo),
     fila("Tarjeta", v.tarjeta, c.tarjeta),
-    fila("En línea (app + Rappi)", v.en_linea, Number(c.app) + Number(c.rappi)),
-    fila("IVA", v.iva, c.iva),
+    fila("En línea (app + Rappi + Uber)", v.en_linea, Number(c.app) + agregadores),
+    // ventas_dia.iva excluye Rappi y Uber (agregadores): se compara con el IVA del cierre sobre la venta sin ellos.
+    fila("IVA", v.iva, redondear((Number(c.efectivo) + Number(c.tarjeta) + Number(c.app)) * 16 / 116)),
     fila("Pedidos", v.pedidos, c.transacciones, true),
   ];
 }

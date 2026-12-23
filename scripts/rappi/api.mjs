@@ -57,8 +57,16 @@ export function ordenDesdeApi(detalle, tienda) {
   if (!productos.length || productos.some((p) => !p.nombre || !Number.isInteger(p.cantidad) || p.cantidad < 1 || !Number.isFinite(p.importe))) throw Error(`Orden ${id}: productos incompletos.`);
   const suma = centavos(productos.reduce((s, p) => s + p.importe, 0));
   if (suma !== montos.bruto) throw Error(`Orden ${id}: los renglones suman ${suma} y Rappi reporta ${montos.bruto}.`);
-  if (centavos(montos.bruto - montos.descuento_restaurante) !== montos.subtotal_restaurante || centavos(montos.subtotal_restaurante - montos.descuento_rappi) !== montos.facturar)
-    throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
+  // Rappi redondea por su lado y a veces reporta 1 centavo de más o de menos (orden 2493277090: 240 − 68.70 = 171.30,
+  // 171.30 − 108.40 = 62.90, pero «Total sugerido a facturar» dice 62.91). La base exige que cuadre exacto, así que una
+  // diferencia de hasta 2 centavos se absorbe en el descuento: se conservan bruto, subtotal restaurante y lo que se factura.
+  const TOLERANCIA = 0.02;
+  const difRest = centavos(montos.bruto - montos.descuento_restaurante - montos.subtotal_restaurante);
+  const difRappi = centavos(montos.subtotal_restaurante - montos.descuento_rappi - montos.facturar);
+  if (Math.abs(difRest) > TOLERANCIA || Math.abs(difRappi) > TOLERANCIA) throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
+  montos.descuento_restaurante = centavos(montos.bruto - montos.subtotal_restaurante);
+  montos.descuento_rappi = centavos(montos.subtotal_restaurante - montos.facturar);
+  if (montos.descuento_restaurante < 0 || montos.descuento_rappi < 0) throw Error(`Orden ${id}: los montos de Rappi no cuadran.`);
   return { orden: { rappi_id: id, tienda_id: tienda, fecha: m[1], hora: m[2], estado, pago, ...montos }, productos };
 }
 
@@ -103,6 +111,87 @@ export function planearRepaso(items, fecha, cache = {}) {
   return { abrir, cambios, base };
 }
 
+/**
+ * Devuelve la misma promesa, pero si nadie llega a esperarla su rechazo no tumba el proceso. Para las esperas que se
+ * arman antes de navegar (waitForResponse): si la navegación falla, se sale sin await y el timeout de 60 s quedaba suelto
+ * (3/11/2026 23:00: TimeoutError sin atrapar en abrirOrden, Node se cerró y n8n perdió la vuelta).
+ */
+export const sinRechazoSuelto = (promesa) => { promesa.catch(() => {}); return promesa; };
+
+/**
+ * Tiendas que el extractor puede leer: la principal primero y luego las de RAPPI_TIENDAS (p. ej. la de Rappi Turbo, que
+ * en el portal es otra tienda con su propio ID). Ignora vacíos, repetidos y lo que no tenga forma MX + dígitos.
+ */
+export function tiendasPermitidas(lista, principal) {
+  const todas = [principal, ...String(lista ?? "").split(",")].map((t) => String(t ?? "").trim()).filter((t) => /^MX\d+$/.test(t));
+  return [...new Set(todas)];
+}
+
+/** Tienda pedida por n8n; sin tienda se usa la principal. Una tienda fuera de la lista se rechaza. */
+export function elegirTienda(pedida, permitidas) {
+  if (pedida === undefined || pedida === null || pedida === "") return permitidas[0];
+  const t = String(pedida).trim();
+  if (!permitidas.includes(t)) throw Error(`Tienda ${t.slice(0, 30)} no está en RAPPI_TIENDAS.`);
+  return t;
+}
+
+/** Caché por tienda y día. La principal conserva el nombre de antes (cache-AAAA-MM-DD.json) para no perder la caché viva. */
+export const nombreCache = (tienda, fecha, principal) => (tienda === principal ? `cache-${fecha}.json` : `cache-${tienda}-${fecha}.json`);
+
+/** Fecha de un archivo de caché de cualquier tienda, o null si no es caché. */
+export const fechaDeCache = (archivo) => /^cache-(?:MX\d+-)?(\d{4}-\d{2}-\d{2})\.json$/.exec(archivo)?.[1] ?? null;
+
+/**
+ * Turnos del extractor: una corrida a la vez (dos navegadores sobre la misma sesión se pisarían el storageState).
+ * Si llega otra tienda mientras corre una, espera su turno: n8n pide La Calma y Turbo a la vez porque el "batching" del
+ * nodo HTTP solo espacia el inicio de las peticiones, no espera a que termine la anterior. Si llega la misma tienda que ya
+ * está corriendo o esperando (vueltas de 15 min empalmadas), se salta con ocupado: la siguiente la cubre.
+ * @returns {(tienda: string, correr: () => Promise<any>) => Promise<{ocupado: true} | {ocupado: false, resultado: any}>}
+ */
+export function crearTurnos() {
+  let cadena = Promise.resolve();
+  const pendientes = new Set();
+  return async (tienda, correr) => {
+    if (pendientes.has(tienda)) return { ocupado: true };
+    pendientes.add(tienda);
+    const turno = cadena.then(correr);
+    cadena = turno.catch(() => {});
+    try { return { ocupado: false, resultado: await turno }; }
+    finally { pendientes.delete(tienda); }
+  };
+}
+
+/**
+ * Clic en «siguiente» del paginador. El cierre del 16/12/2026 se cayó porque el clic esperó 30 s con el botón
+ * habilitado: el portal tiene chats flotantes abajo a la derecha (z-index 10000) que, abiertos, quedan encima del botón.
+ * Si el clic normal no entra en `ms`, se manda el evento directo al botón, sin importar qué tenga encima.
+ * @param {{click: (o: {timeout: number}) => Promise<void>, dispatchEvent: (tipo: string) => Promise<void>}} boton locator
+ * @returns {Promise<"clic" | "evento">}
+ */
+export async function clicSiguiente(boton, ms = 10_000) {
+  try { await boton.click({ timeout: ms }); return "clic"; }
+  catch { await boton.dispatchEvent("click"); return "evento"; }
+}
+
+/**
+ * Avanza una página del historial y espera sus órdenes. El portal a veces responde con error al cambiar de página («Algo
+ * ocurrió», más seguido en páginas viejas); «Reintentar» vuelve a pedir la misma página, así que se pulsa hasta
+ * `intentos` veces. No se repite el clic en «siguiente»: podría saltar una página. Devuelve si la página cargó.
+ * @param {{siguiente: () => Promise<void>, reintentar: () => Promise<boolean>, cargo: () => boolean, fallos: () => number,
+ *   intentos?: number, espera?: number}} o fallos() cuenta las respuestas con error del historial.
+ */
+export async function avanzarConReintentos({ siguiente, reintentar, cargo, fallos, intentos = 3, espera = 30_000 }) {
+  let previos = fallos();
+  await siguiente();
+  for (let i = 0; ; i++) {
+    await esperarHasta(() => cargo() || fallos() > previos, espera);
+    if (cargo()) return true;
+    if (i >= intentos) return false;
+    previos = fallos();
+    if (!(await reintentar())) return false;
+  }
+}
+
 /** Espera a que condicion() sea verdadera, revisando cada paso ms, hasta ms milisegundos. Devuelve si se cumplió. */
 export async function esperarHasta(condicion, ms, paso = 200) {
   const fin = Date.now() + ms;
@@ -112,3 +201,10 @@ export async function esperarHasta(condicion, ms, paso = 200) {
     await new Promise((r) => setTimeout(r, paso));
   }
 }
+
+/**
+ * ¿La respuesta es el detalle de esa orden? Se compara la ruta completa: desde el 14/12/2026 el portal pide además
+ * `…/orders/{id}/timeline`, que suele llegar antes y no trae `id` («Detalle sin ID de orden»).
+ * @param {string} url @param {string} tienda número de tienda sin "MX" @param {string} id
+ */
+export const esDetalleOrden = (url, tienda, id) => new URL(url).pathname.endsWith(`/orders/partner/status/v2/store/${tienda}/orders/${id}`);

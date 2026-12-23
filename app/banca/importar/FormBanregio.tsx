@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { fechaTexto,pesos } from "@/lib/formato";
 import { guardarBanregio,revisarBanregio,type ResultadoBanregio } from "./acciones";
@@ -8,6 +9,7 @@ import styles from "../banca.module.css";
 export function FormBanregio(){
   const [resultado,setResultado]=useState<ResultadoBanregio|null>(null);
   const [pendiente,iniciar]=useTransition();
+  const router=useRouter();
   const [sucursal,setSucursal]=useState("");
   const [confirmar,setConfirmar]=useState(false);
   const solicitud=useRef("");
@@ -19,12 +21,12 @@ export function FormBanregio(){
     if(r){fd.set("sha_revisado",r.sha);fd.set("sucursal_revisada",r.sucursal);}
     if(!solicitud.current) solicitud.current=crypto.randomUUID();
     fd.set("solicitud",solicitud.current);
-    iniciar(async()=>{try{const next=await (boton?.value==="guardar"?guardarBanregio(fd):revisarBanregio(fd));setResultado(next);setConfirmar(false);}catch{setResultado({tipo:"error",mensaje:"No se pudo completar la solicitud. Revisa el archivo y vuelve a intentar."});}});
+    iniciar(async()=>{try{const next=await (boton?.value==="guardar"?guardarBanregio(fd):revisarBanregio(fd));setResultado(next);setConfirmar(false);if(next.tipo==="guardado") router.push(next.destino);}catch{setResultado({tipo:"error",mensaje:"No se pudo completar la solicitud. Revisa el archivo y vuelve a intentar."});}});
   }}>
     <label>Reporte de movimientos (.xlsx, hasta 2 MB)<input name="archivo" type="file" accept=".xlsx" required disabled={pendiente} onChange={()=>{invalidar();setSucursal("");}}/></label>
     <p className={styles.nota}>Usa el Excel original. Los PDF sirven de respaldo para cotejar; esta importación lee únicamente el Excel. Los movimientos se guardan para revisión y no registran pagos ni afectan el P&L, caja o bóveda.</p>
     {resultado?.tipo==="error"&&<p className="aviso aviso-error" role="alert">{resultado.mensaje}</p>}
-    {resultado?.tipo==="guardado"&&<p className="aviso aviso-ok" role="status">Reporte guardado. <Link href={`/banca?vista=banregio&importacion=${resultado.id}`}>Ver movimientos e historial</Link></p>}
+    {resultado?.tipo==="guardado"&&<p className="aviso aviso-ok" role="status">Reporte guardado. <Link href={resultado.destino}>Ver los movimientos de la cuenta</Link></p>}
     {r&&<section aria-label="Vista previa de Banregio">
       <h2>Revisa antes de guardar</h2><p><strong>{r.empresa}</strong> · RFC {r.reporte.rfc}<br/>Banregio · cuenta terminación {r.reporte.cuenta.slice(-4)} · CLABE terminación {r.reporte.clabe.slice(-4)} · MXN</p>
       <p>Periodo solicitado: {fechaTexto(r.reporte.desde)} a {fechaTexto(r.reporte.hasta)}.<br/>Movimientos incluidos: {fechaTexto(r.reporte.primeraFecha)} a {fechaTexto(r.reporte.ultimaFecha)}.</p>

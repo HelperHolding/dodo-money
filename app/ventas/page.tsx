@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/ruta";
 import { ConInfo } from "@/components/ConInfo";
 import Link from "next/link";
 import { ResumenEjecutivoVentas } from "@/components/ResumenEjecutivoVentas";
@@ -31,6 +32,8 @@ import { SeccionesPedidos } from "./SeccionesPedidos";
 import { TarjetasCanales } from "@/components/VentasPorCanal";
 import type { TipoDesglose } from "@/lib/ventas/extraer";
 import { reporteCanales } from "./reporte-datos";
+import { Suspense } from "react";
+import { VentasFijasCargando, VentasFijasInicio } from "@/components/VentasFijasInicio";
 
 const categoria = (c: Categoria | null) => (c ? NOMBRE_CATEGORIA[c] : "Sin categoría");
 
@@ -149,7 +152,8 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         descripcion={`${titulo} · ${fechaTexto(periodo.desde)} a ${fechaTexto(periodo.hasta)} · ${resumen.dias} ${resumen.dias === 1 ? "día" : "días"} con datos`}
         acciones={<>
           <Link className="boton boton-secundario" href={`/reporte/ventas?${filtroReporte}`} target="_blank"><Icono nombre="documento" /> Reporte PDF</Link>
-          <a className="boton boton-secundario" href={`/reporte/ventas/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Descargar Excel</a>
+          <a className="boton boton-secundario" href={`${BASE}/reporte/ventas/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Descargar Excel</a>
+          <a className="boton boton-secundario" href={`${BASE}/reporte/ventas/productos/excel?${filtroReporte}`} download><Icono nombre="descargar" /> Excel por producto</a>
         </>} />
       {avisoDodo && <p className="aviso aviso-error">{avisoDodo} <Link href="/ventas/dodois">Revisar</Link></p>}
 
@@ -165,7 +169,7 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         pedidos: `${resumen.dias} ${resumen.dias === 1 ? "día" : "días"}`,
         ticket: "Con IVA",
       }} />
-      <TarjetasCanales canales={reporteCanales(d.canales, d.anterior.canales)} />
+      <TarjetasCanales canales={reporteCanales(d.tablero, d.anterior.tablero)} />
       </div></section>
 
       {conDiferencia.length > 0 && (
@@ -330,7 +334,10 @@ export default async function PaginaVentas({ searchParams }: { searchParams: Pro
         </TarjetaDetalle>
       </div></div>
 
-
+      {/* Al final: las mismas gráficas fijas del inicio, de la sucursal elegida (o toda la red); no siguen las fechas. */}
+      <Suspense fallback={<VentasFijasCargando />}>
+        <VentasFijasInicio supabase={supabase} sucursal={sucursal} nombre={titulo ?? "Toda la red"} />
+      </Suspense>
     </>
   );
 }
