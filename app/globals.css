@@ -2335,6 +2335,8 @@ body { background: var(--papel-2); }
 .pagos-renglon-estados .insignia { font-size: 0.72rem; padding: 1px 7px; }
 .pagos-renglon-monto { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pagos-renglon[data-alerta] .pagos-renglon-monto { color: var(--alerta-texto); }
+/* Registrar pago: los avisos de la factura no aprietan su saldo y vencimiento. */
+@media (min-width: 761px) { .pagos-renglon-capturar { grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) minmax(0, 1fr) minmax(130px, auto); } }
 .pagos-renglon-accion { display: flex; justify-content: flex-end; }
 .pagos-renglon-accion .boton { padding: 3px 10px; min-height: 0; font-size: 0.78rem; }
 @media (max-width: 760px) {

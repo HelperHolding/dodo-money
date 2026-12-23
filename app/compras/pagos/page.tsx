@@ -162,14 +162,14 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   const atrasadas = porRevisar.filter((m) => m.tipo === "atrasada").length, enFeriado = porRevisar.length - atrasadas;
   const tarjetas = (fs: Factura[]) => agruparPorProveedor(fs.map((f) => ({ ...fila(f), proveedorId: f.proveedor_id, proveedor: proveedorDe(f), fechaPago: fechaDePago(f) })),
     { clave: (f) => f.proveedorId, nombre: (f) => f.proveedor, monto: (f) => f.saldo, fecha: (f) => f.fechaPago });
-  const enlacePestana = (p: string) => `?${new URLSearchParams({ empresa, pestana: p, ...(proveedor ? { proveedor } : {}), ...(sucursal ? { sucursal } : {}) })}`;
+  const enlacePestana = (p: string) => `?${new URLSearchParams({ ...(elegida ? { empresa: elegida } : {}), pestana: p, ...(proveedor ? { proveedor } : {}), ...(sucursal ? { sucursal } : {}) })}`;
 
   return (
     <>
       <EncabezadoPagina titulo="Pagos" descripcion="Lo que hay que pagar a proveedores, por razón social." acciones={<>
         {/* Solo la que eligió la persona: con la predeterminada parecería que faltan los pagos de las demás. */}
         <Link className="boton boton-secundario" href={enlaceRealizados({ empresa: elegida })}>Pagos realizados</Link>
-        <MenuMas edita={edita} query={new URLSearchParams(Object.entries({ empresa, proveedor, sucursal }).filter(([, v]) => v) as [string, string][]).toString()} />
+        <MenuMas edita={edita} query={new URLSearchParams(Object.entries({ empresa: elegida, proveedor, sucursal }).filter(([, v]) => v) as [string, string][]).toString()} />
       </>} />
       <Aviso ok={ok} error={error ?? ((desde || hasta) && !rangoValido ? "El rango de fechas no es válido." : undefined)} />
       <SelectorRazon razones={activas.map((e) => ({ rfc: e.rfc, razon_social: e.razon_social, cuenta: textoCuenta(e) }))} actual={empresa} saldos={saldos} query={{ pestana, proveedor, sucursal }} />
@@ -204,7 +204,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
           </Link>))}
       </nav>
       <form className="barra-filtros pagos-filtros" role="search">
-        <input type="hidden" name="empresa" value={empresa} />
+        {elegida && <input type="hidden" name="empresa" value={elegida} />}
         <input type="hidden" name="pestana" value={pestana} />
         {rango&&<><input type="hidden" name="desde" value={rango.desde}/><input type="hidden" name="hasta" value={rango.hasta}/></>}
         <div className="barra-filtros">

@@ -126,7 +126,7 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
               const aplicado = r.aplicaciones.find((a) => a.factura_id === f.id)?.monto ?? 0;
               const efecto = marcada ? efectoAplicacion(f.saldo, aplicado) : null;
               return (
-                <li key={f.id} className="pagos-renglon" data-alerta={f.bloqueada ? "si" : undefined}>
+                <li key={f.id} className="pagos-renglon pagos-renglon-capturar" data-alerta={f.bloqueada ? "si" : undefined}>
                   <label className="pagos-renglon-folio"><input type={unDocumento ? "radio" : "checkbox"} name="marcada" checked={marcada} disabled={!!f.bloqueada} onChange={(e) => marcar(f.id, e.target.checked)} /> {f.nombre}</label>
                   <span className="pagos-renglon-fechas">Saldo {pesos(f.saldo)} · vence {fechaTexto(f.vence_el)}{f.pagado > 0 ? ` · abonado ${pesos(f.pagado)} de ${pesos(f.neto)}` : ""}</span>
                   <span className="pagos-renglon-estados">

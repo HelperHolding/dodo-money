@@ -84,6 +84,13 @@ test('pagos: «Pagos realizados» conserva solo la razón social que la persona 
  const liga=async empresa=>(await verPagos({empresa},aFavor)).match(/href="([^"]*)"[^>]*>Pagos realizados</)[1];
  assert.equal(await liga(RFC.toLowerCase()),`/compras/pagos/realizados?empresa=${RFC}`);assert.equal(await liga('BBB010101BB1'),'/compras/pagos/realizados');
 });
+test('pagos: cambiar de pestaña no fija una razón social que nadie eligió',async()=>{
+ // El selector de razón social sí la lleva: ahí es donde se elige.
+ const pestanas=async consulta=>[...(await verPagos(consulta,aFavor)).replace(/<nav[^>]*aria-label="Pagar desde"[^>]*>.*?<\/nav>/s,'').matchAll(/href="(\?[^"]*pestana=[^"]*)"/g)].map(m=>m[1]);
+ const sin=await pestanas({}),con=await pestanas({empresa:RFC});
+ assert.doesNotMatch(await verPagos({},aFavor),/<input[^>]*name="empresa"/,'tampoco al filtrar');
+ assert.ok(sin.length>=3);assert.ok(sin.every(h=>!h.includes('empresa=')),sin[0]);assert.ok(con.length>=3&&con.every(h=>h.includes(`empresa=${RFC}`)));
+});
 test('pagos: con sucursal elegida el saldo a favor no cuenta y se aclara qué trae la lista',async()=>{
  const NOTA=/La lista muestra los pagos completos de todas las sucursales\./,con=pagadoEsteMes(await verPagos({sucursal:'oficina'},aFavor));
  assert.match(con,/\$0\.00/);assert.match(con,NOTA);assert.doesNotMatch(await verPagos({},aFavor),NOTA);
