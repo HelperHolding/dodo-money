@@ -17,7 +17,7 @@ Estados de la lista: **Coincidencia** (hay un documento sugerido), **Reconocido*
 
 ## Emparejar
 
-- **Pago a proveedor:** cargos contra pagos por transferencia de Compras → Pagos que no estén anulados.
+- **Pago a proveedor:** cargos contra pagos por transferencia de Compras → Pagos que no estén anulados. Los pagos con Tarjeta no se ofrecen: si un cargo ya se capturó en Compras con Tarjeta, no se debe volver a categorizar en Banca como pago o anticipo, porque quedaría registrado dos veces.
 - **Cobro con tarjeta:** el depósito de NetPay (venta bruta), con su comisión e IVA del mismo día, contra la venta con tarjeta de Dodo IS de días anteriores, en un lapso de hasta 7 días.
 - **Cobro de Rappi:** depósitos contra paidlots de reportes financieros vigentes.
 
@@ -31,7 +31,7 @@ Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el
 
 | Categoría | Lado | Campos | Qué crea | Concepto de flujo | P&L |
 |---|---|---|---|---|---|
-| Pago de factura | cargo | proveedor, facturas y monto por factura; si sobra, «Dejar $… a favor» | Pago aplicado a las facturas, con la diferencia a favor si se marca | Según la cuenta de la factura (ver abajo) | No cambia |
+| Pago de factura | cargo | proveedor, facturas y monto por factura; si sobra, «Dejar $… a favor de este proveedor» | Pago aplicado a las facturas, con la diferencia a favor si se marca | Según la cuenta de la factura (ver abajo) | No cambia |
 | Anticipo a proveedor | cargo | proveedor, motivo, orden de compra opcional | Pago sin factura, todo a favor | Según la cuenta del proveedor (ver abajo) | No cambia |
 | Gasto sin factura | cargo | proveedor, cuenta del P&L, sucursal, concepto, IVA (0 por omisión) | Documento manual y pago | Según la cuenta del P&L | Importe sin IVA |
 | Comisión bancaria | cargo | proveedor del banco, sucursal, nota opcional | Documento manual y pago, con comisión e IVA juntos | Comisiones bancarias | Comisión sin IVA, en «Otros gastos» |
@@ -39,7 +39,7 @@ Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el
 | Nómina | cargo | nota opcional | Nada | Nómina | No cambia: sale de Finanzas → Nómina |
 | IMSS e impuestos | cargo | nota | Nada | IMSS e impuestos | No cambia |
 | Depósito de efectivo | abono | nota | Nada | Depósito de efectivo | No cambia |
-| Devolución de proveedor | abono | nota | Nada | Proveedores | No cambia; la nota de crédito se registra en Compras |
+| Devolución de proveedor | abono | nota | Nada | Proveedores | No cambia; la nota de crédito se registra en Compras. No baja el saldo a favor |
 | Préstamo recibido | abono | nota | Nada | Préstamo recibido | No entra |
 | Pago de capital | cargo | nota | Nada | Pago de capital | No entra |
 | Intereses | ambos | nota | Nada | Intereses | No entra |
@@ -47,7 +47,7 @@ Un día de venta emparejado no se puede reemplazar desde Ventas → Importar: el
 | Otro movimiento | ambos | concepto de flujo, nota | Nada | El elegido | No entra |
 
 - Sin sugerencia, la categoría empieza en «Elige…» y es obligatoria. La nota sugerida solo vale para su categoría: al cambiarla se borra, salvo que ya se haya escrito otra.
-- **Pago de factura:** facturas de un proveedor y de la razón social de la cuenta. La suma debe ser exactamente el cargo y se permiten abonos. La excepción es un cargo mayor: si las facturas elegidas quedan liquidadas, se marca «Dejar $… a favor» y la diferencia queda como pago de más. «Ver factura» abre su detalle en otra pestaña, por ejemplo para marcarla como revisada si no cuadra con su orden.
+- **Pago de factura:** facturas de un proveedor y de la razón social de la cuenta. La suma debe ser exactamente el cargo y se permiten abonos. La excepción es un cargo mayor: si las facturas elegidas quedan liquidadas, se marca «Dejar $… a favor de este proveedor» y la diferencia queda como pago de más. Si el proveedor ya tiene saldo a favor con la razón social de la cuenta, un aviso pide aplicarlo antes de pagar, sin bloquear; si no se pudo consultar, también lo dice. «Ver factura» abre su detalle en otra pestaña, por ejemplo para marcarla como revisada si no cuadra con su orden.
 - **Concepto de flujo de un pago:** la cuenta del renglón de mayor monto de la factura que recibe más dinero; si ese renglón no trae cuenta, la del encabezado, como en el P&L. Una factura con cuentas mezcladas va completa a un solo concepto. La regla está en `categorizar_banca` y en `cuentaDePago` (`lib/banca/conciliacion.ts`): deben cambiar juntas.
 - **Anticipo a proveedor:** el proveedor debe estar activo y el motivo lleva de 5 a 500 caracteres. La orden es opcional; debe estar confirmada o cerrada y ser del proveedor y de la razón social de la cuenta. El pago queda emparejado con el movimiento. El saldo se aplica después a las facturas (`docs/pagos-saldo-favor.md`).
 - **Concepto de flujo de un anticipo:** la cuenta del proveedor, con la misma equivalencia que la de una factura; sin cuenta, «Proveedores». Está en `categorizar_banca` y en `cuentaDelPago` (`lib/banca/conciliacion.ts`): deben cambiar juntas.
@@ -77,12 +77,12 @@ Está en el panel del movimiento y exige un motivo de 5 a 1,000 caracteres.
 | Qué se hizo | Al deshacer |
 |---|---|
 | Emparejado o solo movimiento | Se separa; los documentos no cambian |
-| Pago de factura | Se anula el pago y la factura recupera su saldo. Si dejó saldo a favor, también se quita de las facturas donde se aplicó |
+| Pago de factura | Se anula el pago y todas sus facturas recuperan el saldo que cubrió. Si dejó saldo a favor, también se quita de las facturas donde se aplicó |
 | Anticipo a proveedor | Se anula el pago y se quita su saldo a favor; las facturas donde se aplicó recuperan su saldo |
 | Gasto o comisión | Se anula el pago y se cancela el documento manual |
 | Gasto ya convertido a CFDI, o sustituido por uno | Se anula el pago; el CFDI se conserva por pagar y se avisa |
 
-Antes de deshacer, el panel dice a qué facturas se les quita saldo a favor; si no pudo consultarlo, lo advierte.
+Antes de deshacer, el panel lista con folio todas las facturas afectadas: las que recuperan el saldo que cubrió el pago y, aparte, a las que se les quita el saldo a favor que se aplicó después. Si no pudo consultarlas, lo advierte y pide recargar.
 
 Un pago ligado a Banca no se anula desde Compras: su detalle enlaza al movimiento, y ahí se usa Deshacer. Si el pago solo estaba emparejado, después de deshacer se anula en Compras.
 

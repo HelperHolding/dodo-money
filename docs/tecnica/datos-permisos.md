@@ -40,7 +40,7 @@ Sin recepción suficiente, el cotejo bloquea el pago hasta que administración m
 
 Migración `20261223120000_pagos_saldo_favor.sql`. Guía de uso en `docs/pagos-saldo-favor.md`.
 
-Consultan administración y corporativo (`ve_compras`); solo administración escribe, y solo por las funciones. Sobre la tabla y la vista nuevas, `authenticated` solo tiene `select` y `anon` no tiene nada.
+Consultan administración y corporativo (`ve_compras`); solo administración escribe, y solo por las funciones. Sobre las dos tablas y la vista nuevas, `authenticated` solo tiene `select` y `anon` no tiene nada.
 
 | Objeto | Qué guarda o hace | Lee | Escribe |
 |---|---|---|---|

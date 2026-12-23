@@ -18,9 +18,10 @@ Las hojas de sucursal y Pendientes incluyen UUID cuando existe; queda vacío par
 
 - Cada pago sale de una sola razón social (`pagos.rfc_pagador`); la base rechaza mezclar facturas de RFC receptor distinto.
 - La cuenta de transferencia/tarjeta no se escribe: sale de `razones_sociales.cuenta_banco` + `cuenta_terminacion`
-  (Compras → Razones sociales). Sin cuenta, solo se puede pagar en efectivo o registrar históricos.
+  (Finanzas → Catálogos → Razones sociales). Sin cuenta, solo se puede pagar en efectivo o registrar históricos.
 - Transferencia/tarjeta exigen comprobante y referencia; una referencia repetida del mismo proveedor se rechaza.
-- El mismo pago (proveedor, fecha, monto y facturas) no se puede registrar dos veces en 10 minutos.
+- El mismo pago (proveedor, fecha, monto y facturas) no se puede registrar dos veces en 10 minutos. Con dinero a favor también se comparan los montos aplicados.
+- Si el proveedor tiene saldo a favor con la razón social elegida, el formulario lo avisa al revisar y al confirmar, sin bloquear (`docs/pagos-saldo-favor.md`).
 - La pantalla: razón social → Hoy / Vencido / Próximos → «Pagar» por proveedor → revisar → confirmar.
 - Una transferencia igual a un pago creado desde Banca (mismo proveedor, monto y razón social, a ±7 días) se rechaza con la pista `otro_pago`.
   El formulario conserva lo capturado y ofrece «Es otro pago», con nota de 5 a 500 caracteres. La confirmación vale solo para esos datos: se borra al cambiar origen, fecha, monto o facturas. La nota se ve en el detalle del pago. Un pago ligado a Banca se anula desde ahí (`docs/banca-conciliacion.md`).
