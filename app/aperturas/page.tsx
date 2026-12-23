@@ -35,13 +35,13 @@ export default async function Aperturas() {
  ]);
  const data=completo?filas:filas?.map(p=>conNombreSucursal(p,nombres));
  const hoy=hoyCalendarioMX();
- const encabezado=completo?<EncabezadoPagina titulo="Aperturas" info="Del proyecto a la tienda lista: actividades, equipo, compras y validaciones." acciones={<><EnlaceCalendario modo="mio"/>{puedeEditarCompras(perfil.rol)&&<Link className="boton boton-secundario" href="/aperturas/responsables">Responsables</Link>}<Link className="boton boton-secundario" href="/aperturas/inversion">Inversión de apertura</Link></>}/>
+ const encabezado=completo?<EncabezadoPagina titulo="Aperturas" info="Del proyecto a la tienda lista: actividades, equipo, compras y validaciones." acciones={<><EnlaceCalendario modo="mio"/>{puedeEditarCompras(perfil.rol)&&<Link className="boton" href="/aperturas/nueva">Nueva apertura</Link>}{puedeEditarCompras(perfil.rol)&&<Link className="boton boton-secundario" href="/aperturas/responsables">Responsables</Link>}<Link className="boton boton-secundario" href="/aperturas/inversion">Inversión de apertura</Link></>}/>
   :<EncabezadoPagina titulo="Aperturas" info="Las aperturas donde tienes actividades. El avance cuenta solo los registros a tu nombre." acciones={<EnlaceCalendario modo="mio"/>}/>;
  if(error)return <>{encabezado}<p className="aviso aviso-error">No se pudieron consultar los proyectos. Revisa la migración 0037 de Aperturas.</p></>;
  if(!data?.length){
   // El puesto aperturas sin fila en el catálogo nunca verá registros: se le dice a quién pedirlo (si la consulta falla, el aviso general).
   const sinCatalogo=esAperturas(perfil.rol)&&await Promise.resolve(supabase.rpc('mi_responsable_id')).then(r=>!r.error&&r.data===null).catch(()=>false);
-  return <>{encabezado}{completo?<EstadoVacio titulo="Sin proyectos de apertura" descripcion="Cuando se cargue el proyecto de una sucursal nueva aparecerá aquí."/>
+  return <>{encabezado}{completo?<EstadoVacio titulo="Sin proyectos de apertura" descripcion="Cuando se cree el proyecto de una sucursal nueva aparecerá aquí."/>
    :sinCatalogo?<EstadoVacio titulo="Sin actividades a tu nombre" descripcion="Aún no tienes actividades asignadas. Pide a administración que te ligue en el catálogo de responsables."/>
    :<EstadoVacio titulo="Sin actividades a tu nombre" descripcion="Cuando te asignen una actividad de apertura aparecerá aquí."/>}</>;
  }

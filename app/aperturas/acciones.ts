@@ -86,6 +86,15 @@ export async function agregarItem(fd:FormData) {
  if(error)redirect(`/aperturas/${id}?error=${encodeURIComponent(error.message)}`);
  revalidatePath('/aperturas','layout');redirect(`/aperturas/${id}/items/${data}`);
 }
+// Proyecto nuevo (HD-29): la función valida y, si se pide, copia la lista base.
+export async function crearProyecto(fd:FormData) {
+ const {supabase,perfil}=await obtenerPerfil();if(!puedeEditarCompras(perfil.rol))redirect('/aperturas');
+ const texto=(c:string)=>String(fd.get(c)??'').trim(),presupuesto=texto('presupuesto');
+ const {data,error}=await supabase.rpc('crear_apertura_proyecto',{p_sucursal:texto('sucursal_id')||null,p_responsable:texto('responsable'),p_desde:texto('desde')||null,p_hasta:texto('hasta')||null,
+  p_presupuesto:presupuesto===''?null:Number(presupuesto),p_lista_base:texto('lista')!=='vacia'});
+ if(error||!data)redirect(`/aperturas/nueva?error=${encodeURIComponent(error?.message??'No se pudo crear la apertura.')}`);
+ revalidatePath('/aperturas','layout');redirect(`/aperturas/${data}?ok=${encodeURIComponent('Apertura creada.')}`);
+}
 export async function guardarProyecto(fd:FormData) {
  const id=String(fd.get('proyecto_id')??'');const {supabase,perfil}=await obtenerPerfil();if(!puedeEditarCompras(perfil.rol))redirect('/aperturas');
  const {error}=await supabase.rpc('actualizar_apertura_proyecto',{p_proyecto:id,p_revision:Number(fd.get('revision')),p_responsable:String(fd.get('responsable')??''),p_desde:String(fd.get('desde')??''),p_hasta:String(fd.get('hasta')??''),p_presupuesto:fd.get('presupuesto')?Number(fd.get('presupuesto')):null});
