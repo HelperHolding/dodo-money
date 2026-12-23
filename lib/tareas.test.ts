@@ -52,6 +52,15 @@ test("un gerente asignado a la tarea no la administra salvo que la haya creado",
   assert.deepEqual(siguientes(tarea({ estado: "por_hacer", asignado_a: "g" }), q("g", "gerente")), ["en_curso", "en_revision"]);
 });
 
+test("reabrir: solo una cancelada y solo quien la administra", () => {
+  const c = tarea({ estado: "cancelada" });
+  assert.deepEqual(siguientes(c, q("x", "admin", null)), ["por_hacer"]);
+  assert.deepEqual(siguientes(c, q("jefe", "encargado")), ["por_hacer"]);
+  assert.deepEqual(siguientes(c, q("op", "operacion")), []);
+  assert.deepEqual(siguientes(c, q("c", "corporativo", null)), []);
+  assert.equal(pideComentario("cancelada", "por_hacer"), false);
+});
+
 test("pideComentario: regresar y cancelar exigen texto", () => {
   assert.equal(pideComentario("en_revision", "en_curso"), true);
   assert.equal(pideComentario("por_hacer", "cancelada"), true);
