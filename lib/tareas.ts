@@ -33,6 +33,9 @@ export type Tarea = {
   documento_tipo: TipoDocumento | null; documento_id: string | null; documento_texto: string | null; documento_ruta: string | null; documento_anulado: boolean;
   motivo_cierre: string | null; revision: number; creada_en: string; actualizada_en: string; cerrada_en: string | null;
   repite: Repite | null; anterior_numero: number | null; siguiente_numero: number | null;
+  proyecto_interno_id: string | null; proyecto_interno: string | null;
+  /** Apertura de la que depende y su primer día objetivo. */
+  depende_apertura_id: string | null; depende_apertura: string | null; depende_apertura_fecha: string | null;
 };
 export type Quien = { id: string; rol: Rol; sucursal_id: string | null };
 
@@ -83,6 +86,10 @@ export function grupoVence(vence: string | null, hoy: string): GrupoVence {
 }
 export const vencida = (t: Tarea, hoy: string) => abierta(t.estado) && t.vence !== null && t.vence < hoy;
 
+/** Avisa si vence después del primer día objetivo de la apertura de la que depende. Una que se repite sigue después de abrir, así que no avisa. */
+export const avisoApertura = (t: Tarea): string | null =>
+  abierta(t.estado) && !t.repite && t.vence && t.depende_apertura_fecha && t.vence > t.depende_apertura_fecha ? `Vence después de la apertura de ${t.depende_apertura}` : null;
+
 /** Vencidas primero, luego prioridad, luego fecha (sin fecha al final) y número. */
 export function ordenPendientes(ts: Tarea[], hoy: string): Tarea[] {
   return [...ts].sort((a, b) =>
@@ -106,18 +113,18 @@ export function contarPorSucursal(ts: Tarea[], sucursales: { id: string; nombre:
 }
 export const deSucursal = (t: Tarea, clave: string) => !clave || (clave === "oficina" ? t.sucursal_id === null : t.sucursal_id === clave);
 
-export type FiltrosTablero = { persona: string; sucursal: string; prioridad: Prioridad | ""; modulo: Modulo | ""; vencidas: boolean; origen: "manual" | "automatica" | "" };
+export type FiltrosTablero = { persona: string; sucursal: string; prioridad: Prioridad | ""; modulo: Modulo | ""; proyecto: string; vencidas: boolean; origen: "manual" | "automatica" | "" };
 export function leerFiltros(p: Record<string, string | undefined>): FiltrosTablero {
   const de = <T extends string>(v: string | undefined, validos: Record<T, unknown>): T | "" => (v && Object.hasOwn(validos, v) ? (v as T) : "");
   return {
-    persona: p.persona ?? "", sucursal: p.sucursal ?? "", prioridad: de(p.prioridad, PRIORIDADES), modulo: de(p.modulo, MODULOS),
+    persona: p.persona ?? "", sucursal: p.sucursal ?? "", prioridad: de(p.prioridad, PRIORIDADES), modulo: de(p.modulo, MODULOS), proyecto: p.proyecto ?? "",
     vencidas: p.vencidas === "1", origen: de(p.origen, { manual: 1, automatica: 1 }),
   };
 }
 export function filtrar(ts: Tarea[], f: FiltrosTablero, hoy: string): Tarea[] {
   return ts.filter((t) => (!f.persona || t.asignado_a === f.persona) && deSucursal(t, f.sucursal)
     && (!f.prioridad || t.prioridad === f.prioridad) && (!f.modulo || moduloDe(t.documento_tipo) === f.modulo)
-    && (!f.vencidas || vencida(t, hoy)) && (!f.origen || t.origen === f.origen));
+    && (!f.proyecto || t.proyecto_interno_id === f.proyecto) && (!f.vencidas || vencida(t, hoy)) && (!f.origen || t.origen === f.origen));
 }
 
 /** Pestaña «En revisión (me toca cerrar)»: lo que creé, o lo de mi sucursal si soy gerente. */
@@ -126,7 +133,7 @@ export const meTocaCerrar = (t: Tarea, q: Quien) =>
 
 export type DatosTarea = {
   titulo: string; descripcion: string; prioridad: Prioridad; vence: string; asignado_a: string; sucursal_id: string;
-  documento_tipo: TipoDocumento | ""; documento_id: string; repite: Repite | "";
+  documento_tipo: TipoDocumento | ""; documento_id: string; repite: Repite | ""; proyecto_interno_id: string; depende_apertura_id: string;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fechaValida = (v: string) => {
@@ -138,6 +145,7 @@ export function leerNuevaTarea(get: (c: string) => string): { datos: DatosTarea 
   const titulo = get("titulo").trim(), descripcion = get("descripcion").trim(), prioridad = get("prioridad").trim() || "media";
   const vence = get("vence").trim(), asignado_a = get("asignado_a").trim(), sucursal_id = get("sucursal_id").trim();
   const documento_tipo = get("documento_tipo").trim(), documento_id = get("documento_id").trim(), repite = get("repite").trim();
+  const proyecto_interno_id = get("proyecto_interno_id").trim(), depende_apertura_id = get("depende_apertura_id").trim();
   if (titulo.length < 3 || titulo.length > 200) return { error: "El título debe tener de 3 a 200 caracteres." };
   if (descripcion.length > 4000) return { error: "La descripción es demasiado larga (máximo 4000 caracteres)." };
   if (!Object.hasOwn(PRIORIDADES, prioridad)) return { error: "Prioridad inválida." };
@@ -146,9 +154,11 @@ export function leerNuevaTarea(get: (c: string) => string): { datos: DatosTarea 
   if (repite && !vence) return { error: "Para que se repita, ponle fecha de vencimiento." };
   if (!UUID.test(asignado_a)) return { error: "Elige a quién se asigna la tarea." };
   if (sucursal_id && !UUID.test(sucursal_id)) return { error: "Sucursal inválida." };
+  if (proyecto_interno_id && !UUID.test(proyecto_interno_id)) return { error: "Proyecto inválido." };
+  if (depende_apertura_id && !UUID.test(depende_apertura_id)) return { error: "Apertura inválida." };
   if (!documento_tipo !== !documento_id || (documento_tipo && (!Object.hasOwn(DOCUMENTOS, documento_tipo) || !UUID.test(documento_id))))
     return { error: "El documento ligado está incompleto." };
-  return { datos: { titulo, descripcion, prioridad: prioridad as Prioridad, vence, asignado_a, sucursal_id, documento_tipo: documento_tipo as TipoDocumento | "", documento_id, repite: repite as Repite | "" } };
+  return { datos: { titulo, descripcion, prioridad: prioridad as Prioridad, vence, asignado_a, sucursal_id, documento_tipo: documento_tipo as TipoDocumento | "", documento_id, repite: repite as Repite | "", proyecto_interno_id, depende_apertura_id } };
 }
 
 /** Una fila de `hilo_tarea`: comentario o cambio. En `asignado_a`, antes/después ya vienen como nombres. */
@@ -161,6 +171,8 @@ export function textoCambio(e: EntradaHilo): string {
     case "estado": return `la movió de ${nombreDe(ESTADOS, e.antes)} a ${nombreDe(ESTADOS, e.despues)}`;
     case "asignado_a": return `la reasignó de ${e.antes ?? "nadie"} a ${e.despues ?? "nadie"}`;
     case "sucursal_id": return `la cambió de ${e.antes ?? SIN_SUCURSAL} a ${e.despues ?? SIN_SUCURSAL}`;
+    case "proyecto_interno_id": return e.despues ? `la pasó al proyecto ${e.despues}` : `la sacó del proyecto ${e.antes ?? ""}`.trim();
+    case "depende_apertura_id": return e.despues ? `la ligó a la apertura de ${e.despues}` : `le quitó la apertura de ${e.antes ?? ""}`.trim();
     case "prioridad": return `cambió la prioridad de ${nombreDe(PRIORIDADES, e.antes)} a ${nombreDe(PRIORIDADES, e.despues)}`;
     case "vence": return `cambió el vencimiento de ${e.antes ? fechaTexto(e.antes) : "sin fecha"} a ${e.despues ? fechaTexto(e.despues) : "sin fecha"}`;
     case "titulo": return "cambió el título";

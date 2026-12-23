@@ -11,7 +11,7 @@ const tarea = (x: Partial<Tarea>): Tarea => ({
   asignado_a: "op", asignado: "Ana", asignado_activo: true, creado_por: "jefe", creador: "Julio", sucursal_id: "s1", sucursal: "Zapopan-1",
   origen: "manual", documento_tipo: null, documento_id: null, documento_texto: null, documento_ruta: null, documento_anulado: false,
   motivo_cierre: null, revision: 1, creada_en: "2026-11-02T10:00:00Z", actualizada_en: "2026-11-02T10:00:00Z", cerrada_en: null,
-  repite: null, anterior_numero: null, siguiente_numero: null, ...x,
+  repite: null, anterior_numero: null, siguiente_numero: null, proyecto_interno_id: null, proyecto_interno: null, depende_apertura_id: null, depende_apertura: null, depende_apertura_fecha: null, ...x,
 });
 const q = (id: string, rol: Quien["rol"], sucursal_id: string | null = "s1"): Quien => ({ id, rol, sucursal_id });
 
@@ -110,7 +110,7 @@ test("vencimiento: grupos y orden de pendientes", () => {
 test("filtros del tablero: se leen de la URL y se aplican", () => {
   const hoy = "2026-11-02";
   const f = leerFiltros({ persona: "op", modulo: "facturas", prioridad: "alta", vencidas: "1", origen: "nada", sucursal: "" });
-  assert.deepEqual(f, { persona: "op", sucursal: "", prioridad: "alta", modulo: "facturas", vencidas: true, origen: "" });
+  assert.deepEqual(f, { persona: "op", sucursal: "", prioridad: "alta", modulo: "facturas", proyecto: "", vencidas: true, origen: "" });
   const ts = [tarea({ numero: 1, documento_tipo: "factura", prioridad: "alta", vence: "2026-11-01" }),
     tarea({ numero: 2, documento_tipo: "factura", prioridad: "alta", vence: "2026-11-05" }),
     tarea({ numero: 3, documento_tipo: null, prioridad: "alta", vence: "2026-11-01" })];
@@ -130,7 +130,7 @@ test("me toca cerrar: lo que creé y está en revisión; el gerente, lo de su su
 test("leerNuevaTarea: limpia, valida y rechaza con mensaje", () => {
   const campos = (x: Record<string, string>) => (c: string) => x[c] ?? "";
   const ok = leerNuevaTarea(campos({ titulo: "  Subir remisión  ", prioridad: "alta", vence: "2026-11-06", asignado_a: "11111111-1111-1111-1111-111111111111", documento_tipo: "factura", documento_id: "22222222-2222-2222-2222-222222222222" }));
-  assert.deepEqual(ok, { datos: { titulo: "Subir remisión", descripcion: "", prioridad: "alta", vence: "2026-11-06", asignado_a: "11111111-1111-1111-1111-111111111111", sucursal_id: "", documento_tipo: "factura", documento_id: "22222222-2222-2222-2222-222222222222", repite: "" } });
+  assert.deepEqual(ok, { datos: { titulo: "Subir remisión", descripcion: "", prioridad: "alta", vence: "2026-11-06", asignado_a: "11111111-1111-1111-1111-111111111111", sucursal_id: "", documento_tipo: "factura", documento_id: "22222222-2222-2222-2222-222222222222", repite: "", proyecto_interno_id: "", depende_apertura_id: "" } });
   assert.deepEqual(leerNuevaTarea(campos({ titulo: " a ", asignado_a: "11111111-1111-1111-1111-111111111111" })), { error: "El título debe tener de 3 a 200 caracteres." });
   assert.deepEqual(leerNuevaTarea(campos({ titulo: "Revisar", asignado_a: "" })), { error: "Elige a quién se asigna la tarea." });
   assert.deepEqual(leerNuevaTarea(campos({ titulo: "Revisar", asignado_a: "11111111-1111-1111-1111-111111111111", vence: "2026-13-40" })), { error: "La fecha de vencimiento no es válida." });
@@ -169,4 +169,19 @@ test("resumenGeneracion: totales de una corrida de reglas", () => {
 test("avisoMovida: dice cuál es la siguiente de una tarea que se repite", () => {
   assert.equal(avisoMovida(82, null), "DODO-82 actualizada.");
   assert.equal(avisoMovida(82, { numero: 131, vence: "2026-11-09" }), "DODO-82 actualizada. Siguiente: DODO-131, vence lun 9 de nov.");
+});
+
+test("proyecto y apertura: se leen del formulario, filtran el tablero y se cuentan en el seguimiento", () => {
+  const P = "33333333-3333-3333-3333-333333333333", base: Record<string, string> = { titulo: "Revisar", asignado_a: "11111111-1111-1111-1111-111111111111" };
+  const leer = (x: Record<string, string>) => leerNuevaTarea((c) => ({ ...base, ...x })[c] ?? "");
+  const r = leer({ proyecto_interno_id: P, depende_apertura_id: P });
+  assert.ok("datos" in r); assert.deepEqual([r.datos.proyecto_interno_id, r.datos.depende_apertura_id], [P, P]);
+  assert.deepEqual(leer({ proyecto_interno_id: "x" }), { error: "Proyecto inválido." });
+  assert.deepEqual(leer({ depende_apertura_id: "x" }), { error: "Apertura inválida." });
+  const ts = [tarea({ numero: 1, proyecto_interno_id: P }), tarea({ numero: 2 })];
+  assert.deepEqual(filtrar(ts, leerFiltros({ proyecto: P }), "2026-11-02").map((t) => t.numero), [1]);
+  const cambio = (campo: string, antes: string | null, despues: string | null) => textoCambio({ tipo: "cambio", autor: "Julio", texto: null, campo, antes, despues, fecha: "2026-12-23T10:00:00Z" });
+  assert.equal(cambio("proyecto_interno_id", null, "RH"), "la pasó al proyecto RH");
+  assert.equal(cambio("proyecto_interno_id", "RH", null), "la sacó del proyecto RH");
+  assert.equal(cambio("depende_apertura_id", null, "Belenes"), "la ligó a la apertura de Belenes");
 });

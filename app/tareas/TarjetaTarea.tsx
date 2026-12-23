@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { fechaTexto } from "@/lib/formato";
-import { ESTADOS, PRIORIDADES, REPITE, SIN_SUCURSAL, TONO_PRIORIDAD, clave, puedeAbrirDocumento, vencida, type Tarea } from "@/lib/tareas";
+import { ESTADOS, PRIORIDADES, REPITE, SIN_SUCURSAL, TONO_PRIORIDAD, avisoApertura, clave, puedeAbrirDocumento, vencida, type Tarea } from "@/lib/tareas";
 import type { Rol } from "@/lib/tipos";
 
 /** Tarjeta de una tarea: clave, título, prioridad, vencimiento, persona, sucursal y documento ligado. */
 export function TarjetaTarea({ t, hoy, rol }: { t: Tarea; hoy: string; rol: Rol }) {
-  const abrir = t.documento_tipo && t.documento_ruta && puedeAbrirDocumento(rol, t.documento_tipo);
+  const abrir = t.documento_tipo && t.documento_ruta && puedeAbrirDocumento(rol, t.documento_tipo), aviso = avisoApertura(t);
   return (
     <article className="tarjeta tarjeta-tarea" data-vencida={vencida(t, hoy) || undefined}>
       <p className="tarea-cabecera">
@@ -19,8 +19,10 @@ export function TarjetaTarea({ t, hoy, rol }: { t: Tarea; hoy: string; rol: Rol 
       <p className="tarea-datos">
         <span>{t.asignado}{!t.asignado_activo && <> · <strong>asignado inactivo</strong></>}</span>
         <span>{t.sucursal ?? SIN_SUCURSAL}</span>
+        {t.proyecto_interno && <span>Proyecto <Link href={`/proyectos/${t.proyecto_interno_id}`}>{t.proyecto_interno}</Link></span>}
         <span>{t.vence ? <>{vencida(t, hoy) ? "Venció" : "Vence"} {fechaTexto(t.vence)}</> : "Sin fecha"}</span>
       </p>
+      {aviso && <p className="tarea-documento"><span className="insignia" data-tono="aviso">{aviso}</span></p>}
       {t.documento_texto && (
         <p className="tarea-documento">
           {abrir ? <Link href={t.documento_ruta!}>{t.documento_texto}</Link> : t.documento_texto}

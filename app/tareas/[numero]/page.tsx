@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { Aviso } from "@/components/Aviso";
 import { BotonEnviar } from "@/components/BotonEnviar";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
+import { leerAperturas, leerProyectos } from "@/app/proyectos/datos";
 import { obtenerPerfil } from "@/lib/contexto";
 import { fechaMX, fechaTexto, hora } from "@/lib/formato";
 import {
-  ESTADOS, PRIORIDADES, SIN_SUCURSAL, REPITE, abierta, administra, clave, numeroDeClave, pideComentario, puedeAbrirDocumento, siguientes, textoCambio,
+  ESTADOS, PRIORIDADES, SIN_SUCURSAL, REPITE, abierta, administra, avisoApertura, clave, numeroDeClave, pideComentario, puedeAbrirDocumento, siguientes, textoCambio,
   type EstadoTarea, type Prioridad, type Quien, type Repite,
 } from "@/lib/tareas";
 import { actualizarTarea, comentarTarea, moverTarea } from "../acciones";
@@ -27,10 +28,11 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
   const edita = abierta(t.estado) && administra(t, quien) && perfil.rol !== "corporativo";
   // El admin puede cambiar la sucursal: elige entre todas las personas y la base valida que correspondan.
   const cambiaSucursal = edita && perfil.rol === "admin";
-  let hilo, personas, sucursales;
-  try { [hilo, personas, sucursales] = await Promise.all([leerHilo(supabase, numero), edita ? leerPersonas(supabase, cambiaSucursal ? null : t.sucursal_id) : Promise.resolve([]), cambiaSucursal ? leerSucursales(supabase) : Promise.resolve([])]); }
+  let hilo, personas, sucursales, proyectos, aperturas;
+  try { [hilo, personas, sucursales, proyectos, aperturas] = await Promise.all([leerHilo(supabase, numero), edita ? leerPersonas(supabase, cambiaSucursal ? null : t.sucursal_id) : Promise.resolve([]), cambiaSucursal ? leerSucursales(supabase) : Promise.resolve([]),
+    cambiaSucursal ? leerProyectos(supabase).then((x) => x.filter((y) => !y.archivado || y.id === t.proyecto_interno_id)) : Promise.resolve([]), cambiaSucursal ? leerAperturas(supabase) : Promise.resolve([])]); }
   catch { return <p className="aviso aviso-error">No se pudo consultar el seguimiento de la tarea. Vuelve a intentar en un momento.</p>; }
-  const todos = siguientes(t, quien);
+  const todos = siguientes(t, quien), aviso = avisoApertura(t);
   // Cancelar va aparte, al final: junto a «Mover» se confundía con el cuadro de comentarios (HD-34).
   const pasos = todos.filter((a) => a !== "cancelada");
   const abrir = t.documento_tipo && t.documento_ruta && puedeAbrirDocumento(perfil.rol, t.documento_tipo);
@@ -45,6 +47,8 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
         <dt>Asignada a</dt><dd>{t.asignado}{!t.asignado_activo && " · asignado inactivo"}</dd>
         <dt>Creada por</dt><dd>{t.creador ?? "Sistema"} · {fechaTexto(fechaMX(t.creada_en))}</dd>
         <dt>Vence</dt><dd>{t.vence ? fechaTexto(t.vence) : "Sin fecha"}</dd>
+        {t.proyecto_interno && <><dt>Proyecto</dt><dd><Link href={`/proyectos/${t.proyecto_interno_id}`}>{t.proyecto_interno}</Link></dd></>}
+        {t.depende_apertura && <><dt>Depende de la apertura</dt><dd>{t.depende_apertura}{t.depende_apertura_fecha && <> · {fechaTexto(t.depende_apertura_fecha)}</>}{aviso && <> · <span className="insignia" data-tono="aviso">Vence después de abrir</span></>}</dd></>}
         {t.repite && <><dt>Se repite</dt><dd>{REPITE[t.repite]}</dd></>}
         {t.anterior_numero && <><dt>Viene de</dt><dd><Link href={`/tareas/${t.anterior_numero}`}>{clave(t.anterior_numero)}</Link></dd></>}
         {t.siguiente_numero && <><dt>Siguiente</dt><dd><Link href={`/tareas/${t.siguiente_numero}`}>{clave(t.siguiente_numero)}</Link></dd></>}
@@ -73,6 +77,11 @@ export default async function DetalleTarea({ params, searchParams }: { params: P
           {cambiaSucursal && <div className="campo"><label htmlFor="sucursal_id">Sucursal</label>
             <select id="sucursal_id" name="sucursal_id" defaultValue={t.sucursal_id ?? ""} aria-describedby="sucursal-ayuda"><option value="">{SIN_SUCURSAL}</option>{sucursales.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>
             <small id="sucursal-ayuda">Las tareas de una sucursal solo se asignan a su gente o a un administrador.</small></div>}
+          {cambiaSucursal && <><div className="campo"><label htmlFor="proyecto_interno_id">Proyecto</label>
+            <select id="proyecto_interno_id" name="proyecto_interno_id" defaultValue={t.proyecto_interno_id ?? ""}><option value="">Sin proyecto</option>{proyectos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></div>
+          <div className="campo"><label htmlFor="depende_apertura_id">Depende de la apertura</label>
+            <select id="depende_apertura_id" name="depende_apertura_id" defaultValue={t.depende_apertura_id ?? ""} aria-describedby="apertura-ayuda"><option value="">Ninguna</option>{aperturas.map((x) => <option key={x.id} value={x.id}>{x.nombre} · {fechaTexto(x.desde)}</option>)}</select>
+            <small id="apertura-ayuda">Avisa si la tarea vence después de esa fecha.</small></div></>}
           <div className="campo"><label htmlFor="prioridad">Prioridad</label><select id="prioridad" name="prioridad" defaultValue={t.prioridad}>{(Object.keys(PRIORIDADES) as Prioridad[]).map((k) => <option key={k} value={k}>{PRIORIDADES[k]}</option>)}</select></div>
           <div className="campo"><label htmlFor="vence">Vence</label><input id="vence" name="vence" type="date" defaultValue={t.vence ?? ""} /></div>
           {t.origen === "manual" && <div className="campo"><label htmlFor="repite">Se repite</label>

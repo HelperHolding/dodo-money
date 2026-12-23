@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import { Aviso } from "@/components/Aviso";
 import { BotonEnviar } from "@/components/BotonEnviar";
 import { EncabezadoPagina } from "@/components/EncabezadoPagina";
+import { leerAperturas, leerProyectos } from "@/app/proyectos/datos";
 import { obtenerPerfil } from "@/lib/contexto";
+import { fechaTexto } from "@/lib/formato";
 import { DOCUMENTOS, PRIORIDADES, REPITE, SIN_SUCURSAL, puedeCrearTareas, type Prioridad, type Repite, type TipoDocumento } from "@/lib/tareas";
 import { crearTarea } from "../acciones";
 import { leerDocumento, leerPersonas, type Persona } from "../datos";
 
-export default async function NuevaTarea({ searchParams }: { searchParams: Promise<{ tipo?: string; id?: string; sucursal?: string; error?: string }> }) {
+export default async function NuevaTarea({ searchParams }: { searchParams: Promise<{ tipo?: string; id?: string; sucursal?: string; proyecto?: string; error?: string }> }) {
   const p = await searchParams;
   const { supabase, perfil } = await obtenerPerfil();
   if (!puedeCrearTareas(perfil.rol)) redirect("/tareas");
@@ -19,15 +21,17 @@ export default async function NuevaTarea({ searchParams }: { searchParams: Promi
   const { data: sucursales } = admin && !doc ? await supabase.from("sucursales").select("id, nombre").order("nombre").returns<{ id: string; nombre: string }[]>() : { data: null };
   // Sucursal de la tarea: la del documento; el admin elige; los demás, la suya.
   const sucursal = doc ? doc.sucursal_id : admin ? (p.sucursal && p.sucursal !== "oficina" ? p.sucursal : null) : perfil.sucursal_id;
-  let personas: Persona[];
-  try { personas = await leerPersonas(supabase, sucursal); }
-  catch { return <><EncabezadoPagina titulo="Nueva tarea" /><p className="aviso aviso-error">No se pudo consultar a las personas asignables. Vuelve a intentar en un momento.</p><Link href="/tareas">Volver</Link></>; }
-  const aqui = `/tareas/nueva?${new URLSearchParams(Object.entries({ tipo: p.tipo, id: p.id, sucursal: p.sucursal }).filter(([, v]) => v) as [string, string][])}`;
+  let personas: Persona[], proyectos, aperturas;
+  // Solo un admin pone proyecto y apertura (la base lo vuelve a revisar).
+  try { [personas, proyectos, aperturas] = await Promise.all([leerPersonas(supabase, sucursal), admin ? leerProyectos(supabase).then((x) => x.filter((y) => !y.archivado)) : Promise.resolve([]), admin ? leerAperturas(supabase) : Promise.resolve([])]); }
+  catch { return <><EncabezadoPagina titulo="Nueva tarea" /><p className="aviso aviso-error">No se pudo consultar a las personas, los proyectos o las aperturas. Vuelve a intentar en un momento.</p><Link href="/tareas">Volver</Link></>; }
+  const aqui = `/tareas/nueva?${new URLSearchParams(Object.entries({ tipo: p.tipo, id: p.id, sucursal: p.sucursal, proyecto: p.proyecto }).filter(([, v]) => v) as [string, string][])}`;
   return <>
     <EncabezadoPagina titulo="Nueva tarea" descripcion={doc ? <>{DOCUMENTOS[tipo!]} · {doc.texto}</> : undefined} />
     <Aviso error={p.error} />
     {doc?.anulado && <p className="aviso aviso-error">Este documento está anulado o cancelado.</p>}
     {admin && !doc && <form className="barra-filtros" method="get" aria-label="Sucursal de la tarea">
+      {p.proyecto && <input type="hidden" name="proyecto" value={p.proyecto} />}
       <label htmlFor="sucursal">Sucursal</label>
       <select id="sucursal" name="sucursal" defaultValue={p.sucursal ?? "oficina"}>
         <option value="oficina">{SIN_SUCURSAL}</option>{sucursales?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
@@ -49,10 +53,15 @@ export default async function NuevaTarea({ searchParams }: { searchParams: Promi
         <div className="campo"><label htmlFor="repite">Se repite</label>
           <select id="repite" name="repite" defaultValue="" aria-describedby="repite-ayuda"><option value="">No se repite</option>{(Object.keys(REPITE) as Repite[]).map((k) => <option key={k} value={k}>{REPITE[k]}</option>)}</select>
           <small id="repite-ayuda">Al terminarla o cancelarla sale sola la siguiente, con la fecha corrida. Necesita fecha de vencimiento.</small></div>
+        {admin && <><div className="campo"><label htmlFor="proyecto_interno_id">Proyecto</label>
+            <select id="proyecto_interno_id" name="proyecto_interno_id" defaultValue={proyectos.some((x) => x.id === p.proyecto) ? p.proyecto : ""}><option value="">Sin proyecto</option>{proyectos.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></div>
+          <div className="campo"><label htmlFor="depende_apertura_id">Depende de la apertura</label>
+            <select id="depende_apertura_id" name="depende_apertura_id" defaultValue={""} aria-describedby="apertura-ayuda"><option value="">Ninguna</option>{aperturas.map((x) => <option key={x.id} value={x.id}>{x.nombre} · {fechaTexto(x.desde)}</option>)}</select>
+            <small id="apertura-ayuda">Avisa si la tarea vence después de esa fecha.</small></div></>}
       </div>
       {personas.length === 0 && <p className="aviso aviso-error">No hay personas activas a quienes puedas asignar esta tarea.</p>}
       <BotonEnviar>Crear tarea</BotonEnviar>
     </form>
-    <Link href={doc ? doc.ruta : "/tareas"}>Cancelar</Link>
+    <Link href={doc ? doc.ruta : proyectos.some((x) => x.id === p.proyecto) ? `/proyectos/${p.proyecto}` : "/tareas"}>Cancelar</Link>
   </>;
 }

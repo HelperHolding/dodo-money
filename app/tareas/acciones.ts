@@ -16,7 +16,7 @@ async function cliente(ruta: string) {
   if (esCorporativo(perfil.rol)) volver(ruta, "error", SOLO_CONSULTA);
   return supabase;
 }
-const listo = (ruta: string, msg: string): never => { revalidatePath("/tareas", "layout"); revalidatePath("/"); return volver(ruta, "ok", msg); };
+const listo = (ruta: string, msg: string): never => { revalidatePath("/tareas", "layout"); revalidatePath("/proyectos", "layout"); revalidatePath("/"); return volver(ruta, "ok", msg); };
 
 export async function crearTarea(fd: FormData) {
   const ruta = rutaSegura(texto(fd, "volver_a"), "/tareas/nueva");
@@ -54,7 +54,8 @@ export async function actualizarTarea(fd: FormData) {
   if ("error" in r) return volver(ruta, "error", r.error);
   const { titulo, descripcion, prioridad, vence, asignado_a, repite } = r.datos;
   const { error } = await supabase.rpc("actualizar_tarea", {
-    p_numero: numero, p_revision: Number(texto(fd, "revision")), p_datos: { titulo, descripcion, prioridad, vence, asignado_a, repite, ...(fd.has("sucursal_id") ? { sucursal_id: r.datos.sucursal_id } : {}) },
+    p_numero: numero, p_revision: Number(texto(fd, "revision")), p_datos: { titulo, descripcion, prioridad, vence, asignado_a, repite, ...(fd.has("sucursal_id") ? { sucursal_id: r.datos.sucursal_id } : {}),
+      ...(fd.has("proyecto_interno_id") ? { proyecto_interno_id: r.datos.proyecto_interno_id } : {}), ...(fd.has("depende_apertura_id") ? { depende_apertura_id: r.datos.depende_apertura_id } : {}) },
   });
   if (error) return volver(ruta, "error", mensajeDe(error));
   listo(ruta, "Cambios guardados.");

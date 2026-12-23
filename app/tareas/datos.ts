@@ -8,8 +8,8 @@ export function mensajeDe(error: { code?: string; message: string }): string {
   return error.code === "P0001" ? error.message : "No se pudo completar la operación. Intenta de nuevo.";
 }
 
-export async function leerTareas(supabase: SupabaseClient, o: { numero?: number; documento?: string } = {}): Promise<Tarea[]> {
-  const { data, error } = await supabase.rpc("tareas_visibles", { p_numero: o.numero ?? null, p_documento: o.documento ?? null });
+export async function leerTareas(supabase: SupabaseClient, o: { numero?: number; documento?: string; proyecto?: string } = {}): Promise<Tarea[]> {
+  const { data, error } = await supabase.rpc("tareas_visibles", { p_numero: o.numero ?? null, p_documento: o.documento ?? null, p_proyecto: o.proyecto ?? null });
   if (error) throw new Error(error.message);
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   return ((data ?? []) as Tarea[]).map((t) => ({ ...t, numero: Number(t.numero), anterior_numero: num(t.anterior_numero), siguiente_numero: num(t.siguiente_numero) }));
