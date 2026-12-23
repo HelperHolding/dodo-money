@@ -95,6 +95,17 @@ export function agrupar(ts: Tarea[], hoy: string): [GrupoVence, Tarea[]][] {
   return (Object.keys(GRUPOS_VENCE) as GrupoVence[]).map((g) => [g, orden.filter((t) => grupoVence(t.vence, hoy) === g)] as [GrupoVence, Tarea[]]).filter(([, l]) => l.length);
 }
 
+/** Cómo se llama en Tareas lo que no es de ninguna sucursal. */
+export const SIN_SUCURSAL = "Oficina / Extra";
+/** Un botón por sucursal con cuántas tareas tiene; «oficina» es lo que no es de ninguna. Incluye las que están en cero. */
+export function contarPorSucursal(ts: Tarea[], sucursales: { id: string; nombre: string }[]): { clave: string; nombre: string; n: number }[] {
+  const nombres = new Map(sucursales.map((s) => [s.id, s.nombre]));
+  for (const t of ts) if (t.sucursal_id && !nombres.has(t.sucursal_id)) nombres.set(t.sucursal_id, t.sucursal ?? "Sucursal");
+  return [...[...nombres].sort((a, b) => a[1].localeCompare(b[1])).map(([id, nombre]) => ({ clave: id, nombre, n: ts.filter((t) => t.sucursal_id === id).length })),
+    { clave: "oficina", nombre: SIN_SUCURSAL, n: ts.filter((t) => t.sucursal_id === null).length }];
+}
+export const deSucursal = (t: Tarea, clave: string) => !clave || (clave === "oficina" ? t.sucursal_id === null : t.sucursal_id === clave);
+
 export type FiltrosTablero = { persona: string; sucursal: string; prioridad: Prioridad | ""; modulo: Modulo | ""; vencidas: boolean; origen: "manual" | "automatica" | "" };
 export function leerFiltros(p: Record<string, string | undefined>): FiltrosTablero {
   const de = <T extends string>(v: string | undefined, validos: Record<T, unknown>): T | "" => (v && Object.hasOwn(validos, v) ? (v as T) : "");
@@ -104,7 +115,7 @@ export function leerFiltros(p: Record<string, string | undefined>): FiltrosTable
   };
 }
 export function filtrar(ts: Tarea[], f: FiltrosTablero, hoy: string): Tarea[] {
-  return ts.filter((t) => (!f.persona || t.asignado_a === f.persona) && (!f.sucursal || (f.sucursal === "oficina" ? t.sucursal_id === null : t.sucursal_id === f.sucursal))
+  return ts.filter((t) => (!f.persona || t.asignado_a === f.persona) && deSucursal(t, f.sucursal)
     && (!f.prioridad || t.prioridad === f.prioridad) && (!f.modulo || moduloDe(t.documento_tipo) === f.modulo)
     && (!f.vencidas || vencida(t, hoy)) && (!f.origen || t.origen === f.origen));
 }
@@ -149,6 +160,7 @@ export function textoCambio(e: EntradaHilo): string {
     case "creada": return "creó la tarea";
     case "estado": return `la movió de ${nombreDe(ESTADOS, e.antes)} a ${nombreDe(ESTADOS, e.despues)}`;
     case "asignado_a": return `la reasignó de ${e.antes ?? "nadie"} a ${e.despues ?? "nadie"}`;
+    case "sucursal_id": return `la cambió de ${e.antes ?? SIN_SUCURSAL} a ${e.despues ?? SIN_SUCURSAL}`;
     case "prioridad": return `cambió la prioridad de ${nombreDe(PRIORIDADES, e.antes)} a ${nombreDe(PRIORIDADES, e.despues)}`;
     case "vence": return `cambió el vencimiento de ${e.antes ? fechaTexto(e.antes) : "sin fecha"} a ${e.despues ? fechaTexto(e.despues) : "sin fecha"}`;
     case "titulo": return "cambió el título";

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { fechaTexto } from "@/lib/formato";
-import { ESTADOS, PRIORIDADES, REPITE, TONO_PRIORIDAD, clave, puedeAbrirDocumento, vencida, type Tarea } from "@/lib/tareas";
+import { ESTADOS, PRIORIDADES, REPITE, SIN_SUCURSAL, TONO_PRIORIDAD, clave, puedeAbrirDocumento, vencida, type Tarea } from "@/lib/tareas";
 import type { Rol } from "@/lib/tipos";
 
 /** Tarjeta de una tarea: clave, título, prioridad, vencimiento, persona, sucursal y documento ligado. */
@@ -18,7 +18,7 @@ export function TarjetaTarea({ t, hoy, rol }: { t: Tarea; hoy: string; rol: Rol 
       <h3><Link href={`/tareas/${t.numero}`}>{t.titulo}</Link></h3>
       <p className="tarea-datos">
         <span>{t.asignado}{!t.asignado_activo && <> · <strong>asignado inactivo</strong></>}</span>
-        <span>{t.sucursal ?? "Oficina"}</span>
+        <span>{t.sucursal ?? SIN_SUCURSAL}</span>
         <span>{t.vence ? <>{vencida(t, hoy) ? "Venció" : "Vence"} {fechaTexto(t.vence)}</> : "Sin fecha"}</span>
       </p>
       {t.documento_texto && (
