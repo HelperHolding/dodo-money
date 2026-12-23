@@ -15,6 +15,13 @@ export async function leerTareas(supabase: SupabaseClient, o: { numero?: number;
   return ((data ?? []) as Tarea[]).map((t) => ({ ...t, numero: Number(t.numero), anterior_numero: num(t.anterior_numero), siguiente_numero: num(t.siguiente_numero) }));
 }
 
+/** Todas las sucursales que puede ver quien consulta, por nombre. */
+export async function leerSucursales(supabase: SupabaseClient): Promise<{ id: string; nombre: string }[]> {
+  const { data, error } = await supabase.from("sucursales").select("id, nombre").order("nombre").returns<{ id: string; nombre: string }[]>();
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
 export async function leerHilo(supabase: SupabaseClient, numero: number): Promise<EntradaHilo[]> {
   const { data, error } = await supabase.rpc("hilo_tarea", { p_numero: numero });
   if (error) throw new Error(error.message);
