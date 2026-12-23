@@ -89,7 +89,7 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
         {errorAplicaciones && <p className="aviso aviso-error" role="alert">No se pudieron leer las facturas de este pago. Recarga la página.</p>}
         {url && <a className="boton boton-secundario" href={url} target="_blank" rel="noreferrer">Ver comprobante</a>}
       </section>
-      {conFavor && <section className="seccion" aria-labelledby="t-saldo">
+      {conFavor && (!p.anulado_en || deSaldo?.length !== 0) && <section className="seccion" aria-labelledby="t-saldo">
         <h2 id="t-saldo">Saldo a favor</h2>
         {!p.anulado_en && !propio && <p className="aviso aviso-error" role="alert">No se pudo consultar el saldo a favor. Recarga la página.</p>}
         <AplicacionesSaldo filas={deSaldo} edita={edita} volver={`/compras/pagos/${p.id}`} mira="origen" />

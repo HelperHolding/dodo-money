@@ -125,7 +125,7 @@ Pasa cuando se capturó un pago, pero **no salió dinero**: se usó algo que el 
 | **Flujo de efectivo** | El dinero cuenta una sola vez, con su movimiento del banco. Aplicar saldo no mueve nada. Un anticipo va al concepto de la cuenta del proveedor; si no tiene, a Proveedores |
 | **Pagado este mes** | Suma el pago completo el día que salió, también lo que quedó a favor. Aplicarlo no vuelve a sumar. Con una sucursal elegida, no incluye lo que quedó a favor; la lista que abre sí muestra los pagos completos de todas las sucursales, y la pantalla lo aclara |
 | **Asistente** | En los pagos, **totalPagado** suma lo aplicado a facturas y lo que quedó a favor: es lo que se compara con «Pagado este mes». Con una sucursal, no incluye lo que quedó a favor |
-| **Retenciones** (Nómina → Retenciones) | Lo aplicado con saldo cuenta en el **mes en que se aplica**, no en el mes en que salió el dinero. **Falta que el contador lo confirme** |
+| **Retenciones** (Nómina → Retenciones) | Lo aplicado con saldo cuenta en el **mes en que se aplica**, no en el mes en que salió el dinero. Lo confirmó el contador el 22-dic-2026 |
 | **Complementos de pago** | Si aplicas saldo a una factura PPD, pide el complemento al proveedor |
 
 ## Avisos que puedes ver
@@ -157,5 +157,5 @@ La hace Sebastián en Supabase. Las pantallas no se publican antes. Primero debe
    - Si dice **FALLÓ** y menciona `lock timeout`, alguien estaba usando esas tablas. Ejecútala otra vez.
    - Si dice **FALLÓ** por otra causa o **FALTAN DATOS**, copia el mensaje completo y no publiques.
    - Necesita un administrador activo, sin contraseña temporal pendiente de cambiar, y la razón social principal con su cuenta bancaria.
-3. Antes de integrar falta la respuesta del contador sobre el mes de las retenciones. Si toca el mes del pago, primero se corrige.
-4. Con **PRUEBAS OK** y esa respuesta, se integra el pull request a `main`. Antes deben estar en verde `Historial válido` y `Pruebas y tipos`.
+3. El contador confirmó el 22-dic-2026 que las retenciones cuentan en el mes en que se aplica el saldo, como está hecho.
+4. Con **PRUEBAS OK**, se integra el pull request a `main`. Antes deben estar en verde `Historial válido` y `Pruebas y tipos`.

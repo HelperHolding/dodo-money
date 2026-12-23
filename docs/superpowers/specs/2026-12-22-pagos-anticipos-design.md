@@ -114,7 +114,7 @@ dos orígenes. Sumar sobre `pago_aplicaciones` perdería esa historia.
 | P&L | Sin cambio: el gasto cuenta con la factura |
 | Flujo | El dinero cuenta una vez, con el movimiento del banco. El anticipo usa la cuenta del proveedor; si no tiene, «Proveedores» |
 | Complementos de pago | Aplicar saldo a una factura PPD también pide complemento |
-| Retenciones | Cuentan en el mes de la **aplicación**. **Pendiente de confirmar con el contador** |
+| Retenciones | Cuentan en el mes de la **aplicación**. Confirmado por el contador el 22-dic-2026 |
 | Pagado este mes | Suma el pago completo el día que salió, incluida la parte a favor. Aplicar saldo no vuelve a sumar. Con filtro de sucursal no incluye lo que quedó a favor, y se aclara que la lista muestra los pagos completos de todas las sucursales |
 | Convertir un gasto a CFDI | Las aplicaciones de saldo pasan al CFDI junto con los pagos |
 | Corregir sucursal de una orden | Se bloquea también si la factura tiene saldo aplicado |

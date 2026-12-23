@@ -105,7 +105,7 @@ test('pago: anticipo sin facturas muestra motivo y orden, ofrece las pendientes 
 });
 test('pago: corporativo consulta sin aplicar ni quitar; anulado no muestra disponible',async()=>{
  const h=await verPago({a_favor:100,despues:[{folio:'22',monto:60}],rol:'corporativo'});assert.match(h,/Disponible/);assert.doesNotMatch(h,/>Aplicar saldo<|name="motivo"/);
- const a=await verPago({a_favor:100,pago:{anulado_en:'2026-12-12T00:00:00Z',motivo_anulacion:'Duplicado del SPEI'}});assert.match(a,/Quedó a favor/);assert.doesNotMatch(a,/Disponible|>Aplicar saldo</);
+ const a=await verPago({a_favor:100,pago:{anulado_en:'2026-12-12T00:00:00Z',motivo_anulacion:'Duplicado del SPEI'}});assert.match(a,/Quedó a favor/);assert.doesNotMatch(a,/Disponible|>Aplicar saldo<|>Saldo a favor</,'sin recuadro vacío');
 });
 test('pago: si no se lee el saldo o las facturas pendientes lo dice, sin cero',async()=>{
  const h=await verPago({a_favor:100,tablas:{saldos_favor:mal}});assert.match(h,/No se pudo consultar el saldo a favor/);assert.doesNotMatch(h,/\$0\.00|>Aplicar saldo</);
