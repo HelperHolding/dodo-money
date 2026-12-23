@@ -83,8 +83,8 @@ export function leerEntero(valor: (campo: string) => string, hoy: string): { dat
 export function hojaRetenciones(mes: MesRetenciones, generado: string): HojaXlsx[] {
   const pesos = (valor: number): Celda => ({ valor, formato: "pesos" });
   const filas: Celda[][] = [[`Retenciones · ${nombreMes(mes.mes)}`], [`Generado por ${generado}`], [`Fecha límite: ${mes.limite}`], [],
-    ["Proveedor", "RFC", "Factura", "Fecha de pago", "Pagado", "IVA retenido", "ISR retenido"],
+    ["Proveedor", "RFC", "Factura", "Fecha de pago o aplicación", "Pagado", "IVA retenido", "ISR retenido"],
     ...mes.renglones.map((r): Celda[] => [r.proveedor, r.rfc, r.factura, { fecha: r.fecha }, pesos(r.pagado), pesos(r.iva), pesos(r.isr)]),
     ["TOTAL", "", "", "", pesos(centavos(mes.renglones.reduce((s, r) => s + r.pagado, 0))), pesos(mes.iva), pesos(mes.isr)]];
-  return [{ nombre: "Retenciones", filas, negritas: [0, 4, filas.length - 1], anchos: [35, 18, 25, 18, 20, 20, 20] }];
+  return [{ nombre: "Retenciones", filas, negritas: [0, 4, filas.length - 1], anchos: [35, 18, 25, 28, 20, 20, 20] }];
 }

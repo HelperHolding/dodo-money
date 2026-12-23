@@ -9,6 +9,7 @@ import type { FormaPago } from "@/lib/compras/proveedores";
 import { puedeEditarCompras } from "@/lib/roles";
 import { leerRazonesSociales } from "@/lib/compras/razonesSociales";
 import { textoCuenta } from "@/lib/compras/pagos";
+import { leerSaldos } from "../../saldos/datos";
 import { FormAnticipo } from "./FormAnticipo";
 import { FormPago, type FacturaParaPagar, type ReservaPago } from "./FormPago";
 import { diasDePago } from "../../servidor";
@@ -29,6 +30,7 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
   let empresa: (typeof razones)[number] | undefined;
   let rfcs: string[] = [];
   let hayAbiertas = false;
+  let disponible: number | null = 0;
   let reservas:ReservaPago[]=[];
   let ordenes: { id: string; folio: string }[] = [];
   if (anticipo) {
@@ -68,6 +70,8 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
     if(facturas.length){
       const {data,error:e}=await supabase.from("reservas_boveda_saldo").select("id,factura_id,pendiente,sucursal_id,sucursales(nombre)").is("anulado_en",null).gt("pendiente",0).in("factura_id",facturas.map(f=>f.id)).returns<ReservaPago[]>();
       if(e)throw new Error(e.message);reservas=data??[];
+      const saldos = await leerSaldos(supabase, { proveedor: elegido.id, rfc: empresa!.rfc });
+      disponible = saldos && saldos.reduce((t, s) => t + Math.round(s.disponible * 100), 0) / 100;
     }
   }
 
@@ -129,7 +133,7 @@ export default async function NuevoPago({ searchParams }: { searchParams: Promis
             : <FormPago proveedorId={elegido.id} proveedorNombre={elegido.nombre_comercial ?? elegido.razon_social}
                 empresa={{ rfc: empresa.rfc, nombre: empresa.razon_social, cuenta: textoCuenta(empresa) }} facturas={facturas}
                 forma={elegido.forma_pago_habitual} hoy={hoyCalendarioMX()} preseleccion={factura} dias={await diasDePago(supabase)}
-                reservas={reservas} reservaInicial={reserva} bovedas={bovedas} ventas={ventas} solicitud={crypto.randomUUID()} />)}
+                reservas={reservas} reservaInicial={reserva} disponible={disponible} bovedas={bovedas} ventas={ventas} solicitud={crypto.randomUUID()} />)}
     </>
   );
 }

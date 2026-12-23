@@ -59,7 +59,7 @@ test("retenciones: exceso y mes sin pagos después de anular el pago", () => {
   assert.equal(porMes([], [{ ...entero(), anulado_en: "2026-11-16" }], "2026-11-18")[0].estado, "sin_retenciones");
 });
 test("retenciones: Excel incluye detalle, fecha, importes y totales", () => {
-  const hoja = hojaRetenciones(mes(), "Admin")[0]; assert.equal(hoja.filas[5][0], "Arrendador"); assert.deepEqual(hoja.filas[5][3], { fecha: "2026-10-06" });
+  const hoja = hojaRetenciones(mes(), "Admin")[0]; assert.equal(hoja.filas[5][0], "Arrendador"); assert.equal(hoja.filas[4][3], "Fecha de pago o aplicación"); assert.deepEqual(hoja.filas[5][3], { fecha: "2026-10-06" });
   assert.deepEqual(hoja.filas.at(-1)?.slice(4), [{ valor: 29744, formato: "pesos" }, { valor: 3328, formato: "pesos" }, { valor: 3120, formato: "pesos" }]);
 });
 const leer = (cambios: Record<string, string> = {}) => leerEntero((c) => ({ mes: "2026-10", fecha: "2026-11-01", iva: "3328.00", isr: "3120", operacion: " 123 ", ...cambios })[c], "2026-11-15");

@@ -37,5 +37,7 @@ test("la frase exacta de traspaso, nómina y comisión de cobro", () => {
 test("anticipo: solo en cargos, crea registro y explica que no es gasto", () => {
   assert.ok(categoriasDe("cargo").some((c) => c.clave === "anticipo" && c.crea)); assert.ok(!categoriasDe("abono").some((c) => c.clave === "anticipo"));
   assert.match(frasePrevia({ categoria: "anticipo", total: 500, iva: 0, cuenta: null }), /\$500\.00 a favor.*P&L no cambia/);
-  assert.match(frasePrevia({ categoria: "pago_factura", total: 1000, iva: 0, cuenta: null, aFavor: 50 }), /\$950\.00.*\$50\.00 a favor/);
+  assert.match(frasePrevia({ categoria: "pago_factura", total: 1000, iva: 0, cuenta: null, aFavor: 50 }), /\$950\.00 a la factura y \$50\.00 a favor.*la factura ya cuenta/);
+  assert.match(frasePrevia({ categoria: "pago_factura", total: 1000, iva: 0, cuenta: null, aFavor: 50, facturas: 2 }), /\$950\.00 a las facturas y \$50\.00 a favor.*las facturas ya cuentan/);
+  assert.match(frasePrevia({ categoria: "pago_factura", total: 1000, iva: 0, cuenta: null, facturas: 2 }), /bajará el saldo de las facturas/);
 });

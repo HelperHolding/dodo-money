@@ -81,6 +81,17 @@ probar('avisa del pago que Banca ya registró y de la referencia repetida',async
  await assert.rejects(pagar(db,{...otro,otro_pago:true,nota_otro_pago:' no '}),/nota/);
  assert.ok(await pagar(db,{...otro,otro_pago:true,nota_otro_pago:'Segunda entrega'}));
 });
+probar('el candado de 10 minutos compara también las facturas y sus montos',async db=>{
+ const f=await fac(db,100),g=await fac(db,100),h=await fac(db,60),i=await fac(db,40),x=a=>({monto:150,a_favor:50,aplicaciones:a});
+ assert.ok(await pagar(db,x([{factura_id:f,monto:100}])));
+ assert.ok(await pagar(db,x([{factura_id:g,monto:100}])),'otra factura es otro pago');
+ assert.ok(await pagar(db,x([{factura_id:h,monto:60},{factura_id:i,monto:40}])));
+ // El mismo pago con otra solicitud y otra referencia: ni en otro orden, ni aunque la factura vuelva a deber.
+ await assert.rejects(pagar(db,x([{factura_id:g,monto:100}])),/hace .* min/);
+ await assert.rejects(pagar(db,x([{factura_id:i,monto:40},{factura_id:h,monto:60}])),/hace .* min/);
+ // Mismas facturas con otro reparto no es el mismo pago: la rechaza el saldo, no el candado.
+ await assert.rejects(pagar(db,x([{factura_id:h,monto:40},{factura_id:i,monto:60}])),e=>!/hace .* min/.test(e.message));
+});
 probar('aplica por partes, no excede el saldo ni la factura y quitar lo devuelve',async db=>{
  const id=await pagar(db),f=await fac(db,600),g=await fac(db,900);
  await assert.rejects(aplicar(db,'pago',id,f,600.01),/debe \$600\.00/);

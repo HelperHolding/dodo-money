@@ -7,6 +7,7 @@ import { diaDePagoSugerido, esDiaDePago, NOMBRE_DIA } from "@/lib/compras/diasPa
 import { seguirConfirmaciones, SIN_CONFIRMACIONES } from "@/lib/banca/panel";
 import type { FormaPago } from "@/lib/compras/proveedores";
 import { sobranteDelPago } from "@/lib/compras/saldos";
+import { AvisoSaldo } from "../../saldos/AvisoSaldo";
 import { registrarPago, type EstadoPago } from "../acciones";
 
 export type FacturaParaPagar = PorPagar & { nombre: string; bloqueada: string | null; neto: number; pagado: number; metodo_pago: string | null };
@@ -18,10 +19,12 @@ const ORIGENES: Record<string, string> = { transferencia: "Transferencia", tarje
 
 /** Paso 1 revisa (facturas marcadas por su saldo, total calculado); paso 2 confirma con razón social y cuenta a la vista.
  *  Los dos pasos viven en el mismo <form>: el 1 se oculta, no se desmonta, para no perder el comprobante elegido. */
-export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, forma, hoy, preseleccion, dias, reservas, reservaInicial, solicitud, bovedas, ventas }: {
+export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, forma, hoy, preseleccion, dias, reservas, reservaInicial, disponible, solicitud, bovedas, ventas }: {
   proveedorId: string; proveedorNombre: string; empresa: { rfc: string; nombre: string; cuenta: string | null };
   facturas: FacturaParaPagar[]; forma: FormaPago; hoy: string; preseleccion: string | null; dias: number[];
   reservas: ReservaPago[]; reservaInicial: string | null; solicitud: string; bovedas: Caja[]; ventas: Caja[];
+  /** Saldo a favor con esta razón social; null si no se pudo leer. */
+  disponible: number | null;
 }) {
   const reserva = reservas.find((r) => r.id === reservaInicial) ?? null;
   const [origen, setOrigen] = useState<string>(reserva ? "boveda" : formaInicial(forma));
@@ -42,6 +45,7 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
     ? { [reserva.factura_id]: String(Math.min(Number(reserva.pendiente), Number(pagables.find((f) => f.id === reserva.factura_id)?.saldo ?? 0))) } : {});
   // Efectivo, reserva e histórico pagan un solo documento: marcar uno desmarca los demás.
   const elegidas = unDocumento && marcadas.size > 1 ? new Set([[...marcadas][0]]) : marcadas;
+  const candidatas = elegidas.size ? [...elegidas] : pagables.map((f) => f.id);
   const r = aplicacionesMarcadas(pagables, elegidas, otra);
   const banco = origen === "transferencia" || origen === "tarjeta";
   const conAbono = r.aplicaciones.filter((a) => efectoAplicacion(pagables.find((f) => f.id === a.factura_id)?.saldo ?? 0, a.monto)?.tipo === "abono");
@@ -108,9 +112,12 @@ export function FormPago({ proveedorId, proveedorNombre, empresa, facturas, form
           {estado.nota && <p className="aviso aviso-error" role="alert">{estado.nota}</p>}</div>
       </div>}
 
+      {/* También fuera: se ve al revisar y al confirmar. */}
+      <AvisoSaldo disponible={disponible} proveedor={proveedorId} factura={candidatas.length === 1 ? candidatas[0] : undefined} />
+
       <div hidden={paso !== "revisar"} data-paso="revisar">
         <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>
-        {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Compras → Razones sociales, o paga en efectivo.</p>}
+        {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Finanzas → Catálogos → Razones sociales, o paga en efectivo.</p>}
         <fieldset className="campo">
           <legend>Facturas de {proveedorNombre}</legend>
           <ul className="pagos-renglones">

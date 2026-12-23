@@ -145,7 +145,10 @@ begin
  if exists(select 1 from jsonb_to_recordset(v_aplicaciones) x(factura_id uuid) join public.reservas_boveda_saldo r on r.factura_id=x.factura_id where r.anulado_en is null and r.pendiente>0) then raise exception 'Libera la reserva de bóveda antes de pagar por banco.';end if;
  select p.fecha into v_ya from public.pagos p where p.proveedor_id=v_proveedor and p.anulado_en is null and lower(trim(p.referencia))=lower(v_ref) limit 1;
  if found then raise exception 'Esa referencia ya está en el pago del % a este proveedor.',to_char(v_ya,'DD/MM/YYYY');end if;
- select p.creado_en into v_creado from public.pagos p where p.proveedor_id=v_proveedor and p.anulado_en is null and p.fecha=v_fecha and p.monto=v_monto and p.a_favor=v_favor and p.rfc_pagador=v_rfc and p.creado_en>now()-interval '10 minutes' limit 1;
+ select p.creado_en into v_creado from public.pagos p where p.proveedor_id=v_proveedor and p.anulado_en is null and p.fecha=v_fecha and p.monto=v_monto and p.a_favor=v_favor and p.rfc_pagador=v_rfc and p.creado_en>now()-interval '10 minutes'
+  -- Las mismas facturas con los mismos montos (en un anticipo, ninguna): dos pagos iguales a facturas distintas sí se aceptan.
+  and (select jsonb_object_agg(a.factura_id,a.monto) from public.pago_aplicaciones a where a.pago_id=p.id)
+   is not distinct from (select jsonb_object_agg(x.factura_id,round(x.monto,2)) from jsonb_to_recordset(v_aplicaciones) x(factura_id uuid,monto numeric)) limit 1;
  if found then raise exception 'Ya registraste este pago hace % min. Revisa Pagos realizados antes de repetirlo.',greatest(1,ceil(extract(epoch from now()-v_creado)/60))::int;end if;
  if v_origen='transferencia' then
   select p.fecha into v_ya from public.pagos p join public.banca_conciliaciones c on c.pago_creado_id=p.id and c.anulada_en is null

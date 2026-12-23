@@ -145,11 +145,23 @@ test('panel: las órdenes para un anticipo son las confirmadas o cerradas de la 
  const sin=await panel(base([mov(1)],{ordenes_compra}),id(1),{fallaEn:'ordenes_compra'});assert.deepEqual([sin.tipo,sin.ordenes],['libre',null]);
 });
 test('panel: lo registrado dice de qué facturas se liberaría saldo; si no se pudo leer, null',async()=>{
- const m=mov(1),ap=(n,folio,x={})=>({id:id(n),pago_id:id(60),monto:'5',quitada_en:null,factura:{id:id(n),serie:'F-',folio,uuid:null},...x});
+ const m=mov(1),ap=(n,folio,x={})=>({id:id(n),pago_id:id(60),monto:'5',quitada_en:null,factura:{id:id(n),serie:'F-',folio,uuid:null},...x}),directa=(n,folio,x={})=>({id:n,pago_id:id(60),factura:{id:id(n),serie:'F-',folio,uuid:null},...x});
  const tablas=pago_creado_id=>({banca_movimientos:[m],banca_conciliacion_movimientos:[{activa:true,movimiento_id:m.id,conciliacion_id:id(50),banca_movimientos:m}],banca_conciliaciones:[{id:id(50),tipo:'anticipo',pago_creado_id,banca_conciliacion_documentos:[]}],
-  saldo_aplicaciones:[ap(1,'22'),ap(2,'22'),ap(3,'23',{quitada_en:'2026-12-16'}),ap(4,'24',{pago_id:id(61)}),ap(5,'25')]});
- assert.deepEqual((await panel(tablas(id(60)))).liberadas,['F-22','F-25']);
- assert.deepEqual((await panel(tablas(null))).liberadas,[]);
+  saldo_aplicaciones:[ap(1,'22'),ap(2,'22'),ap(3,'23',{quitada_en:'2026-12-16'}),ap(4,'24',{pago_id:id(61)}),ap(5,'25')],
+  pago_aplicaciones:[directa(10,'10'),directa(11,'11'),directa(12,'12',{pago_id:id(61)})]});
+ assert.deepEqual((await panel(tablas(id(60)))).liberadas,{pago:['F-10','F-11'],saldo:['F-22','F-25']});
+ assert.deepEqual((await panel(tablas(null))).liberadas,{pago:[],saldo:[]});
+ // El gasto creado se cancela, no recupera saldo; el CFDI que lo sustituyó sí.
+ const gasto=tablas(id(60));gasto.banca_conciliaciones[0].factura_creada_id=id(10);assert.deepEqual((await panel(gasto)).liberadas.pago,['F-11']);
  const log=console.error;console.error=()=>{};
- try{const p=await panel(tablas(id(60)),id(1),{fallaEn:'saldo_aplicaciones'});assert.deepEqual([p.tipo,p.liberadas],['hecho',null]);}finally{console.error=log}
+ try{for(const fallaEn of ['saldo_aplicaciones','pago_aplicaciones']){const p=await panel(tablas(id(60)),id(1),{fallaEn});assert.deepEqual([p.tipo,p.liberadas],['hecho',null],fallaEn);}}finally{console.error=log}
+});
+
+test('panel: lo disponible a favor se lee una vez, solo de la razón social de la cuenta; si falla, null y el panel abre',async()=>{
+ const s=(n,prov,disponible,x={})=>({origen:'pago',id:id(n),proveedor_id:id(prov),rfc:CTA.rfc,fecha:'2026-12-01',original:disponible,aplicado:0,disponible,...x});
+ const tablas=base([mov(1)],{banca_cuentas:[{id:CTA.id,proveedor_banco_id:null}],sucursales:[S2,S1],razones_sociales:[razon()],saldos_favor:[s(1,700,10.1),s(2,700,20.2),s(3,701,5),s(4,702,0),s(5,700,99,{rfc:'BBB010101BB1'})]});
+ const m=simular(tablas),p=await leerPanel(m.db,CTA,id(1));
+ assert.deepEqual(p.saldosFavor,{[id(700)]:30.3,[id(701)]:5});assert.equal(m.consultas.filter(c=>c.tabla==='saldos_favor').length,1);
+ const log=console.error,vistos=[];console.error=(...a)=>vistos.push(a);
+ try{const f=await panel(tablas,id(1),{fallaEn:'saldos_favor'});assert.deepEqual([f.tipo,f.saldosFavor],['libre',null]);assert.equal(vistos.length,1)}finally{console.error=log}
 });

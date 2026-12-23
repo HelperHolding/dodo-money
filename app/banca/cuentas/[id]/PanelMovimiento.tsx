@@ -10,6 +10,7 @@ import { aCentavos } from "@/lib/banca/formulario";
 import { centavos, huellaDe, movimientosDe, pagosParecidos, proveedoresPara, seguirConfirmaciones, SIN_CONFIRMACIONES, sucursalesPara } from "@/lib/banca/panel";
 import { CUENTAS_GASTO, CUENTAS_MEMO, NOMBRE_CUENTA } from "@/lib/finanzas/cuentas";
 import { nombreFactura } from "@/lib/compras/facturas";
+import { AvisoSaldo } from "@/app/compras/saldos/AvisoSaldo";
 import { deshacerMovimiento, guardarMovimiento, type EstadoPanel } from "./acciones";
 import type { DatosPanel } from "./datos";
 import styles from "./cuenta.module.css";
@@ -72,6 +73,13 @@ export function PanelMovimiento(p: Props) {
   </aside>;
 }
 
+/** Qué facturas vuelven a deber al deshacer y por qué: las que cubrió el pago y las que recibieron después su saldo a favor. */
+function facturasLiberadas(l: Extract<DatosPanel, { tipo: "hecho" }>["liberadas"]) {
+  if (!l) return " No se pudo consultar qué facturas vuelven a quedar por pagar. Recarga la página antes de deshacer.";
+  return [l.pago.length > 0 && ` ${l.pago.length === 1 ? "Recupera" : "Recuperan"} el saldo que cubrió este pago: ${l.pago.join(", ")}.`,
+    l.saldo.length > 0 && ` También se quita el saldo a favor que se aplicó después a: ${l.saldo.join(", ")}. ${l.saldo.length === 1 ? "Esa factura vuelve" : "Esas facturas vuelven"} a deber ese monto.`].filter(Boolean).join("");
+}
+
 function Hecho({ datos, edita, cuentaId, volver, antesDeCerrar }: Props & { datos: Extract<DatosPanel, { tipo: "hecho" }>; antesDeCerrar: AntesDeCerrar }) {
   const c = datos.conciliacion, { error, enviando, form } = useEnvio(deshacerMovimiento, "No hubo respuesta del servidor. Recarga la página para ver si se deshizo."), [motivo, setMotivo] = useState("");
   useAntesDeCerrar(antesDeCerrar, () => enviando);
@@ -92,8 +100,8 @@ function Hecho({ datos, edita, cuentaId, volver, antesDeCerrar }: Props & { dato
     </dl>
     {edita && <details><summary>Deshacer</summary><form {...form} className="formulario">
       <input type="hidden" name="id" value={c.id} /><input type="hidden" name="cuenta" value={cuentaId} /><input type="hidden" name="volver" value={volver} />
-      <p>{c.factura_creada_id ? "Se anula el pago y se cancela el gasto. Si ya se convirtió a CFDI, la factura se conserva por pagar." : c.tipo === "anticipo" ? "Se anula el pago y se quita su saldo a favor." : c.pago_creado_id ? "Se anula el pago y la factura recupera su saldo." : "Solo se separa; no se borra ningún documento."}
-        {datos.liberadas === null ? " No se pudo confirmar si su saldo a favor se aplicó a alguna factura; si se aplicó, también se quita." : datos.liberadas.length > 0 && ` También quita el saldo aplicado a: ${datos.liberadas.join(", ")}.`}</p>
+      <p>{c.factura_creada_id ? "Se anula el pago y se cancela el gasto. Si ya se convirtió a CFDI, la factura se conserva por pagar." : c.tipo === "anticipo" ? "Se anula el pago y se quita su saldo a favor." : c.pago_creado_id ? "Se anula el pago." : "Solo se separa; no se borra ningún documento."}
+        {c.pago_creado_id && facturasLiberadas(datos.liberadas)}</p>
       <label className="campo">Motivo<input name="motivo" required minLength={5} maxLength={1000} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></label>
       {error && <p role="alert" className="aviso aviso-error">{error}</p>}
       <BotonEnviar className="boton boton-alerta" pendiente="Deshaciendo…">Deshacer</BotonEnviar>
@@ -192,12 +200,14 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
         <div className={styles.ayuda}><small>¿No aparece? <Link href="/compras/proveedores/nuevo" target="_blank">Agrégalo en otra pestaña</Link> y luego toca «Actualizar lista»: lo que ya escribiste se conserva.</small>
           <button type="button" className="boton boton-secundario boton-compacto" disabled={actualizando} onClick={() => actualizar(() => router.refresh())}>{actualizando ? "Actualizando…" : "Actualizar lista"}</button></div></>}
       {cat === "pago_factura" && <>
+        {proveedor && <AvisoSaldo disponible={datos.saldosFavor && (datos.saldosFavor[proveedor] ?? 0)} proveedor={proveedor} factura={elegidas.length === 1 ? elegidas[0].id : !elegidas.length && facturas.length === 1 ? facturas[0].id : undefined} />}
         {proveedor && !facturas.length && <p>No tiene facturas pendientes de esta razón social.</p>}
         <ul className={styles.opciones}>{facturas.map((f) => <li key={f.id}><label><input type="checkbox" checked={f.id in montos} onChange={(e) => marcarFactura(f, e.target.checked)} /><span>{nombreFactura(f)}<small> · vence {fechaTexto(f.vence_el)} · saldo {pesos(f.saldo)}</small></span></label>
           <Link href={`/compras/facturas/${f.id}`} target="_blank" className={styles.detalle} aria-label={`Ver ${nombreFactura(f)} en otra pestaña`}>Ver factura</Link>
           {f.id in montos && <input aria-label={`Monto para ${nombreFactura(f)}`} name={`aplicar_${f.id}`} inputMode="decimal" required value={montos[f.id]} onChange={(e) => setMontos({ ...montos, [f.id]: e.target.value })} />}</li>)}</ul>
         <p className={styles.previa}>{`Aplicado ${dinero(aplicado)} de ${dinero(total)}`}{aFavor > 0 ? ` · ${dinero(aFavor)} a favor` : aplicado !== total && ` · ${aplicado < total ? "faltan" : "sobran"} ${dinero(Math.abs(total - aplicado))}`}</p>
-        {sobra > 0 && <label className="casilla"><input type="checkbox" name="dejar_a_favor" value="si" checked={aFavor > 0} onChange={(e) => setFavorDe(e.target.checked ? claveFavor : null)} />Dejar {dinero(sobra)} a favor</label>}
+        {sobra > 0 && <label className="casilla"><input type="checkbox" name="dejar_a_favor" value="si" checked={aFavor > 0} onChange={(e) => setFavorDe(e.target.checked ? claveFavor : null)} />Dejar {dinero(sobra)} a favor de este proveedor</label>}
+        {sobra > 0 && !aFavor && <small>Márcala para poder guardar, o ajusta los montos.</small>}
         {aFavor > 0 && <input type="hidden" name="a_favor" value={(aFavor / 100).toFixed(2)} />}</>}
       {cat === "anticipo" && <>
         <label className="campo">Motivo del anticipo<input name="motivo_anticipo" required minLength={5} maxLength={500} value={v.motivo_anticipo} onChange={pon("motivo_anticipo")} /></label>
@@ -213,7 +223,7 @@ function Formulario({ datos, cuentaId, volver, solicitud, antesDeCerrar }: Props
       {parecidos.map((c) => <p key={c.clave} className="aviso aviso-info">{`Ya hay un pago de ${pesos(c.monto)} a ${c.texto} del ${fechaTexto(c.fecha!)}. `}<button type="button" className="boton boton-secundario boton-compacto" onClick={() => { setMarcados([c.clave]); setBuscar(""); setJuntos(movs.length === datos.movimientos.length); cambiarModo("emparejar"); }}>Emparejar con ese pago</button></p>)}
       {campoNota(!!def?.notaObligatoria || pideOtroPago, pideOtroPago ? 5 : undefined)}
       <p className={styles.previa}>{!cat ? "Elige una categoría para ver qué se registrará." : iva === null || (iva > 0 && iva >= total) ? "Revisa el IVA: escribe un importe menor que el cargo, por ejemplo 16.00."
-        : frasePrevia({ categoria: cat, total: total / 100, iva: iva / 100, cuenta: v.cuenta_pl || null, concepto: cat === "otro" ? v.concepto_flujo : null, aFavor: aFavor / 100 })}</p>
+        : frasePrevia({ categoria: cat, total: total / 100, iva: iva / 100, cuenta: v.cuenta_pl || null, concepto: cat === "otro" ? v.concepto_flujo : null, aFavor: aFavor / 100, facturas: elegidas.length })}</p>
     </>}
     {aviso && <p role="alert" className="aviso aviso-error">{aviso}</p>}
     {modo === "categorizar" && vigentes.pedidas.map((k) => <label key={k} className="casilla"><input type="checkbox" name={k} value="si" checked={vigentes.marcadas.includes(k)}

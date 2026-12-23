@@ -10,6 +10,13 @@ const centavos = (n: number) => Math.round(Number(n) * 100);
 
 export const nombreSaldo = (s: Pick<SaldoFavor, "origen" | "anticipo">) => (s.origen === "reconocido" ? "Saldo reconocido" : s.anticipo ? "Anticipo" : "Pago de más");
 
+/** Lo disponible de cada proveedor, en pesos; sin nada disponible no aparece. */
+export function disponiblePorProveedor(saldos: readonly Pick<SaldoFavor, "proveedor_id" | "disponible">[]): Record<string, number> {
+  const suma: Record<string, number> = {};
+  for (const s of saldos) if (centavos(s.disponible) > 0) suma[s.proveedor_id] = (suma[s.proveedor_id] ?? 0) + centavos(s.disponible);
+  return Object.fromEntries(Object.entries(suma).map(([id, c]) => [id, c / 100]));
+}
+
 /** Primero el anticipo de la orden de la factura; después, el más antiguo. */
 export function ordenarSaldos(saldos: readonly SaldoFavor[], ordenes: readonly string[]): SaldoFavor[] {
   const deOrden = (s: SaldoFavor) => (s.orden_id && ordenes.includes(s.orden_id) ? 0 : 1);

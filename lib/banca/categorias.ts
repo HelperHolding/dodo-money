@@ -28,11 +28,12 @@ export const categoriaDeConcepto = (concepto: string): Categoria =>
 
 const pesos = (n: number) => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
 const MEMO = new Set(["insumos", "inversiones", "regalias"]);
-export function frasePrevia({ categoria: c, total, iva, cuenta, concepto, aFavor = 0 }: { categoria: Categoria; total: number; iva: number; cuenta: string | null; concepto?: string | null; aFavor?: number }) {
+export function frasePrevia({ categoria: c, total, iva, cuenta, concepto, aFavor = 0, facturas = 1 }: { categoria: Categoria; total: number; iva: number; cuenta: string | null; concepto?: string | null; aFavor?: number; /** Cuántas facturas se pagan. */ facturas?: number }) {
+  const varias = facturas > 1, yaCuenta = varias ? "las facturas ya cuentan" : "la factura ya cuenta";
   const base = Math.round((total - iva) * 100) / 100;
   if (c === "anticipo") return `Se registrará un pago de ${pesos(total)} a favor de este proveedor. El P&L no cambia: el gasto cuenta cuando llegue la factura.`;
-  if (c === "pago_factura" && aFavor > 0) return `Se registrará un pago de ${pesos(total)}: ${pesos(Math.round((total - aFavor) * 100) / 100)} a la factura y ${pesos(aFavor)} a favor del proveedor. El P&L no cambia: la factura ya cuenta.`;
-  if (c === "pago_factura") return `Se registrará un pago de ${pesos(total)} y bajará el saldo de la factura. El P&L no cambia: la factura ya cuenta.`;
+  if (c === "pago_factura" && aFavor > 0) return `Se registrará un pago de ${pesos(total)}: ${pesos(Math.round((total - aFavor) * 100) / 100)} ${varias ? "a las facturas" : "a la factura"} y ${pesos(aFavor)} a favor del proveedor. El P&L no cambia: ${yaCuenta}.`;
+  if (c === "pago_factura") return `Se registrará un pago de ${pesos(total)} y bajará el saldo de ${varias ? "las facturas" : "la factura"}. El P&L no cambia: ${yaCuenta}.`;
   if (c === "gasto" && MEMO.has(cuenta ?? "")) return `Se registrará un documento pagado de ${pesos(total)}. Queda como dato informativo y no afecta el EBITDA.`;
   if (c === "gasto" || c === "comision_bancaria")
     return `Se registrará un gasto pagado de ${pesos(total)}. En el P&L entran ${pesos(base)}${c === "comision_bancaria" ? " en «Otros gastos»" : ""}${iva > 0 ? "; el IVA no cuenta como gasto" : ""}.`;

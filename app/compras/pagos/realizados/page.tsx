@@ -48,7 +48,7 @@ export default async function PagosRealizados({ searchParams }: { searchParams: 
       <p className="saldo-nota"><strong>{pesos(d.suma)}</strong> · {`${d.total} ${d.total === 1 ? "pago" : "pagos"}`} · los anulados no suman</p>
       {!d.filas.length ? <EstadoVacio icono="bandeja" titulo={filtrada ? "No hay pagos con estos filtros" : "No hay pagos registrados"} descripcion={filtrada ? "Cambia las fechas o el texto de búsqueda." : "Aparecen al registrar un pago."} />
         : <ul className="pagos-renglones">{d.filas.map((p) => <li key={p.id} className="pagos-renglon pagos-renglon-pago" data-alerta={p.anulado ? "si" : undefined}>
-          <span className="pagos-renglon-folio">{p.proveedor}</span>
+          <span className="pagos-renglon-folio" title={p.proveedor}>{p.proveedor}</span>
           <span className="pagos-renglon-fechas">{fechaTexto(p.fecha)}{p.referencia && <> · ref. {p.referencia}</>}
             {p.facturas.map((x) => <span key={x.id}> · <Link href={`/compras/facturas/${x.id}`}>{nombreFactura(x)}</Link></span>)}</span>
           <span className="pagos-renglon-estados"><span className="insignia">{NOMBRE_FORMA_PAGO[p.forma]}</span>

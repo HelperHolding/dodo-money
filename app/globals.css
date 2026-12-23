@@ -2329,6 +2329,8 @@ body { background: var(--papel-2); }
 .pagos-renglon-fechas { color: var(--tinta-2); min-width: 0; }
 /* Pagos realizados: una referencia larga sin espacios se parte en vez de ensanchar la pantalla. */
 .pagos-renglon-pago .pagos-renglon-fechas { overflow-wrap: anywhere; }
+/* «Quedan $123,456.78» no cabe en una línea de su columna: baja a dos en vez de encimarse. */
+.pagos-renglon-pago .pagos-renglon-monto { white-space: normal; }
 .pagos-renglon-estados { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 .pagos-renglon-estados .insignia { font-size: 0.72rem; padding: 1px 7px; }
 .pagos-renglon-monto { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

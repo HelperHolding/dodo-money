@@ -44,7 +44,7 @@ export function FormAnticipo({ proveedorId, proveedorNombre, empresa, hoy, dias,
       <input type="hidden" name="huella" value={huella} />
 
       <p className="pagos-cuenta">Pagas desde <strong>{empresa.nombre}</strong>{empresa.cuenta ? ` · ${empresa.cuenta}` : ""}</p>
-      {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Compras → Razones sociales.</p>}
+      {sinCuenta && <p className="aviso aviso-error">{empresa.nombre} no tiene cuenta de pagos. Captúrala en Finanzas → Catálogos → Razones sociales.</p>}
       <div className="rejilla">
         <div className="campo"><label htmlFor="monto">Monto del anticipo</label>
           <input id="monto" name="monto" inputMode="decimal" required value={monto} onChange={(e) => setMonto(e.target.value)} />

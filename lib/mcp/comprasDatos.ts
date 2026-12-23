@@ -72,7 +72,7 @@ export async function ejecutarCompras(supabase:SupabaseClient,a:ArgsCompras):Pro
    ]);
    const aFavor:PagoAFavor[]=favor.map(x=>({id:x.id,fecha:x.fecha,monto:x.a_favor,proveedor_id:x.proveedor_id}));
    return {periodo:{desde:a.desde,hasta:a.hasta},filtro,...resumenPagosHechos(aplicaciones,nombres,ctx,aFavor),
-    nota:`Pagos por fecha del pago, sin anulados, atribuidos por lo aplicado a cada factura. forma: transferencia, efectivo, tarjeta o cheque; origenFondos: de dónde salió el dinero (transferencia bancaria, bóveda, ventas del día, tarjeta o histórico). aFavor es dinero pagado que aún no correspondía a una factura al registrarse; no está en total. ${NOTA_COMUN}`,
+    nota:`Pagos por fecha del pago, sin anulados, atribuidos por lo aplicado a cada factura. forma: transferencia, efectivo, tarjeta o cheque; origenFondos: de dónde salió el dinero (transferencia bancaria, bóveda, ventas del día, tarjeta o histórico). total es lo aplicado a facturas al registrar el pago. aFavor es dinero pagado que aún no correspondía a una factura al registrarse; no está en total, en pagos ni en los desgloses, y no se cuenta al filtrar por sucursal. totalPagado = total + aFavor: es lo que salió y lo que se compara con "Pagado este mes" en Pagos (esa pantalla muestra una razón social a la vez). ${NOTA_COMUN}`,
     fuente:params('/compras/pagos')};
   }
   case 'compras':{

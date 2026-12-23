@@ -108,6 +108,16 @@ test('reintento de una solicitud ya registrada: va a ese pago sin subir otro arc
  const anulado=await anticipo({},null,null,{pagos:{data:[{id:U(8),anulado_en:'2026-12-11'}],error:null}});assert.equal(anulado.rpc,'registrar_pago_con_saldo');
 });
 
+test('si no se puede leer si la solicitud ya se registró, no valida, no sube ni registra: avisa y lo anota',async()=>{
+ const falla={pagos:{data:null,error:{code:'',message:'fetch failed'}},facturas_saldo:{data:[{id:U(1),saldo:0,pago_programado_el:null,pago_programado_forma:null}],error:null}};
+ const antes=console.error,vistos=[];console.error=(...a)=>vistos.push(a);
+ try{for(const [que,f] of [['el pago',()=>registrar({},null,falla)],['el pago',()=>registrar(FAVOR,null,falla)],['el anticipo',()=>anticipo({monto:'x'},null,null,falla)]]){
+  const r=await f();assert.equal(r.destino,null,que);assert.ok(r.estado.error.startsWith(`No se pudo confirmar si ${que} quedó registrado.`),r.estado.error);assert.equal(r.estado.para,'H1');
+  assert.equal(r.rpc,undefined);assert.deepEqual(r.subidos,[]);
+ }}finally{console.error=antes}
+ assert.equal(vistos.length,3);
+});
+
 // ─── Formularios ───
 /** Un componente con estado propio: se le pueden cambiar campos, responder como la acción y ver qué enviaría. */
 function vivo(archivo,nombre,props){
@@ -126,7 +136,7 @@ function vivo(archivo,nombre,props){
 }
 const factura=(id,nombre,saldo)=>({id,nombre,saldo,neto:saldo,pagado:0,metodo_pago:'PUE',vence_el:'2026-12-20',pago_programado_el:null,estado:'por_pagar',bloqueada:null});
 const EMPRESA={rfc:'AAA010101AAA',nombre:'EMPRESA',cuenta:'Banco ••1234'};
-const pago=(p={})=>vivo('app/compras/pagos/nuevo/FormPago.tsx','FormPago',{proveedorId:'p1',proveedorNombre:'PROVEEDOR',empresa:EMPRESA,forma:'transferencia',hoy:'2026-12-11',dias:[5],reservas:[],reservaInicial:null,solicitud:'s',bovedas:[],ventas:[],preseleccion:null,facturas:[factura('f1','A-1',100),factura('f2','A-2',50)],...p});
+const pago=(p={})=>vivo('app/compras/pagos/nuevo/FormPago.tsx','FormPago',{proveedorId:'p1',proveedorNombre:'PROVEEDOR',empresa:EMPRESA,forma:'transferencia',hoy:'2026-12-11',dias:[5],reservas:[],reservaInicial:null,solicitud:'s',bovedas:[],ventas:[],preseleccion:null,disponible:0,facturas:[factura('f1','A-1',100),factura('f2','A-2',50)],...p});
 const paso=(f,n)=>f.uno(x=>x.props?.['data-paso']===n).props.hidden===false;
 const boton=f=>f.uno(x=>x.type==='button'&&x.props.children==='Revisar y confirmar').props.disabled;
 const escribirTotal=(f,value)=>f.cambiar('total-pagado',{value});
@@ -196,6 +206,20 @@ test('pagar de más: en efectivo o histórico no se ofrece y no viaja nada a fav
  }
 });
 
+test('pagar: avisa del saldo a favor en los dos pasos, enlaza a dónde aplicarlo y no bloquea',()=>{
+ const f=pago({disponible:30.5}),visto=()=>f.html().match(/<p class="aviso aviso-info">Este proveedor tiene \$30\.50 a favor\. Aplícalo a la factura antes de pagar\. <a href="([^"]+)" target="_blank"[^>]*>/)?.[1];
+ assert.equal(visto(),'/compras/proveedores/p1');assert.equal(boton(f),false);
+ f.cambiar(x=>x.type==='input'&&x.props.name==='marcada'&&x.props.checked,{checked:false});assert.equal(visto(),'/compras/facturas/f2?pestana=pagos');
+ f.pulsar('Revisar y confirmar');assert.ok(paso(f,'confirmar'));
+ const dentro=n=>renderToStaticMarkup(f.uno(x=>x.props?.['data-paso']===n)).includes('a favor. Aplícalo');assert.ok(!dentro('revisar')&&!dentro('confirmar')&&visto(),'fuera de los pasos: se ve en ambos');
+ f.enviar();assert.equal(f.enviados.length,1);
+});
+test('pagar: con $0 no avisa; si no se pudo leer lo dice y deja pagar',()=>{
+ assert.doesNotMatch(pago().html(),/tiene \$|No se pudo consultar/);
+ const f=pago({disponible:null});assert.match(f.html(),/role="alert">No se pudo consultar el saldo a favor\. Recarga la página\.<\/p>/);assert.equal(boton(f),false);
+ assert.match(pago({empresa:{...EMPRESA,cuenta:null}}).html(),/Captúrala en Finanzas → Catálogos → Razones sociales, o paga en efectivo\./);
+});
+
 const deAnticipo=(p={})=>vivo('app/compras/pagos/nuevo/FormAnticipo.tsx','FormAnticipo',{proveedorId:'p1',proveedorNombre:'PROVEEDOR',empresa:EMPRESA,hoy:'2026-12-11',dias:[5],ordenes:[{id:'o1',folio:'OC-0001'}],solicitud:'s',...p});
 const guardar=f=>f.uno(x=>x.type==='button'&&x.props.type==='submit');
 test('anticipo (formulario): campos en orden, resumen con el monto escrito y envío a mano',()=>{
@@ -212,7 +236,7 @@ test('anticipo (formulario): un monto ambiguo no se adivina; fuera de día pide 
  f.cambiar('fecha',{value:'2026-12-10'});assert.ok(f.uno('motivo_fuera_de_dia'));
 });
 test('anticipo (formulario): sin cuenta avisa, desactiva el botón y no envía',()=>{
- const f=deAnticipo({empresa:{...EMPRESA,cuenta:null}});assert.match(f.html(),/EMPRESA no tiene cuenta de pagos\. Captúrala en Compras → Razones sociales\.<\/p>/);assert.equal(guardar(f).props.disabled,true);
+ const f=deAnticipo({empresa:{...EMPRESA,cuenta:null}});assert.match(f.html(),/EMPRESA no tiene cuenta de pagos\. Captúrala en Finanzas → Catálogos → Razones sociales\.<\/p>/);assert.equal(guardar(f).props.disabled,true);
  f.enviar();assert.equal(f.enviados.length,0);
 });
 test('anticipo (formulario): muestra el error y «Es otro pago» vale solo para los datos advertidos',()=>{
@@ -225,8 +249,8 @@ test('anticipo (formulario): muestra el error y «Es otro pago» vale solo para 
 });
 
 // ─── Página ───
-async function pagina(query,{facturas=[],razones=[{rfc:'AAA010101AAA',razon_social:'EMPRESA',activa:true,principal:true,cuenta_banco:'Banco',cuenta_terminacion:'1234'}],consultas=[]}={}){
- const supabase=base({proveedores:{data:[{id:'p1',razon_social:'PROVEEDOR',nombre_comercial:null,forma_pago_habitual:'transferencia',activo:true}],error:null},
+async function pagina(query,{facturas=[],razones=[{rfc:'AAA010101AAA',razon_social:'EMPRESA',activa:true,principal:true,cuenta_banco:'Banco',cuenta_terminacion:'1234'}],consultas=[],saldos={data:[],error:null}}={}){
+ const supabase=base({saldos_favor:saldos,proveedores:{data:[{id:'p1',razon_social:'PROVEEDOR',nombre_comercial:null,forma_pago_habitual:'transferencia',activo:true}],error:null},
   razones_sociales:{data:razones,error:null},facturas_saldo:{data:facturas,error:null},ordenes_compra:{data:[{id:'o1',folio:'OC-0001'}],error:null},
   empresa:{data:{dias_pago:[5]},error:null},sucursales:{data:[],error:null},turnos:{data:[],error:null}},{rpc:async()=>({data:null,error:null})},consultas);
  const Pagina=cargar('app/compras/pagos/nuevo/page.tsx',{'next/navigation':navegacion,'../acciones':{registrarPago(){},registrarAnticipo(){}},'@/lib/contexto':{obtenerPerfil:async()=>({supabase,perfil:{rol:'admin'}})}}).default;
@@ -251,4 +275,14 @@ test('página: con dos cuentas no se preselecciona; una razón social sin cuenta
  const razones=[{rfc:'AAA010101AAA',razon_social:'EMPRESA',activa:true,cuenta_banco:'Banco',cuenta_terminacion:'1234'},{rfc:'BBB010101BBB',razon_social:'SEGUNDA',activa:true,cuenta_banco:null,cuenta_terminacion:null}];
  assert.match(await pagina({tipo:'anticipo',proveedor:'p1'},{razones:[razones[0],{...razones[0],rfc:'CCC010101CCC'}]}),/Elige la razón social desde la que pagas/);
  assert.match(await pagina({tipo:'anticipo',proveedor:'p1',empresa:'BBB010101BBB'},{razones}),/SEGUNDA no tiene cuenta de pagos/);
+});
+
+test('página: el pago de facturas lee el saldo del proveedor y la razón social elegidos; el anticipo no avisa',async()=>{
+ const facturas=[{id:'f1',uuid:null,serie:'A',folio:'1',saldo:100,neto:100,pagado:0,metodo_pago:'PUE',vence_el:'2026-12-20',pago_programado_el:null,estado:'por_pagar',revisada:false,rfc_receptor:'AAA010101AAA'}];
+ const saldos={data:[{id:'s1',disponible:'10.10'},{id:'s2',disponible:'20.20'}],error:null},consultas=[];
+ assert.match(await pagina({proveedor:'p1'},{facturas,saldos,consultas}),/tiene \$30\.30 a favor.*href="\/compras\/facturas\/f1\?pestana=pagos"/);
+ assert.deepEqual(consultas.find(c=>c.tabla==='saldos_favor').pasos.filter(([k])=>k==='eq'),[['eq','proveedor_id','p1'],['eq','rfc','AAA010101AAA']]);
+ assert.doesNotMatch(await pagina({proveedor:'p1',tipo:'anticipo'},{facturas,saldos}),/Aplícalo a la factura/);
+ const antes=console.error;console.error=()=>{};
+ try{const h=await pagina({proveedor:'p1'},{facturas,saldos:{data:null,error:{message:'x'}}});assert.match(h,/No se pudo consultar el saldo a favor\. Recarga/);assert.match(h,/Revisar y confirmar/)}finally{console.error=antes}
 });

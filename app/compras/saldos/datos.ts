@@ -8,12 +8,13 @@ export type AplicacionHecha = {
 };
 type Fila = Omit<AplicacionHecha, "creador" | "quitador"> & { creador: { nombre: string } | null; quitador: { nombre: string } | null };
 
-/** Saldos a favor vigentes del proveedor (y de una razón social); `null` si no se pudieron leer, que no es lo mismo que cero. */
-export async function leerSaldos(db: SupabaseClient, filtro: { proveedor: string; rfc?: string }): Promise<SaldoFavor[] | null> {
+/** Saldos a favor vigentes del proveedor (y de una razón social) o, sin proveedor, los que tienen disponible en esa razón social; `null` si no se pudieron leer, que no es lo mismo que cero. */
+export async function leerSaldos(db: SupabaseClient, filtro: { proveedor: string; rfc?: string } | { proveedor?: undefined; rfc: string }): Promise<SaldoFavor[] | null> {
   try {
     const filas = await leerTodo<SaldoFavor>((d, h) => {
-      const q = db.from("saldos_favor").select("origen,id,proveedor_id,rfc,fecha,original,aplicado,disponible,orden_id,motivo,referencia,anticipo").eq("proveedor_id", filtro.proveedor);
-      return (filtro.rfc ? q.eq("rfc", filtro.rfc) : q).order("fecha").order("id").range(d, h).returns<SaldoFavor[]>();
+      const q = db.from("saldos_favor").select("origen,id,proveedor_id,rfc,fecha,original,aplicado,disponible,orden_id,motivo,referencia,anticipo");
+      const suyos = filtro.proveedor === undefined ? q.gt("disponible", 0) : q.eq("proveedor_id", filtro.proveedor);
+      return (filtro.rfc ? suyos.eq("rfc", filtro.rfc) : suyos).order("fecha").order("id").range(d, h).returns<SaldoFavor[]>();
     });
     return filas.map((s) => ({ ...s, original: Number(s.original), aplicado: Number(s.aplicado), disponible: Number(s.disponible) }));
   } catch (e) {

@@ -116,6 +116,13 @@ test('pago: sin dinero a favor no consulta ni muestra saldo',async()=>{
  assert.doesNotMatch(h,/a favor|Disponible/);assert.match(h,/vuelven a quedar por pagar: 10\./);assert.equal(consultas.some(c=>/^saldo/.test(c.tabla)),false);
 });
 
+test('pago: si no se leen sus facturas lo dice junto a los datos y lo anota, no deja la lista vacía',async()=>{
+ const antes=console.error,vistos=[];console.error=(...a)=>vistos.push(a);
+ try{for(const rol of ['admin','corporativo']){const h=await verPago({rol,tablas:{pago_aplicaciones:mal}}),principal=h.slice(h.indexOf('<section'),h.indexOf('</section>'));
+  assert.match(principal,/role="alert">No se pudieron leer las facturas de este pago\. Recarga la página\./,rol);}}finally{console.error=antes}
+ assert.equal(vistos.length,2);assert.doesNotMatch(await verPago({aplicaciones:[{folio:'10',monto:1000}]}),/No se pudieron leer/);
+});
+
 // ─── Proveedor ───
 async function verProveedor({saldos=[],edita=true,despues=[],tablas={},consultas=[]}={}){
  const supabase=base({saldos_favor:saldos===null?mal:bien(saldos),saldo_aplicaciones:bien(despues),proveedor_saldos:bien(saldos?.filter(s=>s.origen==='reconocido').map(s=>({id:s.id,documento_ruta:`saldos/${s.id}.pdf`}))??[]),

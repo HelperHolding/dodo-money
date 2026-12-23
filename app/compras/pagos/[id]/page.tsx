@@ -38,6 +38,7 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
     supabase.from("banca_conciliacion_documentos").select("banca_conciliaciones!inner(cuenta_id,pago_creado_id,banca_conciliacion_movimientos(movimiento_id))")
       .eq("pago_id", id).eq("activa", true).maybeSingle<Vinculo>(),
   ]);
+  if (errorAplicaciones) console.error("Pago: facturas", errorAplicaciones);
   const enBanca = banca.data?.banca_conciliaciones, movimiento = enBanca?.banca_conciliacion_movimientos[0]?.movimiento_id;
   const ligaBanca = enBanca && `/banca/cuentas/${enBanca.cuenta_id}?pestana=todos${movimiento ? `&mov=${movimiento}` : ""}`;
   const url = p.comprobante_ruta ? (await supabase.storage.from("facturas").createSignedUrl(p.comprobante_ruta, 3600)).data?.signedUrl : null;
@@ -85,6 +86,7 @@ export default async function DetallePago({ params, searchParams }: { params: Pr
             <Fragment key={a.id}><dt>{a.facturas ? <Link href={`/compras/facturas/${a.facturas.id}`}>{nombreFactura(a.facturas)}</Link> : "Factura"}</dt><dd>{pesos(a.monto)}</dd></Fragment>
           ))}
         </dl>
+        {errorAplicaciones && <p className="aviso aviso-error" role="alert">No se pudieron leer las facturas de este pago. Recarga la página.</p>}
         {url && <a className="boton boton-secundario" href={url} target="_blank" rel="noreferrer">Ver comprobante</a>}
       </section>
       {conFavor && <section className="seccion" aria-labelledby="t-saldo">

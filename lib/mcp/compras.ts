@@ -146,7 +146,7 @@ export type AplicacionPago={pago_id:string;factura_id:string;monto:number|string
 
 export type PagoAFavor={id:string;fecha:string;monto:number|string;proveedor_id:string};
 
-/** Pagos hechos atribuidos por lo aplicado a cada factura (como "Pagado este mes" en Pagos): respeta filtros y excluye anulados. */
+/** Pagos hechos atribuidos por lo aplicado a cada factura: respeta filtros y excluye anulados. `totalPagado` es lo que se compara con "Pagado este mes" en Pagos. */
 export function resumenPagosHechos(aplicaciones:readonly AplicacionPago[],proveedores:ReadonlyMap<string,string>,ctx:ContextoCompras,aFavor:readonly PagoAFavor[]=[]) {
  // Lo que quedó a favor no es de ninguna factura ni sucursal: con ese filtro no cuenta.
  const favor=ctx.filtro.sucursal?[]:aFavor.filter(x=>deProveedor(x.proveedor_id,ctx));
@@ -156,9 +156,11 @@ export function resumenPagosHechos(aplicaciones:readonly AplicacionPago[],provee
  for(const a of vale){const g=porPago.get(a.pago_id)??{fecha:a.pagos.fecha,proveedor:prov(a),centavos:0,forma:a.pagos.forma,origen:a.pagos.origen_fondos};g.centavos+=c(a.monto);porPago.set(a.pago_id,g);}
  const lista=[...porPago.values()].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.centavos-a.centavos);
  const porProv=agrupar(vale,prov,a=>Number(a.monto),a=>a.pago_id);
+ const total=vale.reduce((s,a)=>s+c(a.monto),0),quedo=favor.reduce((s,x)=>s+c(x.monto),0);
  return {
-  total:p(vale.reduce((s,a)=>s+c(a.monto),0)),pagos:porPago.size,
-  aFavor:{monto:p(favor.reduce((s,x)=>s+c(x.monto),0)),pagos:favor.length},
+  total:p(total),pagos:porPago.size,
+  aFavor:{monto:p(quedo),pagos:favor.length},
+  totalPagado:p(total+quedo),
   porProveedor:porProv.slice(0,LIMITE_PROVEEDORES).map(g=>({proveedor:g.clave,monto:g.monto,pagos:g.distintos})),
   porProveedorTruncado:porProv.length>LIMITE_PROVEEDORES,
   porForma:agrupar(vale,a=>a.pagos.forma,a=>Number(a.monto)).map(g=>({forma:g.clave,monto:g.monto})),

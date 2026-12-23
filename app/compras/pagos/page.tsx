@@ -38,8 +38,10 @@ type Liga = { factura_id: string; ordenes_compra: { sucursal_id: string | null }
 type Aplicacion = { pago_id: string; factura_id: string; monto: number; facturas: { sucursal_id: string | null; rfc_receptor: string | null } | null; pagos: { fecha: string; anulado_en: string | null; proveedor_id: string } };
 
 /** La lista de todos los pagos, ya filtrada. */
-const enlaceRealizados = (f: { desde?: string; hasta?: string; proveedor?: string; empresa: string }) =>
-  `/compras/pagos/realizados?${queryPagos({ q: "", desde: "", hasta: "", proveedor: "", forma: "", estado: "", pagina: 1, ...f })}`;
+const enlaceRealizados = (f: { desde?: string; hasta?: string; proveedor?: string; empresa: string }) => {
+  const q = queryPagos({ q: "", desde: "", hasta: "", proveedor: "", forma: "", estado: "", pagina: 1, ...f });
+  return `/compras/pagos/realizados${q ? `?${q}` : ""}`;
+};
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ proveedor?: string; sucursal?: string; empresa?: string; complemento?: string; ok?: string; error?: string;desde?:string;hasta?:string;pestana?:string }> }) {
   const { proveedor = "", sucursal = "", complemento, ok, error,desde,hasta,pestana: pestanaParam } = await searchParams;
@@ -96,7 +98,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   // La razón social que paga es obligatoria: la elegida o, sin elegir, la principal.
   const razones=await leerRazonesSociales(supabase);
   const activas = razones.filter((e) => e.activa);
-  const empresa = activas.some((e) => e.rfc === empresaParam) ? empresaParam : (activas.find((e) => e.principal) ?? activas[0])?.rfc ?? "";
+  const elegida = activas.some((e) => e.rfc === empresaParam) ? empresaParam : "";
+  const empresa = elegida || ((activas.find((e) => e.principal) ?? activas[0])?.rfc ?? "");
   const deEmpresa = (rfc: string | null | undefined) => (rfc ?? "").toUpperCase() === empresa;
   // Sin el filtro de razón social, para que las tarjetas de razón social muestren todas las opciones.
   const sinFiltroRazon = facturas.filter((f) => Number(f.saldo) > 0
@@ -164,7 +167,8 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <EncabezadoPagina titulo="Pagos" descripcion="Lo que hay que pagar a proveedores, por razón social." acciones={<>
-        <Link className="boton boton-secundario" href={enlaceRealizados({ empresa })}>Pagos realizados</Link>
+        {/* Solo la que eligió la persona: con la predeterminada parecería que faltan los pagos de las demás. */}
+        <Link className="boton boton-secundario" href={enlaceRealizados({ empresa: elegida })}>Pagos realizados</Link>
         <MenuMas edita={edita} query={new URLSearchParams(Object.entries({ empresa, proveedor, sucursal }).filter(([, v]) => v) as [string, string][]).toString()} />
       </>} />
       <Aviso ok={ok} error={error ?? ((desde || hasta) && !rangoValido ? "El rango de fechas no es válido." : undefined)} />
@@ -185,6 +189,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
         <Link className="indicador indicador-enlazado" href={enlaceRealizados({ ...delMes, empresa })}>
           <span className="indicador-etiqueta">Pagado este mes</span><strong className="indicador-valor">{pesos(pagado.monto)}</strong>
           <span className="indicador-detalle">{`${pagado.pagos} ${pagado.pagos === 1 ? "pago" : "pagos"}`}</span>
+          {sucursal && <span className="indicador-detalle">La lista muestra los pagos completos de todas las sucursales.</span>}
         </Link>
       </section></div>
       {porRevisar.length > 0 && <p className="aviso aviso-error" role="status">

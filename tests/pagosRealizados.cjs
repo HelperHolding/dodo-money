@@ -30,7 +30,7 @@ async function ver(consulta,respuesta,{tablas={},rol}={}){
 test('realizados: manda los filtros a la base y pinta cada renglón',async()=>{
  const {html,rpcs}=await ver({q:'luz',estado:'saldo',pagina:'2'},{data:PAGINA,error:null});
  assert.deepEqual(rpcs[0],['buscar_pagos',{p_filtros:{q:'luz',desde:'',hasta:'',proveedor:'',empresa:'',forma:'',estado:'saldo'},p_pagina:2}]);
- assert.match(html,/120 pagos/);assert.match(html,/\$1,300\.00/);assert.match(html,new RegExp(`href="/compras/pagos/${U(1)}"`));
+ assert.match(html,/120 pagos/);assert.match(html,/title="QUESOS"[^>]*>QUESOS</);assert.match(html,/\$1,300\.00/);assert.match(html,new RegExp(`href="/compras/pagos/${U(1)}"`));
  assert.match(html,new RegExp(`href="/compras/facturas/${U(7)}"`));assert.match(html,/A favor \$20\.00/);assert.match(html,/Sin emparejar/);assert.match(html,/Anulado/);
  assert.match(html,/Página 2 de 3/);assert.match(html,/q=luz&amp;estado=saldo&amp;pagina=3/);
 });
@@ -78,10 +78,15 @@ test('pagos: «Pagado este mes» suma lo que quedó a favor y lleva a los pagos 
  const html=await verPagos({},aFavor),indicador=pagadoEsteMes(html);
  assert.match(indicador,/\$50\.00/);assert.match(indicador,/1 pago</);
  assert.match(indicador,new RegExp(`href="/compras/pagos/realizados\\?desde=2026-12-01&amp;hasta=2026-12-22&amp;empresa=${RFC}"`));
- assert.match(html,new RegExp(`href="/compras/pagos/realizados\\?empresa=${RFC}"[^>]*>Pagos realizados<`));
+ assert.match(html,/href="\/compras\/pagos\/realizados"[^>]*>Pagos realizados</,'la predeterminada no la eligió la persona');
 });
-test('pagos: con sucursal elegida el saldo a favor no cuenta',async()=>{
- assert.match(pagadoEsteMes(await verPagos({sucursal:'oficina'},aFavor)),/\$0\.00/);
+test('pagos: «Pagos realizados» conserva solo la razón social que la persona eligió',async()=>{
+ const liga=async empresa=>(await verPagos({empresa},aFavor)).match(/href="([^"]*)"[^>]*>Pagos realizados</)[1];
+ assert.equal(await liga(RFC.toLowerCase()),`/compras/pagos/realizados?empresa=${RFC}`);assert.equal(await liga('BBB010101BB1'),'/compras/pagos/realizados');
+});
+test('pagos: con sucursal elegida el saldo a favor no cuenta y se aclara qué trae la lista',async()=>{
+ const NOTA=/La lista muestra los pagos completos de todas las sucursales\./,con=pagadoEsteMes(await verPagos({sucursal:'oficina'},aFavor));
+ assert.match(con,/\$0\.00/);assert.match(con,NOTA);assert.doesNotMatch(await verPagos({},aFavor),NOTA);
 });
 test('pagos: si no se pueden leer los pagos la página falla, no muestra un total incompleto',async()=>{
  await assert.rejects(verPagos({},{data:null,error:{message:'sin conexión a pagos',code:'42501'}}),/pagos/);

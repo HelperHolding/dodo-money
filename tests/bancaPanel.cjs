@@ -8,7 +8,7 @@ function cargar(archivo,dobles={}){
 const {PanelMovimiento}=cargar('app/banca/cuentas/[id]/PanelMovimiento.tsx',{'next/navigation':{useRouter:()=>({push(){},refresh(){}}),unstable_rethrow(){}},'./acciones':{guardarMovimiento(){},deshacerMovimiento(){}}});
 const mov=(id,x={})=>({id,fecha:'2026-12-15',fila:1,descripcion:'SPEI QUESOS',referencia:'48213',cargo:100,abono:0,...x});
 const libre={tipo:'libre',elegido:'m',sugerencia:null,movimientos:[mov('m')],proveedores:[{id:'p',nombre:'Quesos',activo:true},{id:'baja',nombre:'Dado de baja',activo:false}],proveedorSugerido:'p',proveedorBanco:null,
- facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[],ordenes:[]};
+ facturas:[{id:'f',proveedor_id:'p',serie:null,folio:'77',uuid:null,saldo:100,vence_el:'2026-12-20'}],sucursales:[],admiteOficina:true,candidatos:[],ordenes:[],saldosFavor:{}};
 const com=mov('m',{descripcion:'*Com. por SPEI',cargo:10}),iva=mov('i',{descripcion:'*IVA de Com. por SPEI',cargo:1.6});
 const comision={...libre,movimientos:[com,iva],proveedorSugerido:null,proveedorBanco:'b',proveedores:[...libre.proveedores,{id:'b',nombre:'Banregio',activo:true}],
  sugerencia:{tipo:'comision_bancaria',movimientos:['m','i'],movimientoIva:'i',documentos:[],concepto:'comisiones_bancarias',diferencia:null,exacta:false,nota:'Comisión bancaria.'}};
@@ -19,7 +19,7 @@ const oculto=(h,name)=>h.match(new RegExp(`<input type="hidden" name="${name}" v
 test('panel: avisa de un pago parecido a ±7 días, aunque sea de otro proveedor',()=>{const c=(fecha,monto)=>pintar({...libre,candidatos:[{clave:'pago:z',texto:'Harinas',fecha,monto}]});
  assert.match(c('2026-12-08',100),/Ya hay un pago.*Harinas/);assert.ok(!c('2026-12-07',100).includes('Ya hay un pago'));assert.ok(!c('2026-12-15',99).includes('Ya hay un pago'));});
 test('panel: corporativo consulta sin formularios',()=>{assert.ok(!pintar(libre,false).includes('<form'));assert.ok(!pintar(hecho(),false).includes('<form'));});
-const hecho=(x={})=>({tipo:'hecho',liberadas:[],movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'gasto',concepto:'servicios',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:'pg',factura_creada_id:'fx',perfiles:{nombre:'Ana'},banca_conciliacion_documentos:[],...x}});
+const hecho=(x={})=>({tipo:'hecho',liberadas:{pago:[],saldo:[]},movimientos:libre.movimientos,conciliacion:{id:'k',tipo:'gasto',concepto:'servicios',nota:'',diferencia:0,creado_en:'2026-12-16T00:00:00Z',pago_creado_id:'pg',factura_creada_id:'fx',perfiles:{nombre:'Ana'},banca_conciliacion_documentos:[],...x}});
 test('panel: lo hecho enlaza al pago y permite deshacer',()=>{const h=pintar(hecho());
  assert.match(h,/\/compras\/pagos\/pg/);assert.match(h,/\/compras\/facturas\/fx/);assert.match(h,/Deshacer/);assert.match(h,/CFDI, la factura se conserva por pagar/);});
 test('panel: deshacer un emparejado no promete borrar nada',()=>{const h=pintar(hecho({tipo:'pago_proveedor',pago_creado_id:null,factura_creada_id:null,banca_conciliacion_documentos:[{tipo_documento:'pago',pago_id:'viejo',lote:null,monto:-100,ventas_dia:null}]}));
