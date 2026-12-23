@@ -428,6 +428,164 @@ left join pre on pre.proyecto_id=l.proyecto_id and pre.categoria=l.categoria
 left join fac on fac.proyecto_id=l.proyecto_id and fac.categoria=l.categoria
 left join ord on ord.proyecto_id=l.proyecto_id and ord.categoria=l.categoria;
 
+-- Banca: el anticipo es una categoría más y un pago de factura puede dejar la diferencia a favor.
+alter table public.banca_conciliaciones drop constraint banca_conciliaciones_tipo_check,drop constraint banca_conciliaciones_pago_creado;
+alter table public.banca_conciliaciones add constraint banca_conciliaciones_tipo_check check(tipo in ('pago_proveedor','cobro_tarjeta','cobro_rappi','nomina','sin_documento','pago_factura','gasto','comision_bancaria','anticipo')),
+ add constraint banca_conciliaciones_pago_creado check((tipo in ('pago_factura','gasto','comision_bancaria','anticipo'))=(pago_creado_id is not null));
+
+create or replace function public.categorizar_banca(p_solicitud uuid,p_movimientos uuid[],p_datos jsonb) returns uuid
+language plpgsql security definer set search_path='' as $$
+<<cat>>
+declare previa public.banca_conciliaciones;sol jsonb;categoria text:=p_datos->>'categoria';nota text:=trim(coalesce(p_datos->>'nota',''));
+ cta public.banca_cuentas;m public.banca_movimientos;n integer;ncargos integer;ncuentas integer;total numeric;iva numeric:=0;
+ proveedor uuid:=nullif(p_datos->>'proveedor','')::uuid;sucursal uuid:=nullif(p_datos->>'sucursal','')::uuid;movimiento_iva uuid:=nullif(p_datos->>'movimiento_iva','')::uuid;
+ otro_pago boolean:=coalesce(p_datos->>'otro_pago','false')='true';no_es_factura boolean:=coalesce(p_datos->>'no_es_factura','false')='true';
+ cuenta_pl text;concepto text;descripcion text;aplicaciones jsonb;factura uuid;pago uuid;parecido record;referencia text;
+ a_favor numeric:=coalesce(nullif(p_datos->>'a_favor','')::numeric,0);orden uuid:=nullif(p_datos->>'orden','')::uuid;motivo_anticipo text:=nullif(trim(coalesce(p_datos->>'motivo_anticipo','')),'');
+begin
+ if public.mi_rol()::text is distinct from 'admin' then raise exception 'Solo administración categoriza movimientos bancarios.';end if;
+ if p_solicitud is null or coalesce(array_length(p_movimientos,1),0) not between 1 and 2 or categoria is null or categoria not in ('pago_factura','gasto','comision_bancaria','anticipo') or length(nota)>800 then raise exception 'Revisa los datos del movimiento.';end if;
+ sol:=jsonb_build_object('movimientos',(select jsonb_agg(x order by x) from unnest(p_movimientos) x),'datos',p_datos);
+ perform pg_advisory_xact_lock(hashtextextended('banca-conciliacion:'||p_solicitud,0));
+ select * into previa from public.banca_conciliaciones where id=p_solicitud;
+ if found then
+  if previa.creado_por<>auth.uid() or previa.solicitud is distinct from sol then raise exception 'La solicitud ya se utilizó con otros datos.';end if;
+  if previa.anulada_en is not null then raise exception 'Ese registro ya se deshizo; vuelve a abrir el movimiento.';end if;
+  return previa.id;
+ end if;
+
+ -- Sin bloquear la llave: importar_banregio liga renglones a estos movimientos con la cuenta ya tomada.
+ perform 1 from public.banca_movimientos b where b.id=any(p_movimientos) order by b.id for no key update;
+ select count(*),count(*) filter(where b.cargo>0),count(distinct b.cuenta_id),sum(b.cargo) into n,ncargos,ncuentas,total from public.banca_movimientos b where b.id=any(p_movimientos);
+ if n<>array_length(p_movimientos,1) then raise exception 'Algún movimiento no existe o está repetido.';end if;
+ if ncargos<>n then raise exception 'Solo cargos se registran como pago o gasto.';end if;
+ if ncuentas<>1 or (n>1 and categoria<>'comision_bancaria') then raise exception 'Elige un solo movimiento.';end if;
+ if exists(select 1 from public.banca_conciliacion_movimientos x where x.movimiento_id=any(p_movimientos) and x.activa) then raise exception 'El movimiento ya está conciliado. Recarga la lista.';end if;
+ select b.* into m from public.banca_movimientos b where b.id=any(p_movimientos) order by (b.id=movimiento_iva) nulls first,b.fila_origen limit 1;
+ select b.* into cta from public.banca_cuentas b where b.id=m.cuenta_id for update;
+ -- Misma regla que Compras: la principal admite todas y Oficina; las demás, solo sus sucursales.
+ if categoria not in ('pago_factura','anticipo') and not public.razon_admite_sucursal(cta.rfc,sucursal) then
+  if sucursal is null then raise exception 'Elige la sucursal: esta razón social no registra gastos de Oficina.';end if;
+  raise exception 'La sucursal no es de la razón social de la cuenta.';
+ end if;
+
+ if categoria='comision_bancaria' then
+  if n=2 then
+   if movimiento_iva is null or not movimiento_iva=any(p_movimientos) then raise exception 'Indica cuál de los dos movimientos es el IVA.';end if;
+   if (select count(distinct b.fecha) from public.banca_movimientos b where b.id=any(p_movimientos))<>1 then raise exception 'La comisión y su IVA deben ser del mismo día.';end if;
+   select b.cargo into iva from public.banca_movimientos b where b.id=movimiento_iva;
+   if iva>total-iva then raise exception 'El IVA no puede ser mayor que la comisión. Revisa cuál es cuál.';end if;
+  elsif movimiento_iva is not null then raise exception 'Falta incluir la comisión junto con su IVA.';
+  end if;
+  proveedor:=coalesce(proveedor,cta.proveedor_banco_id);
+  if proveedor is null then raise exception 'Elige el proveedor del banco en tu catálogo.';end if;
+  cuenta_pl:='otros';concepto:='comisiones_bancarias';descripcion:='Comisión bancaria';
+ elsif categoria='gasto' then
+  iva:=coalesce(nullif(p_datos->>'iva','')::numeric,0);cuenta_pl:=p_datos->>'cuenta_pl';descripcion:=trim(coalesce(p_datos->>'concepto',''));
+  if cuenta_pl is null or cuenta_pl not in ('repartidores','marketing_agregadores','marketing','renta','servicios','mantenimiento','consumibles_equipo','otros','insumos','inversiones','regalias') then raise exception 'Elige la cuenta del P&L.';end if;
+  if length(descripcion) not between 3 and 300 then raise exception 'Escribe el concepto del gasto (3 a 300 caracteres).';end if;
+ end if;
+ if proveedor is null then raise exception 'Elige el proveedor.';end if;
+ if categoria='anticipo' then
+  if coalesce(length(motivo_anticipo),0) not between 5 and 500 then raise exception 'Escribe el motivo del anticipo (5 a 500 caracteres).';end if;
+  if not coalesce((select v.activo from public.proveedores v where v.id=cat.proveedor),false) then raise exception 'Elige un proveedor activo.';end if;
+  perform public.validar_orden_anticipo(orden,proveedor,cta.rfc);
+  a_favor:=total;
+ elsif categoria<>'pago_factura' and a_favor<>0 then raise exception 'Solo un pago de factura o un anticipo deja dinero a favor.';
+ end if;
+ if iva<0 or iva<>round(iva,2) or iva>=total then raise exception 'El IVA debe ser menor que el cargo.';end if;
+
+ -- Mismo candado que registrar_pago_simple: Compras y Banca no registran a la vez pagos de un proveedor.
+ perform pg_advisory_xact_lock(hashtextextended('pago-proveedor:'||proveedor,0));
+ -- Candados. Una comisión del banco se repite a diario, pero solo choca con un pago que nadie ha conciliado.
+ select p.id,p.fecha into parecido from public.pagos p where p.proveedor_id=cat.proveedor and p.anulado_en is null and p.forma='transferencia' and p.monto=cat.total
+  and (p.rfc_pagador is null or p.rfc_pagador=cta.rfc) and p.fecha between m.fecha-7 and m.fecha+7
+  and not exists(select 1 from public.banca_conciliacion_documentos z where z.pago_id=p.id and z.activa) order by abs(p.fecha-m.fecha) limit 1;
+ if found then
+  if not otro_pago then raise exception using message=format('Ya hay un pago a este proveedor por el mismo monto, del %s. Empareja ese pago o confirma que es otro.',to_char(parecido.fecha,'DD/MM/YYYY')),hint='otro_pago';end if;
+  if length(nota)<5 then raise exception 'Escribe una nota que explique por qué es otro pago.';end if;
+  nota:=nota||' · Confirmado: es otro pago.';
+ end if;
+ if categoria='gasto' then
+  select f.id into parecido from public.facturas_saldo f where f.proveedor_id=cat.proveedor and f.rfc_receptor=cta.rfc and f.tipo='ingreso' and f.estado::text in ('por_pagar','parcial') and f.saldo=cat.total limit 1;
+  if found then
+   if not no_es_factura then raise exception using message='Este proveedor tiene una factura pendiente por el mismo monto. Usa «Pago de factura» o confirma que no es esa.',hint='no_es_factura';end if;
+   nota:=concat_ws(' · ',nullif(nota,''),'Confirmado: no es la factura pendiente del mismo monto.');
+  end if;
+ end if;
+
+ if categoria='pago_factura' then
+  aplicaciones:=p_datos->'aplicaciones';
+  if jsonb_typeof(aplicaciones) is distinct from 'array' or jsonb_array_length(aplicaciones) not between 1 and 200 then raise exception 'Elige al menos una factura.';end if;
+  if exists(select 1 from jsonb_to_recordset(aplicaciones) x(monto numeric) where x.monto<>round(x.monto,2)) then raise exception 'El monto de cada factura lleva hasta dos decimales.';end if;
+  -- Se bloquean antes de revisar reservas: reservar_boveda también toma la factura.
+  perform 1 from public.facturas f where f.id in (select x.factura_id from jsonb_to_recordset(aplicaciones) x(factura_id uuid)) order by f.id for update;
+  if exists(select 1 from jsonb_to_recordset(aplicaciones) x(factura_id uuid) left join public.facturas f on f.id=x.factura_id where f.rfc_receptor is distinct from cta.rfc) then raise exception 'Las facturas deben ser de la razón social de la cuenta.';end if;
+  if exists(select 1 from jsonb_to_recordset(aplicaciones) x(factura_id uuid) join public.reservas_boveda_saldo r on r.factura_id=x.factura_id where r.anulado_en is null and r.pendiente>0) then raise exception 'Libera la reserva de bóveda antes de pagar por banco.';end if;
+  -- Misma cuenta que usa el P&L: la del renglón mayor o, si no trae, la del encabezado. Igual que cuentaDePago en lib/banca/conciliacion.ts.
+  select case coalesce(r.cuenta_pl,f.cuenta_pl) when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end
+   into concepto from jsonb_to_recordset(aplicaciones) x(factura_id uuid,monto numeric) join public.facturas f on f.id=x.factura_id
+    left join lateral (select q.cuenta_pl from public.factura_conceptos q where q.factura_id=f.id and q.importe>0 order by q.importe desc,q.id limit 1) r on true
+   order by x.monto desc,f.id limit 1;
+ elsif categoria='anticipo' then
+  aplicaciones:='[]'::jsonb;
+  select case v.cuenta_pl when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end
+   into concepto from public.proveedores v where v.id=cat.proveedor;
+ else
+  factura:=public.registrar_gasto_manual(jsonb_build_object('rfc_receptor',cta.rfc,'proveedor_id',proveedor,'folio',format('BANCO %s-%s',to_char(m.fecha,'YYYYMMDD'),m.fila_origen),
+   'fecha',m.fecha,'vence_el',m.fecha,'subtotal',total-iva,'iva',iva,'retencion_iva',0,'retencion_isr',0,'total',total,'sucursal_id',sucursal,
+   'renglones',jsonb_build_array(jsonb_build_object('descripcion',descripcion,'importe',total-iva,'cuenta_pl',cuenta_pl))));
+  -- La comisión es del mes en que se cobró, aunque las facturas de ese proveedor cubran otro mes.
+  if categoria='comision_bancaria' then update public.facturas set cubre_desde=date_trunc('month',m.fecha)::date,cubre_hasta=(date_trunc('month',m.fecha)+interval '1 month - 1 day')::date where id=factura;end if;
+  aplicaciones:=jsonb_build_array(jsonb_build_object('factura_id',factura,'monto',total));
+  concepto:=coalesce(concepto,case cuenta_pl when 'renta' then 'renta' when 'servicios' then 'servicios' when 'marketing' then 'marketing' when 'marketing_agregadores' then 'marketing' when 'inversiones' then 'capex' when 'regalias' then 'regalias' else 'proveedores' end);
+ end if;
+
+ referencia:=case when length(trim(m.referencia))>=3 then trim(m.referencia) else format('Banregio %s · fila %s',to_char(m.fecha,'DD/MM/YYYY'),m.fila_origen) end;
+ pago:=public.registrar_pago_favor(proveedor,m.fecha,total,'transferencia','Banregio ••'||right(cta.numero,4),referencia,null,aplicaciones,
+  case when not public.es_dia_de_pago(m.fecha) then 'Movimiento bancario del '||to_char(m.fecha,'DD/MM/YYYY') end,a_favor);
+ update public.pagos set origen_fondos='transferencia',rfc_pagador=cta.rfc,solicitud_id=p_solicitud,solicitud_datos=sol,orden_id=case when categoria='anticipo' then cat.orden end,motivo_anticipo=case when categoria='anticipo' then cat.motivo_anticipo end where id=pago;
+ insert into public.banca_conciliaciones(id,cuenta_id,tipo,concepto,nota,monto_movimientos,monto_documentos,diferencia,solicitud,creado_por,pago_creado_id,factura_creada_id)
+  values(p_solicitud,cta.id,categoria,concepto,nota,-total,-total,0,sol,auth.uid(),pago,factura);
+ insert into public.banca_conciliacion_movimientos(conciliacion_id,movimiento_id) select p_solicitud,x from unnest(p_movimientos) x;
+ insert into public.banca_conciliacion_documentos(conciliacion_id,tipo_documento,pago_id,monto) values(p_solicitud,'pago',pago,-total);
+ if categoria='comision_bancaria' then update public.banca_cuentas set proveedor_banco_id=proveedor where id=cta.id and proveedor_banco_id is distinct from proveedor;end if;
+ return p_solicitud;
+end$$;
+
+-- Búsqueda de Pagos realizados: el texto se compara literal y el monto, completo.
+create function public.buscar_pagos(p_filtros jsonb,p_pagina integer) returns jsonb language plpgsql stable security invoker set search_path='' as $$
+declare v_q text:=translate(lower(trim(coalesce(p_filtros->>'q',''))),'áéíóúüñ','aeiouun');v_num text:=replace(replace(replace(v_q,'$',''),',',''),' ','');v_monto numeric;
+ v_estado text:=coalesce(p_filtros->>'estado','');v_total integer;v_suma numeric;v_pagina integer;v_filas jsonb;v_por constant integer:=50;v_ids uuid[];
+begin
+ if not public.ve_compras() then raise exception 'Sin permiso para consultar pagos.';end if;
+ if v_num ~ '^\d{1,12}(\.\d{1,2})?$' then v_monto:=v_num::numeric;end if;
+ with banco as(select c.rfc,min(m.fecha) as desde from public.banca_cuentas c join public.banca_movimientos m on m.cuenta_id=c.id group by c.rfc)
+ select array_agg(p.id order by p.fecha desc,p.creado_en desc,p.id),count(*),coalesce(sum(p.monto) filter(where p.anulado_en is null),0) into v_ids,v_total,v_suma
+ from public.pagos p join public.proveedores v on v.id=p.proveedor_id left join banco b on b.rfc=p.rfc_pagador
+ where (nullif(p_filtros->>'desde','') is null or p.fecha>=(p_filtros->>'desde')::date) and (nullif(p_filtros->>'hasta','') is null or p.fecha<=(p_filtros->>'hasta')::date)
+  and (nullif(p_filtros->>'proveedor','') is null or p.proveedor_id=(p_filtros->>'proveedor')::uuid)
+  and (nullif(p_filtros->>'empresa','') is null or p.rfc_pagador=p_filtros->>'empresa') and (nullif(p_filtros->>'forma','') is null or p.forma::text=p_filtros->>'forma')
+  and (v_estado<>'anulados' or p.anulado_en is not null)
+  and (v_estado<>'saldo' or exists(select 1 from public.saldos_favor s where s.origen='pago' and s.id=p.id and s.disponible>0))
+  and (v_estado<>'sin_emparejar' or (p.anulado_en is null and p.forma='transferencia' and p.fecha>=b.desde and not exists(select 1 from public.banca_conciliacion_documentos z where z.pago_id=p.id and z.activa)))
+  and (v_q='' or p.monto=v_monto
+   or strpos(translate(lower(v.razon_social||' '||coalesce(v.nombre_comercial,'')||' '||coalesce(p.referencia,'')),'áéíóúüñ','aeiouun'),v_q)>0
+   or exists(select 1 from public.facturas f where strpos(lower(coalesce(f.serie,'')||coalesce(f.folio,'')),v_q)>0
+    and (exists(select 1 from public.pago_aplicaciones a where a.pago_id=p.id and a.factura_id=f.id) or exists(select 1 from public.saldo_aplicaciones s where s.pago_id=p.id and s.factura_id=f.id and s.quitada_en is null))));
+ v_pagina:=least(greatest(coalesce(p_pagina,1),1),greatest(1,ceil(v_total::numeric/v_por)::integer));
+ select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'fecha',p.fecha,'proveedor',coalesce(nullif(v.nombre_comercial,''),v.razon_social),'referencia',p.referencia,'forma',p.forma,'monto',p.monto,'a_favor',p.a_favor,
+   'disponible',coalesce((select s.disponible from public.saldos_favor s where s.origen='pago' and s.id=p.id),0),'anulado',p.anulado_en is not null,
+   'emparejado',case when p.anulado_en is null and p.forma='transferencia' and exists(select 1 from public.banca_cuentas c join public.banca_movimientos m on m.cuenta_id=c.id where c.rfc=p.rfc_pagador and m.fecha<=p.fecha)
+     then exists(select 1 from public.banca_conciliacion_documentos z where z.pago_id=p.id and z.activa) end,
+   'facturas',coalesce((select jsonb_agg(jsonb_build_object('id',f.id,'serie',f.serie,'folio',f.folio,'uuid',f.uuid) order by f.fecha_emision,f.id) from public.facturas f
+     where f.id in(select a.factura_id from public.pago_aplicaciones a where a.pago_id=p.id union select s.factura_id from public.saldo_aplicaciones s where s.pago_id=p.id and s.quitada_en is null)),'[]'::jsonb)) order by i.n),'[]'::jsonb) into v_filas
+ from unnest(v_ids[(v_pagina-1)*v_por+1:v_pagina*v_por]) with ordinality i(id,n) join public.pagos p on p.id=i.id join public.proveedores v on v.id=p.proveedor_id;
+ return jsonb_build_object('total',v_total,'suma',v_suma,'pagina',v_pagina,'filas',v_filas);
+end$$;
+revoke all on function public.buscar_pagos(jsonb,integer) from public,anon;
+grant execute on function public.buscar_pagos(jsonb,integer) to authenticated;
+
 revoke all on function public.registrar_pago_favor(uuid,date,numeric,text,text,text,text,jsonb,text,numeric),public.registrar_pago(uuid,date,numeric,text,text,text,text,jsonb,text),public.validar_orden_anticipo(uuid,uuid,text) from public,anon,authenticated;
 revoke all on function public.registrar_pago_con_saldo(jsonb),public.registrar_saldo_reconocido(jsonb),public.aplicar_saldo(uuid,text,uuid,uuid,numeric,date),public.quitar_saldo_aplicado(uuid,text),public.anular_saldo_reconocido(uuid,text) from public,anon;
 grant execute on function public.registrar_pago_con_saldo(jsonb),public.registrar_saldo_reconocido(jsonb),public.aplicar_saldo(uuid,text,uuid,uuid,numeric,date),public.quitar_saldo_aplicado(uuid,text),public.anular_saldo_reconocido(uuid,text) to authenticated;

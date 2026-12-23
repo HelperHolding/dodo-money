@@ -170,3 +170,56 @@ probar('permisos: corporativo consulta y no escribe; nadie escribe directo',asyn
  for(const f of ['registrar_pago_favor(uuid,date,numeric,text,text,text,text,jsonb,text,numeric)','validar_orden_anticipo(uuid,uuid,text)'])
   assert.equal((await uno(db,`select has_function_privilege('authenticated','public.${f}','execute') x`)).x,false);
 });
+
+const cat=async(db,m,d)=>(await uno(db,'select categorizar_banca($1,$2,$3) id',[crypto.randomUUID(),[m],JSON.stringify(d)])).id;
+const buscar=async(db,f={},p=1)=>(await uno(db,'select buscar_pagos($1,$2) r',[JSON.stringify(f),p])).r;
+probar('Banca: anticipo crea el pago emparejado y Deshacer libera las facturas',async db=>{
+ await db.query(`update proveedores set cuenta_pl='renta' where id=$1`,[P]);
+ const m=await mov(db,500);
+ await assert.rejects(cat(db,m,{categoria:'anticipo',proveedor:P,motivo_anticipo:'x'}),/motivo/i);
+ const k=await cat(db,m,{categoria:'anticipo',proveedor:P,motivo_anticipo:'Anticipo de obra'});
+ const c=await uno(db,'select tipo,concepto,pago_creado_id p,factura_creada_id f from banca_conciliaciones where id=$1',[k]);
+ assert.deepEqual([c.tipo,c.concepto,c.f],['anticipo','renta',null]);assert.equal((await saldo(db,c.p)).disponible,'500.00');
+ const f=await fac(db,500);await aplicar(db,'pago',c.p,f,500,{fecha:'2026-12-15'});
+ await uno(db,'select anular_conciliacion($1,$2)',[k,'Era otro proveedor']);
+ assert.equal((await estado(db,f)).e,'por_pagar');
+});
+probar('Banca: un cargo mayor que la factura deja la diferencia solo si se pide',async db=>{
+ const f=await fac(db,950),m=await mov(db,1000),d={categoria:'pago_factura',proveedor:P,aplicaciones:[{factura_id:f,monto:950}]};
+ await assert.rejects(cat(db,m,d),/no suma/);
+ const k=await cat(db,m,{...d,a_favor:50}),p=(await uno(db,'select pago_creado_id p from banca_conciliaciones where id=$1',[k])).p;
+ assert.equal((await saldo(db,p)).disponible,'50.00');assert.equal((await estado(db,f)).e,'pagada');
+});
+probar('buscar_pagos: texto literal, monto, folio y filtros',async db=>{
+ await db.query(`update proveedores set razon_social='QUESERÍA 100%_"A"' where id=$1`,[P]);
+ const f=await fac(db,1250.5);await db.query(`update facturas set serie='F',folio='778' where id=$1`,[f]);
+ const id=await pagar(db,{monto:1300,a_favor:49.5,aplicaciones:[{factura_id:f,monto:1250.5}],referencia:'RASTREO-9'});
+ for(const q of ['queseria 100%_"a"','rastreo-9','f778','$1,300.00','1300'])assert.deepEqual((await buscar(db,{q})).filas.map(x=>x.id),[id],q);
+ for(const q of ['%%%','___','130'])assert.equal((await buscar(db,{q})).total,0,q);
+ const x=(await buscar(db,{estado:'saldo'})).filas[0];
+ assert.equal(x.disponible,49.5);assert.equal(x.facturas[0].folio,'778');assert.equal(x.emparejado,null);
+ assert.equal((await buscar(db,{desde:'2026-12-12'})).total,0);assert.equal((await buscar(db,{empresa:E2})).total,0);
+});
+probar('buscar_pagos: el total del filtro excluye anulados y la página fuera de rango se corrige',async db=>{
+ const a=await pagar(db),b=await pagar(db,{monto:10,a_favor:10});await uno(db,'select anular_pago($1,$2)',[b,'Prueba de anular']);
+ const r=await buscar(db,{},99);
+ assert.deepEqual([r.total,r.suma,r.pagina],[3,1050,1]);assert.equal(r.filas.find(x=>x.id===b).anulado,true);assert.ok(r.filas.some(x=>x.id===a));
+ assert.deepEqual((await buscar(db,{estado:'anulados'})).filas.map(x=>x.id),[b]);
+});
+probar('buscar_pagos: sin emparejar solo cuenta desde que hay movimientos de esa cuenta',async db=>{
+ await mov(db,1,{fecha:'2026-12-05'});const id=await pagar(db);
+ assert.deepEqual((await buscar(db,{estado:'sin_emparejar'})).filas.map(x=>x.id),[id]);
+});
+
+const PRUEBA=()=>load('supabase/pruebas/'+NUEVA);
+// El bloque siempre termina en error para revertirse: su mensaje es el resultado.
+const correr=db=>db.exec(PRUEBA()).then(()=>'sin error',e=>e.message);
+const conteos=db=>uno(db,`select ${['pagos','pago_aplicaciones','proveedor_saldos','saldo_aplicaciones','proveedores','facturas','factura_conceptos','banca_cuentas','banca_importaciones','banca_movimientos','banca_conciliaciones'].map(t=>`(select count(*)::int from ${t}) ${t}`).join(',')}`);
+probar('la prueba SQL de Sebastián termina en PRUEBAS OK y no deja datos',async db=>{
+ const antes=await conteos(db);
+ assert.match(await correr(db),/^PRUEBAS OK/);
+ assert.deepEqual(await conteos(db),antes);
+});
+test('saldo a favor: la prueba SQL sin la migración lo dice',async()=>{
+ const db=await construir();try{assert.match(await correr(db),/falta la migración/)}finally{await db.close()}
+});
